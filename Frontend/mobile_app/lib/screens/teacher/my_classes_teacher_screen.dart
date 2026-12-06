@@ -3,7 +3,12 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_colors.dart';
+import '../role_selection_screen.dart';
+import 'attendance_teacher_screen.dart';
 import 'calendar_teacher_screen.dart';
+import 'class_details_teacher_screen.dart';
+import 'inbox_teacher_screen.dart';
+import 'new_class_teacher_screen.dart';
 
 /// Figma: Teacher section / "My Classes (Teacher)" / node 829:113.
 ///
@@ -11,18 +16,6 @@ import 'calendar_teacher_screen.dart';
 /// implemented in their own files rather than being added to this widget.
 class MyClassesTeacherScreen extends StatelessWidget {
   const MyClassesTeacherScreen({super.key});
-
-  void _showPlaceholder(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
-        ),
-      );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +43,7 @@ class MyClassesTeacherScreen extends StatelessWidget {
                             subtitle: '2 classes today · 45 students total',
                           ),
                           const SizedBox(height: 16),
-                          const _ClassCard(
+                          _ClassCard(
                             height: 161,
                             accentColor: AppColors.primary,
                             time: '08:30 AM – 10:00 AM',
@@ -62,7 +55,21 @@ class MyClassesTeacherScreen extends StatelessWidget {
                             status: 'Present',
                             statusBackground: AppColors.successContainer,
                             statusForeground: AppColors.success,
-                            footer: _StudentAvatars(),
+                            footer: const _StudentAvatars(),
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const ClassDetailsTeacherScreen(
+                                    className: 'Advanced Mathematics',
+                                    periodLabel: 'Period 1',
+                                    trackLabel: 'Honors',
+                                    roomAndTeacher: 'Room 302 · Ms. Frizzle',
+                                    hasAssignments: true,
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                           const SizedBox(height: 16),
                           _ClassCard(
@@ -78,10 +85,30 @@ class MyClassesTeacherScreen extends StatelessWidget {
                             statusBackground: AppColors.track,
                             statusForeground: AppColors.onSurfaceVariant,
                             footer: const _ClassActionFooter(),
-                            onStartClass: () => _showPlaceholder(
-                              context,
-                              'Start Class is a UI placeholder; connect it to the attendance workflow.',
-                            ),
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const ClassDetailsTeacherScreen(
+                                    className: 'Physics 101',
+                                    periodLabel: 'Period 2',
+                                    trackLabel: 'Standard',
+                                    roomAndTeacher: 'Lab 4A · Ms. Frizzle',
+                                    hasAssignments: false,
+                                  ),
+                                ),
+                              );
+                            },
+                            onStartClass: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const AttendanceTeacherScreen(
+                                    className: 'Physics 101',
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                           const SizedBox(height: 16),
                           const _SessionHeading(
@@ -99,15 +126,28 @@ class MyClassesTeacherScreen extends StatelessWidget {
                     child: _TeacherBottomNavigation(
                       onTap: (label) {
                         if (label == 'Calendar') {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const CalendarTeacherScreen(),
+                          Navigator.of(context).pushReplacement(
+                            PageRouteBuilder<void>(
+                              pageBuilder: (context, animation, _) =>
+                                  const CalendarTeacherScreen(),
+                              transitionDuration: Duration.zero,
+                              reverseTransitionDuration: Duration.zero,
                             ),
                           );
-                        } else if (label != 'Classes') {
-                          _showPlaceholder(
-                            context,
-                            '$label screen will be implemented separately.',
+                        } else if (label == 'Inbox') {
+                          Navigator.of(context).pushReplacement(
+                            PageRouteBuilder<void>(
+                              pageBuilder: (context, animation, _) =>
+                                  const InboxTeacherScreen(),
+                              transitionDuration: Duration.zero,
+                              reverseTransitionDuration: Duration.zero,
+                            ),
+                          );
+                        } else if (label == 'Account') {
+                          Navigator.of(context).pushReplacement(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const RoleSelectionScreen(),
+                            ),
                           );
                         }
                       },
@@ -117,10 +157,13 @@ class MyClassesTeacherScreen extends StatelessWidget {
                     right: 20,
                     bottom: 104,
                     child: _FloatingAddButton(
-                      onPressed: () => _showPlaceholder(
-                        context,
-                        'The create flow will be implemented as a separate screen.',
-                      ),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const NewClassTeacherScreen(),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -228,6 +271,7 @@ class _ClassCard extends StatelessWidget {
     required this.statusBackground,
     required this.statusForeground,
     required this.footer,
+    this.onTap,
     this.onStartClass,
   });
 
@@ -243,67 +287,75 @@ class _ClassCard extends StatelessWidget {
   final Color statusBackground;
   final Color statusForeground;
   final Widget footer;
+  final VoidCallback? onTap;
   final VoidCallback? onStartClass;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.card,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(16),
-        border: Border(
-          left: BorderSide(color: accentColor, width: 4),
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A000000),
-            offset: Offset(0, 4),
-            blurRadius: 20,
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _ClassInformation(
-                      time: time,
-                      timeBackground: timeBackground,
-                      timeForeground: timeForeground,
-                      title: title,
-                      location: location,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  _ClassStatus(
-                    count: studentCount,
-                    label: status,
-                    background: statusBackground,
-                    foreground: statusForeground,
-                  ),
-                ],
+        child: Container(
+          height: height,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border(
+              left: BorderSide(color: accentColor, width: 4),
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0A000000),
+                offset: Offset(0, 4),
+                blurRadius: 20,
               ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: _ClassInformation(
+                          time: time,
+                          timeBackground: timeBackground,
+                          timeForeground: timeForeground,
+                          title: title,
+                          location: location,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      _ClassStatus(
+                        count: studentCount,
+                        label: status,
+                        background: statusBackground,
+                        foreground: statusForeground,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: AppColors.divider,
+                ),
+                const SizedBox(height: 10),
+                if (onStartClass == null)
+                  footer
+                else
+                  _ClassActionFooter(onPressed: onStartClass!),
+              ],
             ),
-            const SizedBox(height: 10),
-            const Divider(
-              height: 1,
-              thickness: 1,
-              color: AppColors.divider,
-            ),
-            const SizedBox(height: 10),
-            if (onStartClass == null)
-              footer
-            else
-              _ClassActionFooter(onPressed: onStartClass!),
-          ],
+          ),
         ),
       ),
     );

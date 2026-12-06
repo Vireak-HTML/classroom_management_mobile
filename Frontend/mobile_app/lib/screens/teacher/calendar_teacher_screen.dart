@@ -3,6 +3,11 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_colors.dart';
+import '../role_selection_screen.dart';
+import 'class_details_teacher_screen.dart';
+import 'inbox_teacher_screen.dart';
+import 'my_classes_teacher_screen.dart';
+import 'new_event_teacher_screen.dart';
 
 /// Figma: Teacher section / "Calendar (Teacher)" / node 829:190.
 ///
@@ -32,18 +37,6 @@ class _CalendarTeacherScreenState extends State<CalendarTeacherScreen> {
       _displayedMonth = nextMonth;
       _selectedDate = DateTime(nextMonth.year, nextMonth.month, selectedDay);
     });
-  }
-
-  void _showMessage(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
-        ),
-      );
   }
 
   List<DateTime> _weekDays() {
@@ -130,33 +123,73 @@ class _CalendarTeacherScreenState extends State<CalendarTeacherScreen> {
                               ),
                             ),
                           ),
-                          const _ScheduleRow(
+                          _ScheduleRow(
                             startTime: '09:00 AM',
                             endTime: '10:30 AM',
                             room: 'ROOM 302',
                             title: 'Advanced Mathematics',
                             details: '24 students · Upcoming',
                             accentColor: AppColors.primary,
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const ClassDetailsTeacherScreen(
+                                    className: 'Advanced Mathematics',
+                                    periodLabel: 'Period 1',
+                                    trackLabel: 'Honors',
+                                    roomAndTeacher: 'Room 302 · Ms. Frizzle',
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                           const SizedBox(height: 16),
-                          const _ScheduleRow(
+                          _ScheduleRow(
                             startTime: '11:30 AM',
                             endTime: '12:45 PM',
                             room: 'LAB A',
                             title: 'Physics 101',
                             details: '18 students',
                             accentColor: AppColors.amber,
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const ClassDetailsTeacherScreen(
+                                    className: 'Physics 101',
+                                    periodLabel: 'Period 2',
+                                    trackLabel: 'Standard',
+                                    roomAndTeacher: 'Lab A · Ms. Frizzle',
+                                    hasAssignments: false,
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                           const SizedBox(height: 16),
                           const _LunchBreakRow(),
                           const SizedBox(height: 16),
-                          const _ScheduleRow(
+                          _ScheduleRow(
                             startTime: '02:30 PM',
                             endTime: '03:30 PM',
                             room: 'ROOM 405',
                             title: 'Computer Science',
                             details: '30 students',
                             accentColor: AppColors.success,
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const ClassDetailsTeacherScreen(
+                                    className: 'Computer Science',
+                                    periodLabel: 'Period 4',
+                                    trackLabel: 'AP',
+                                    roomAndTeacher: 'Room 405 · Ms. Frizzle',
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ],
                       ),
@@ -169,11 +202,28 @@ class _CalendarTeacherScreenState extends State<CalendarTeacherScreen> {
                     child: _TeacherCalendarNavigation(
                       onTap: (label) {
                         if (label == 'Classes') {
-                          Navigator.of(context).maybePop();
-                        } else if (label != 'Calendar') {
-                          _showMessage(
-                            context,
-                            '$label screen will be implemented separately.',
+                          Navigator.of(context).pushReplacement(
+                            PageRouteBuilder<void>(
+                              pageBuilder: (context, animation, _) =>
+                                  const MyClassesTeacherScreen(),
+                              transitionDuration: Duration.zero,
+                              reverseTransitionDuration: Duration.zero,
+                            ),
+                          );
+                        } else if (label == 'Inbox') {
+                          Navigator.of(context).pushReplacement(
+                            PageRouteBuilder<void>(
+                              pageBuilder: (context, animation, _) =>
+                                  const InboxTeacherScreen(),
+                              transitionDuration: Duration.zero,
+                              reverseTransitionDuration: Duration.zero,
+                            ),
+                          );
+                        } else if (label == 'Account') {
+                          Navigator.of(context).pushReplacement(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const RoleSelectionScreen(),
+                            ),
                           );
                         }
                       },
@@ -183,10 +233,13 @@ class _CalendarTeacherScreenState extends State<CalendarTeacherScreen> {
                     right: 20,
                     bottom: 104,
                     child: _FloatingAddButton(
-                      onPressed: () => _showMessage(
-                        context,
-                        'The create event flow will be implemented as a separate screen.',
-                      ),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const NewEventTeacherScreen(),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -449,6 +502,7 @@ class _ScheduleRow extends StatelessWidget {
     required this.title,
     required this.details,
     required this.accentColor,
+    this.onTap,
   });
 
   final String startTime;
@@ -457,6 +511,7 @@ class _ScheduleRow extends StatelessWidget {
   final String title;
   final String details;
   final Color accentColor;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -498,62 +553,69 @@ class _ScheduleRow extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Container(
-              height: 86,
-              padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
-              decoration: BoxDecoration(
-                color: AppColors.card,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onTap,
                 borderRadius: BorderRadius.circular(12),
-                border: Border(
-                  left: BorderSide(color: accentColor, width: 3),
+                child: Container(
+                  height: 86,
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.card,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border(
+                      left: BorderSide(color: accentColor, width: 3),
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x0A000000),
+                        offset: Offset(0, 4),
+                        blurRadius: 20,
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        room,
+                        style: TextStyle(
+                          color: accentColor,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          height: 1.2,
+                          letterSpacing: 0.35,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.onSurface,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          height: 1.15,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        details,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.onSurfaceVariant,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
+                          height: 1.1,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x0A000000),
-                    offset: Offset(0, 4),
-                    blurRadius: 20,
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    room,
-                    style: TextStyle(
-                      color: accentColor,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      height: 1.2,
-                      letterSpacing: 0.35,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.onSurface,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      height: 1.15,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    details,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.onSurfaceVariant,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w400,
-                      height: 1.1,
-                    ),
-                  ),
-                ],
               ),
             ),
           ),
