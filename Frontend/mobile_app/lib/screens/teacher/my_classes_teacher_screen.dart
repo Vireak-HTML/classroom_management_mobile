@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_colors.dart';
+import 'calendar_teacher_screen.dart';
 
 /// Figma: Teacher section / "My Classes (Teacher)" / node 829:113.
 ///
@@ -96,10 +97,20 @@ class MyClassesTeacherScreen extends StatelessWidget {
                     right: 20,
                     bottom: 24,
                     child: _TeacherBottomNavigation(
-                      onTap: (label) => _showPlaceholder(
-                        context,
-                        '$label screen will be implemented separately.',
-                      ),
+                      onTap: (label) {
+                        if (label == 'Calendar') {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const CalendarTeacherScreen(),
+                            ),
+                          );
+                        } else if (label != 'Classes') {
+                          _showPlaceholder(
+                            context,
+                            '$label screen will be implemented separately.',
+                          );
+                        }
+                      },
                     ),
                   ),
                   Positioned(
