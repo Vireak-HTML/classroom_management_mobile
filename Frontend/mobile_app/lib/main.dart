@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'screens/teacher/my_classes_teacher_screen.dart';
+import 'screens/role_selection_screen.dart';
 import 'theme/app_colors.dart';
 
 Future<void> main() async {
@@ -45,7 +45,7 @@ class _MyAppState extends State<MyApp> {
           selectionHandleColor: AppColors.primary,
         ),
       ),
-      home: const MyClassesTeacherScreen(),
+      home: const RoleSelectionScreen(),
     );
   }
 }
