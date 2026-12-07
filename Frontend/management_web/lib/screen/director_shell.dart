@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class DirectorColors {
   static const Color bg = Color(0xFFF6F8FC);

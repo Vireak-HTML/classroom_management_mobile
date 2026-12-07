@@ -60,9 +60,9 @@ class _AttendanceTeacherScreenState extends State<AttendanceTeacherScreen> {
   ];
 
   // Baseline totals matching the UI summary cards while updating interactively.
-  int _extraPresent = 28;
-  int _extraLate = 14;
-  int _extraAbsent = 3;
+  final int _extraPresent = 28;
+  final int _extraLate = 14;
+  final int _extraAbsent = 3;
 
   @override
   void dispose() {
