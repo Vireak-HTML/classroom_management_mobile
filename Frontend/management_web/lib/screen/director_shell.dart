@@ -1,0 +1,535 @@
+import 'package:material_ui/material_ui.dart';
+
+class DirectorColors {
+  static const Color bg = Color(0xFFF6F8FC);
+  static const Color primaryBlue = Color(0xFF0052CC);
+  static const Color lightBlueBg = Color(0xFFE8F0FE);
+  static const Color chipBlueBg = Color(0xFFD6E4FF);
+  static const Color textDark = Color(0xFF0F172A);
+  static const Color textMuted = Color(0xFF64748B);
+  static const Color borderGray = Color(0xFFE2E8F0);
+  static const Color inputBorder = Color(0xFFCBD5E1);
+  static const Color divider = Color(0xFFF1F5F9);
+  static const Color greenText = Color(0xFF15803D);
+  static const Color greenBg = Color(0xFF86EFAC);
+  static const Color redText = Color(0xFFB91C1C);
+  static const Color redBg = Color(0xFFFECACA);
+  static const Color amberText = Color(0xFF92400E);
+  static const Color amberBg = Color(0xFFFDE68A);
+}
+
+class DirectorShell extends StatelessWidget {
+  final String activeNav;
+  final String title;
+  final String subtitle;
+  final Widget? headerAction;
+  final Widget child;
+  final ValueChanged<String>? onNavSelected;
+
+  const DirectorShell({
+    super.key,
+    required this.activeNav,
+    required this.title,
+    required this.subtitle,
+    this.headerAction,
+    required this.child,
+    this.onNavSelected,
+  });
+
+  static const List<({String label, IconData icon, int? badge})> _navItems = [
+    (label: 'Dashboard', icon: Icons.grid_view_rounded, badge: null),
+    (label: 'Branches', icon: Icons.apartment_rounded, badge: null),
+    (label: 'Approvals', icon: Icons.check_circle_outline_rounded, badge: 4),
+    (label: 'Staff', icon: Icons.people_outline_rounded, badge: null),
+    (label: 'Students', icon: Icons.school_outlined, badge: null),
+    (label: 'Academics', icon: Icons.menu_book_outlined, badge: null),
+    (label: 'Finance', icon: Icons.attach_money_rounded, badge: null),
+    (label: 'Reports', icon: Icons.bar_chart_rounded, badge: null),
+    (label: 'Announcements', icon: Icons.chat_bubble_outline_rounded, badge: null),
+    (label: 'Roles & Permissions', icon: Icons.shield_outlined, badge: null),
+    (label: 'Settings', icon: Icons.settings_outlined, badge: null),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: DirectorColors.bg,
+      body: Row(
+        children: [
+          _buildSidebar(),
+          Expanded(
+            child: Column(
+              children: [
+                _buildTopBar(),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(28, 8, 28, 28),
+                    child: child,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSidebar() {
+    return Container(
+      width: 240,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(
+          right: BorderSide(color: DirectorColors.borderGray),
+        ),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: DirectorColors.primaryBlue,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.school_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Text(
+                  'ClassMaster',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: DirectorColors.textDark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: DirectorColors.lightBlueBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            width: double.infinity,
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Signed in as',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: DirectorColors.textMuted,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'School Director',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: DirectorColors.textDark,
+                  ),
+                ),
+                Text(
+                  'All branches',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: DirectorColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: _navItems.map((item) {
+                final isSelected = item.label == activeNav;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: InkWell(
+                    onTap: () => onNavSelected?.call(item.label),
+                    borderRadius: BorderRadius.circular(22),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? DirectorColors.primaryBlue
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            item.icon,
+                            size: 18,
+                            color: isSelected
+                                ? Colors.white
+                                : DirectorColors.textMuted,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              item.label,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: isSelected
+                                    ? Colors.white
+                                    : DirectorColors.textDark,
+                              ),
+                            ),
+                          ),
+                          if (item.badge != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? Colors.white
+                                    : DirectorColors.redBg,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '${item.badge}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: isSelected
+                                      ? DirectorColors.primaryBlue
+                                      : DirectorColors.redText,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const Divider(height: 1, color: DirectorColors.divider),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: const BoxDecoration(
+                    color: DirectorColors.chipBlueBg,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'SD',
+                    style: TextStyle(
+                      color: DirectorColors.primaryBlue,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'School Director',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: DirectorColors.textDark,
+                        ),
+                      ),
+                      Text(
+                        'Sign out',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: DirectorColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTopBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(28, 22, 28, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: DirectorColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: DirectorColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: 240,
+            height: 40,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: DirectorColors.inputBorder),
+            ),
+            child: const TextField(
+              style: TextStyle(fontSize: 13, color: DirectorColors.textDark),
+              decoration: InputDecoration(
+                hintText: 'Search students, teachers, classes',
+                hintStyle: TextStyle(
+                  fontSize: 12.5,
+                  color: DirectorColors.textMuted,
+                ),
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.notifications_none_rounded,
+              size: 20,
+              color: DirectorColors.textDark,
+            ),
+          ),
+          if (headerAction != null) ...[
+            const SizedBox(width: 10),
+            headerAction!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class DirectorCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  const DirectorCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(20),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+}
+
+class DirectorKpiCard extends StatelessWidget {
+  final String label;
+  final String value;
+  final String delta;
+  final String deltaContext;
+  final Color deltaBg;
+  final Color deltaText;
+
+  const DirectorKpiCard({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.delta,
+    required this.deltaContext,
+    required this.deltaBg,
+    required this.deltaText,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return DirectorCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: DirectorColors.textMuted,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              color: DirectorColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: deltaBg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  delta,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: deltaText,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  deltaContext,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: DirectorColors.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class DirectorPill extends StatelessWidget {
+  final String text;
+  final Color bgColor;
+  final Color textColor;
+
+  const DirectorPill({
+    super.key,
+    required this.text,
+    required this.bgColor,
+    required this.textColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: textColor,
+        ),
+      ),
+    );
+  }
+}
+
+class DirectorProgressBar extends StatelessWidget {
+  final double progress;
+  final Color color;
+
+  const DirectorProgressBar({
+    super.key,
+    required this.progress,
+    this.color = DirectorColors.primaryBlue,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: LinearProgressIndicator(
+        value: progress.clamp(0.0, 1.0),
+        minHeight: 7,
+        backgroundColor: const Color(0xFFE2E8F0),
+        valueColor: AlwaysStoppedAnimation<Color>(color),
+      ),
+    );
+  }
+}
