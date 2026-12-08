@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../dialog/change_photo_sheet.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -69,9 +70,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         ),
                         const SizedBox(height: 10),
                         GestureDetector(
-                          onTap: () {
-                            // Open photo picker
-                          },
+                          onTap: () => showChangePhotoSheet(context),
                           child: const Text(
                             'Change photo',
                             style: TextStyle(

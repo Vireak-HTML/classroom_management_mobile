@@ -248,21 +248,6 @@ class _CalendarStudentScreenState extends State<CalendarStudentScreen> {
                       ),
                     ),
                   ),
-                  Positioned(
-                    left: 20,
-                    right: 20,
-                    bottom: 24,
-                    child: _StudentBottomNavigation(
-                      selectedIndex: 1,
-                      onTap: (label) {
-                        if (widget.onNavigationTap != null) {
-                          widget.onNavigationTap!(label);
-                        } else if (label != 'Calendar') {
-                          _showNotLinkedNotice(label);
-                        }
-                      },
-                    ),
-                  ),
                 ],
               ),
             ),

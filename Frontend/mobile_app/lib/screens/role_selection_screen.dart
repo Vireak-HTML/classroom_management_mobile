@@ -1,24 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 
 import '../theme/app_colors.dart';
-import 'teacher/my_classes_teacher_screen.dart';
 
 class RoleSelectionScreen extends StatelessWidget {
   const RoleSelectionScreen({super.key});
-
-  void _showStudentNotice(BuildContext context) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Student screens will be implemented separately.'),
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 2),
-        ),
-      );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,11 +67,7 @@ class RoleSelectionScreen extends StatelessWidget {
                             'Manage classes, take attendance, and follow student progress.',
                         actionLabel: 'Continue as teacher',
                         onTap: () {
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const MyClassesTeacherScreen(),
-                            ),
-                          );
+                          context.go('/auth/teacher/welcome');
                         },
                       ),
                       const SizedBox(height: 16),
@@ -92,7 +76,9 @@ class RoleSelectionScreen extends StatelessWidget {
                         description:
                             'Find your classes, keep up with assignments, and see your progress.',
                         actionLabel: 'Continue as student',
-                        onTap: () => _showStudentNotice(context),
+                        onTap: () {
+                          context.go('/auth/student/welcome');
+                        },
                       ),
                       const Spacer(),
                       const Text(

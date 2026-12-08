@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../theme/app_colors.dart';
 
@@ -164,10 +165,7 @@ class WelcomeStudentScreen extends StatelessWidget {
                               height: 52,
                               child: FilledButton(
                                 onPressed: onSignInTap ??
-                                    () => _showNotLinkedNotice(
-                                          context,
-                                          'Sign in',
-                                        ),
+                                    () => context.go('/auth/student/signin'),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: AppColors.primary,
                                   foregroundColor: Colors.white,
@@ -187,10 +185,7 @@ class WelcomeStudentScreen extends StatelessWidget {
                               height: 52,
                               child: FilledButton(
                                 onPressed: onCreateAccountTap ??
-                                    () => _showNotLinkedNotice(
-                                          context,
-                                          'Create account',
-                                        ),
+                                    () => context.go('/auth/student/signup'),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: AppColors.primaryContainer,
                                   foregroundColor: AppColors.primary,
@@ -220,10 +215,7 @@ class WelcomeStudentScreen extends StatelessWidget {
                             Center(
                               child: TextButton(
                                 onPressed: onChangeRoleTap ??
-                                    () => _showNotLinkedNotice(
-                                          context,
-                                          'Change role',
-                                        ),
+                                    () => context.go('/auth'),
                                 style: TextButton.styleFrom(
                                   foregroundColor: AppColors.primary,
                                   minimumSize: const Size(0, 32),

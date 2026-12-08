@@ -103,7 +103,7 @@ class _WebSignInScreenState extends State<WebSignInScreen> {
                       width: double.infinity,
                       height: 44,
                       child: ElevatedButton(
-                        onPressed: () {},
+                        onPressed: () => Navigator.of(context).pushReplacementNamed('/director/dashboard'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _primaryBlue,
                           foregroundColor: Colors.white,
@@ -126,7 +126,7 @@ class _WebSignInScreenState extends State<WebSignInScreen> {
                       width: double.infinity,
                       height: 44,
                       child: ElevatedButton(
-                        onPressed: () {},
+                        onPressed: () => Navigator.of(context).pushReplacementNamed('/director/dashboard'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _lightBlueBg,
                           foregroundColor: _primaryBlue,

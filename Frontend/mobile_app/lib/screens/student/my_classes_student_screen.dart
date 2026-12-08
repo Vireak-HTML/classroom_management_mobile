@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../theme/app_colors.dart';
 
@@ -97,10 +98,7 @@ class MyClassesStudentScreen extends StatelessWidget {
                                 if (onEnterClassTap != null) {
                                   onEnterClassTap!('AP Biology');
                                 } else {
-                                  _showNotLinkedNotice(
-                                    context,
-                                    'Enter Class',
-                                  );
+                                  context.push('/student/classes/detail');
                                 }
                               },
                             ),
@@ -119,7 +117,7 @@ class MyClassesStudentScreen extends StatelessWidget {
                                 if (onClassPageTap != null) {
                                   onClassPageTap!('World History II');
                                 } else {
-                                  _showNotLinkedNotice(context, 'Class Page');
+                                  context.push('/student/classes/detail');
                                 }
                               },
                             ),
@@ -138,28 +136,13 @@ class MyClassesStudentScreen extends StatelessWidget {
                                 if (onClassPageTap != null) {
                                   onClassPageTap!('Algebra 2');
                                 } else {
-                                  _showNotLinkedNotice(context, 'Class Page');
+                                  context.push('/student/classes/detail');
                                 }
                               },
                             ),
                           ],
                         ),
                       ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 20,
-                    right: 20,
-                    bottom: 24,
-                    child: _StudentBottomNavigation(
-                      selectedIndex: 0,
-                      onTap: (label) {
-                        if (onNavigationTap != null) {
-                          onNavigationTap!(label);
-                        } else if (label != 'Classes') {
-                          _showNotLinkedNotice(context, label);
-                        }
-                      },
                     ),
                   ),
                 ],

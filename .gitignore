@@ -6,6 +6,8 @@
 .env
 .env.*
 !.env.example
+**/.env
+!**/.env.example
 
 # Shared local configuration
 supabase.env.json

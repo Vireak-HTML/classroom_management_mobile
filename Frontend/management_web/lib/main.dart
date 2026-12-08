@@ -1,128 +1,97 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'screen/director_academics_screen.dart';
+import 'screen/director_add_branch_screen.dart';
+import 'screen/director_add_staff_screen.dart';
+import 'screen/director_add_student_screen.dart';
+import 'screen/director_announcement_detail_screen.dart';
+import 'screen/director_announcement_sent_screen.dart';
+import 'screen/director_announcements_screen.dart';
+import 'screen/director_approvals_screen.dart';
+import 'screen/director_branch_created_screen.dart';
+import 'screen/director_branch_detail_screen.dart';
+import 'screen/director_branch_finance_screen.dart';
+import 'screen/director_branch_permissions_screen.dart';
+import 'screen/director_branch_students_screen.dart';
+import 'screen/director_branch_teachers_screen.dart';
+import 'screen/director_branches_screen.dart';
+import 'screen/director_dashboard_screen.dart';
+import 'screen/director_finance_screen.dart';
+import 'screen/director_report_preview_screen.dart';
+import 'screen/director_reports_screen.dart';
+import 'screen/director_roles_permissions_screen.dart';
+import 'screen/director_search_results_screen.dart';
+import 'screen/director_settings_academic_year_screen.dart';
+import 'screen/director_settings_notifications_screen.dart';
+import 'screen/director_settings_screen.dart';
+import 'screen/director_settings_security_screen.dart';
+import 'screen/director_staff_screen.dart';
+import 'screen/director_student_detail_screen.dart';
+import 'screen/director_students_screen.dart';
+import 'screen/director_teacher_profile_screen.dart';
+import 'screen/web_check_email_screen.dart';
+import 'screen/web_forgot_password_screen.dart';
+import 'screen/web_sign_in_screen.dart';
 
 Future<void> main() async {
-  await Supabase.initialize(
-    url: const String.fromEnvironment('SUPABASE_URL'),
-    publishableKey: const String.fromEnvironment('ANON_KEY'),
-  );
-  runApp(const MyApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  const url = String.fromEnvironment('https://kuvijjenhdphomvlgcau.supabase.co');
+  const anonKey = String.fromEnvironment('sb_publishable_kJi1_e7QbQYLhHFfj6hemA_kucGf00f');
+  if (url.isNotEmpty && anonKey.isNotEmpty) {
+    await Supabase.initialize(url: url, publishableKey: anonKey);
+  }
+  runApp(const ClassMasterWebApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class ClassMasterWebApp extends StatelessWidget {
+  const ClassMasterWebApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'ClassMaster Management',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0052CC)),
+        scaffoldBackgroundColor: const Color(0xFFF6F8FC),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
-    );
-  }
-}
-
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ),
+      initialRoute: '/signin',
+      routes: {
+        '/signin': (_) => const WebSignInScreen(),
+        '/forgot-password': (_) => const WebForgotPasswordScreen(),
+        '/check-email': (_) => const WebCheckEmailScreen(),
+        '/director/dashboard': (_) => const DirectorDashboardScreen(),
+        '/director/branches': (_) => const DirectorBranchesScreen(),
+        '/director/branches/add': (_) => const DirectorAddBranchScreen(),
+        '/director/branches/created': (_) => const DirectorBranchCreatedScreen(),
+        '/director/branches/detail': (_) => const DirectorBranchDetailScreen(),
+        '/director/branches/teachers': (_) => const DirectorBranchTeachersScreen(),
+        '/director/branches/students': (_) => const DirectorBranchStudentsScreen(),
+        '/director/branches/finance': (_) => const DirectorBranchFinanceScreen(),
+        '/director/branches/permissions': (_) => const DirectorBranchPermissionsScreen(),
+        '/director/approvals': (_) => const DirectorApprovalsScreen(),
+        '/director/staff': (_) => const DirectorStaffScreen(),
+        '/director/staff/add': (_) => const DirectorAddStaffScreen(),
+        '/director/staff/profile': (_) => const DirectorTeacherProfileScreen(),
+        '/director/students': (_) => const DirectorStudentsScreen(),
+        '/director/students/add': (_) => const DirectorAddStudentScreen(),
+        '/director/students/detail': (_) => const DirectorStudentDetailScreen(),
+        '/director/academics': (_) => const DirectorAcademicsScreen(),
+        '/director/finance': (_) => const DirectorFinanceScreen(),
+        '/director/reports': (_) => const DirectorReportsScreen(),
+        '/director/reports/preview': (_) => const DirectorReportPreviewScreen(),
+        '/director/announcements': (_) => const DirectorAnnouncementsScreen(),
+        '/director/announcements/detail': (_) => const DirectorAnnouncementDetailScreen(),
+        '/director/announcements/sent': (_) => const DirectorAnnouncementSentScreen(),
+        '/director/roles-permissions': (_) => const DirectorRolesPermissionsScreen(),
+        '/director/settings': (_) => const DirectorSettingsScreen(),
+        '/director/settings/academic-year': (_) => const DirectorSettingsAcademicYearScreen(),
+        '/director/settings/notifications': (_) => const DirectorSettingsNotificationsScreen(),
+        '/director/settings/security': (_) => const DirectorSettingsSecurityScreen(),
+        '/director/search': (_) => const DirectorSearchResultsScreen(),
+      },
     );
   }
 }

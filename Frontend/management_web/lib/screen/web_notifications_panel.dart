@@ -19,7 +19,7 @@ class WebNotificationsPanel extends StatefulWidget {
   const WebNotificationsPanel({
     super.key,
     this.initialItems,
-    this.onViewAll,
+    this.onViewAll, required void Function() onClose, required List<WebNotificationItem> items,
   });
 
   static List<WebNotificationItem> directorDefaults() => [
