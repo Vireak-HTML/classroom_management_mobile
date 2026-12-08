@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import '../dialog/export_grades_sheet.dart';
 
 import '../../theme/app_colors.dart';
 import 'student_detail_teacher_screen.dart';
@@ -290,7 +291,7 @@ class _GradeReportTeacherScreenState extends State<GradeReportTeacherScreen> {
                         shadowColor: const Color(0x4D0050CB),
                         shape: const CircleBorder(),
                         child: InkWell(
-                          onTap: _downloadReport,
+                          onTap: () => showExportGradesSheet(context),
                           customBorder: const CircleBorder(),
                           child: const SizedBox(
                             width: 56,

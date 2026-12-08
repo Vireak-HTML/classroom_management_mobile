@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'screens/role_selection_screen.dart';
+import 'router/app_router.dart';
 import 'theme/app_colors.dart';
 
 Future<void> main() async {
   await Supabase.initialize(
-    url: const String.fromEnvironment('SUPABASE_URL'),
-    publishableKey: const String.fromEnvironment('ANON_KEY'),
+    url: const String.fromEnvironment('https://kuvijjenhdphomvlgcau.supabase.co'),
+    publishableKey: const String.fromEnvironment('sb_publishable_kJi1_e7QbQYLhHFfj6hemA_kucGf00f'),
   );
   runApp(const MyApp());
 }
@@ -20,12 +20,12 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return MaterialApp.router(
       title: 'ClassMaster',
       debugShowCheckedModeBanner: false,
+      routerConfig: appRouter,
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
@@ -45,7 +45,7 @@ class _MyAppState extends State<MyApp> {
           selectionHandleColor: AppColors.primary,
         ),
       ),
-      home: const RoleSelectionScreen(),
     );
   }
 }
+

@@ -1,14 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../theme/app_colors.dart';
-import '../role_selection_screen.dart';
-import 'attendance_teacher_screen.dart';
-import 'calendar_teacher_screen.dart';
-import 'class_details_teacher_screen.dart';
-import 'inbox_teacher_screen.dart';
-import 'new_class_teacher_screen.dart';
 
 /// Figma: Teacher section / "My Classes (Teacher)" / node 829:113.
 ///
@@ -57,17 +52,15 @@ class MyClassesTeacherScreen extends StatelessWidget {
                             statusForeground: AppColors.success,
                             footer: const _StudentAvatars(),
                             onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      const ClassDetailsTeacherScreen(
-                                    className: 'Advanced Mathematics',
-                                    periodLabel: 'Period 1',
-                                    trackLabel: 'Honors',
-                                    roomAndTeacher: 'Room 302 · Ms. Frizzle',
-                                    hasAssignments: true,
-                                  ),
-                                ),
+                              context.push(
+                                '/teacher/classes/detail',
+                                extra: <String, dynamic>{
+                                  'className': 'Advanced Mathematics',
+                                  'periodLabel': 'Period 1',
+                                  'trackLabel': 'Honors',
+                                  'roomAndTeacher': 'Room 302 · Ms. Frizzle',
+                                  'hasAssignments': true,
+                                },
                               );
                             },
                           ),
@@ -86,28 +79,19 @@ class MyClassesTeacherScreen extends StatelessWidget {
                             statusForeground: AppColors.onSurfaceVariant,
                             footer: const _ClassActionFooter(),
                             onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      const ClassDetailsTeacherScreen(
-                                    className: 'Physics 101',
-                                    periodLabel: 'Period 2',
-                                    trackLabel: 'Standard',
-                                    roomAndTeacher: 'Lab 4A · Ms. Frizzle',
-                                    hasAssignments: false,
-                                  ),
-                                ),
+                              context.push(
+                                '/teacher/classes/detail',
+                                extra: <String, dynamic>{
+                                  'className': 'Physics 101',
+                                  'periodLabel': 'Period 2',
+                                  'trackLabel': 'Standard',
+                                  'roomAndTeacher': 'Lab 4A · Ms. Frizzle',
+                                  'hasAssignments': false,
+                                },
                               );
                             },
                             onStartClass: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      const AttendanceTeacherScreen(
-                                    className: 'Physics 101',
-                                  ),
-                                ),
-                              );
+                              context.push('/teacher/classes/detail/attendance');
                             },
                           ),
                           const SizedBox(height: 16),
@@ -120,49 +104,11 @@ class MyClassesTeacherScreen extends StatelessWidget {
                     ),
                   ),
                   Positioned(
-                    left: 20,
-                    right: 20,
-                    bottom: 24,
-                    child: _TeacherBottomNavigation(
-                      onTap: (label) {
-                        if (label == 'Calendar') {
-                          Navigator.of(context).pushReplacement(
-                            PageRouteBuilder<void>(
-                              pageBuilder: (context, animation, _) =>
-                                  const CalendarTeacherScreen(),
-                              transitionDuration: Duration.zero,
-                              reverseTransitionDuration: Duration.zero,
-                            ),
-                          );
-                        } else if (label == 'Inbox') {
-                          Navigator.of(context).pushReplacement(
-                            PageRouteBuilder<void>(
-                              pageBuilder: (context, animation, _) =>
-                                  const InboxTeacherScreen(),
-                              transitionDuration: Duration.zero,
-                              reverseTransitionDuration: Duration.zero,
-                            ),
-                          );
-                        } else if (label == 'Account') {
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const RoleSelectionScreen(),
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                  Positioned(
                     right: 20,
                     bottom: 104,
                     child: _FloatingAddButton(
                       onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const NewClassTeacherScreen(),
-                          ),
-                        );
+                        context.push('/teacher/classes/new');
                       },
                     ),
                   ),
@@ -209,10 +155,13 @@ class _TeacherHeader extends StatelessWidget {
             ),
           ),
         ),
-        const _InitialAvatar(
-          initials: 'MF',
-          size: 40,
-          fontSize: 13,
+        GestureDetector(
+          onTap: () => context.go('/teacher/account'),
+          child: const _InitialAvatar(
+            initials: 'MF',
+            size: 40,
+            fontSize: 13,
+          ),
         ),
       ],
     );

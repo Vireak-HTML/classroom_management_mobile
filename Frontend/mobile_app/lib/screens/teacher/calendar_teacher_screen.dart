@@ -1,13 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../theme/app_colors.dart';
-import '../role_selection_screen.dart';
-import 'class_details_teacher_screen.dart';
-import 'inbox_teacher_screen.dart';
-import 'my_classes_teacher_screen.dart';
-import 'new_event_teacher_screen.dart';
 
 /// Figma: Teacher section / "Calendar (Teacher)" / node 829:190.
 ///
@@ -131,16 +127,14 @@ class _CalendarTeacherScreenState extends State<CalendarTeacherScreen> {
                             details: '24 students · Upcoming',
                             accentColor: AppColors.primary,
                             onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      const ClassDetailsTeacherScreen(
-                                    className: 'Advanced Mathematics',
-                                    periodLabel: 'Period 1',
-                                    trackLabel: 'Honors',
-                                    roomAndTeacher: 'Room 302 · Ms. Frizzle',
-                                  ),
-                                ),
+                              context.push(
+                                '/teacher/classes/detail',
+                                extra: <String, dynamic>{
+                                  'className': 'Advanced Mathematics',
+                                  'periodLabel': 'Period 1',
+                                  'trackLabel': 'Honors',
+                                  'roomAndTeacher': 'Room 302 · Ms. Frizzle',
+                                },
                               );
                             },
                           ),
@@ -153,17 +147,15 @@ class _CalendarTeacherScreenState extends State<CalendarTeacherScreen> {
                             details: '18 students',
                             accentColor: AppColors.amber,
                             onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      const ClassDetailsTeacherScreen(
-                                    className: 'Physics 101',
-                                    periodLabel: 'Period 2',
-                                    trackLabel: 'Standard',
-                                    roomAndTeacher: 'Lab A · Ms. Frizzle',
-                                    hasAssignments: false,
-                                  ),
-                                ),
+                              context.push(
+                                '/teacher/classes/detail',
+                                extra: <String, dynamic>{
+                                  'className': 'Physics 101',
+                                  'periodLabel': 'Period 2',
+                                  'trackLabel': 'Standard',
+                                  'roomAndTeacher': 'Lab A · Ms. Frizzle',
+                                  'hasAssignments': false,
+                                },
                               );
                             },
                           ),
@@ -178,16 +170,14 @@ class _CalendarTeacherScreenState extends State<CalendarTeacherScreen> {
                             details: '30 students',
                             accentColor: AppColors.success,
                             onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      const ClassDetailsTeacherScreen(
-                                    className: 'Computer Science',
-                                    periodLabel: 'Period 4',
-                                    trackLabel: 'AP',
-                                    roomAndTeacher: 'Room 405 · Ms. Frizzle',
-                                  ),
-                                ),
+                              context.push(
+                                '/teacher/classes/detail',
+                                extra: <String, dynamic>{
+                                  'className': 'Computer Science',
+                                  'periodLabel': 'Period 4',
+                                  'trackLabel': 'AP',
+                                  'roomAndTeacher': 'Room 405 · Ms. Frizzle',
+                                },
                               );
                             },
                           ),
@@ -196,49 +186,11 @@ class _CalendarTeacherScreenState extends State<CalendarTeacherScreen> {
                     ),
                   ),
                   Positioned(
-                    left: 20,
-                    right: 20,
-                    bottom: 24,
-                    child: _TeacherCalendarNavigation(
-                      onTap: (label) {
-                        if (label == 'Classes') {
-                          Navigator.of(context).pushReplacement(
-                            PageRouteBuilder<void>(
-                              pageBuilder: (context, animation, _) =>
-                                  const MyClassesTeacherScreen(),
-                              transitionDuration: Duration.zero,
-                              reverseTransitionDuration: Duration.zero,
-                            ),
-                          );
-                        } else if (label == 'Inbox') {
-                          Navigator.of(context).pushReplacement(
-                            PageRouteBuilder<void>(
-                              pageBuilder: (context, animation, _) =>
-                                  const InboxTeacherScreen(),
-                              transitionDuration: Duration.zero,
-                              reverseTransitionDuration: Duration.zero,
-                            ),
-                          );
-                        } else if (label == 'Account') {
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const RoleSelectionScreen(),
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                  Positioned(
                     right: 20,
                     bottom: 104,
                     child: _FloatingAddButton(
                       onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const NewEventTeacherScreen(),
-                          ),
-                        );
+                        context.push('/teacher/calendar/new-event');
                       },
                     ),
                   ),

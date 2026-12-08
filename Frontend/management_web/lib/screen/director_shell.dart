@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'web_notifications_panel.dart';
+import 'web_sign_out_dialog.dart';
 
 class DirectorColors {
   static const Color bg = Color(0xFFF6F8FC);
@@ -50,17 +52,43 @@ class DirectorShell extends StatelessWidget {
     (label: 'Settings', icon: Icons.settings_outlined, badge: null),
   ];
 
+
+  static const Map<String, String> _routeMap = {
+    'Dashboard': '/director/dashboard',
+    'Branches': '/director/branches',
+    'Approvals': '/director/approvals',
+    'Staff': '/director/staff',
+    'Students': '/director/students',
+    'Academics': '/director/academics',
+    'Finance': '/director/finance',
+    'Reports': '/director/reports',
+    'Announcements': '/director/announcements',
+    'Roles & Permissions': '/director/roles-permissions',
+    'Settings': '/director/settings',
+  };
+
+  void _handleNav(BuildContext context, String label) {
+    if (onNavSelected != null) {
+      onNavSelected!(label);
+      return;
+    }
+    final route = _routeMap[label];
+    if (route != null) {
+      Navigator.of(context).pushReplacementNamed(route);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: DirectorColors.bg,
       body: Row(
         children: [
-          _buildSidebar(),
+          _buildSidebar(context),
           Expanded(
             child: Column(
               children: [
-                _buildTopBar(),
+                _buildTopBar(context),
                 Expanded(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(28, 8, 28, 28),
@@ -69,13 +97,13 @@ class DirectorShell extends StatelessWidget {
                 ),
               ],
             ),
-          ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildSidebar() {
+  Widget _buildSidebar(context) {
     return Container(
       width: 240,
       decoration: const BoxDecoration(
@@ -161,7 +189,7 @@ class DirectorShell extends StatelessWidget {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: InkWell(
-                    onTap: () => onNavSelected?.call(item.label),
+                    onTap: () => _handleNav(context, item.label),
                     borderRadius: BorderRadius.circular(22),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -230,9 +258,16 @@ class DirectorShell extends StatelessWidget {
             ),
           ),
           const Divider(height: 1, color: DirectorColors.divider),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
-            child: Row(
+          InkWell(
+            onTap: () async {
+              final confirmed = await showWebSignOutDialog(context);
+              if (confirmed == true && context.mounted) {
+                Navigator.of(context).pushNamedAndRemoveUntil('/signin', (_) => false);
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+              child: Row(
               children: [
                 Container(
                   width: 36,
@@ -277,12 +312,13 @@ class DirectorShell extends StatelessWidget {
               ],
             ),
           ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildTopBar() {
+  Widget _buildTopBar(context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 22, 28, 12),
       child: Row(
@@ -319,7 +355,8 @@ class DirectorShell extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: DirectorColors.inputBorder),
             ),
-            child: const TextField(
+            child: TextField(
+              onSubmitted: (_) => Navigator.of(context).pushReplacementNamed('/director/search'),
               style: TextStyle(fontSize: 13, color: DirectorColors.textDark),
               decoration: InputDecoration(
                 hintText: 'Search students, teachers, classes',
@@ -336,24 +373,37 @@ class DirectorShell extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
+          InkWell(
+            onTap: () => showDialog(
+              context: context,
+              builder: (_) => Dialog(
+                backgroundColor: Colors.transparent,
+                child: WebNotificationsPanel(
+                  items: WebNotificationsPanel.directorDefaults(),
+                  onClose: () => Navigator.of(context).pop(),
                 ),
-              ],
+              ),
             ),
-            child: const Icon(
-              Icons.notifications_none_rounded,
-              size: 20,
-              color: DirectorColors.textDark,
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.notifications_none_rounded,
+                size: 20,
+                color: DirectorColors.textDark,
+              ),
             ),
           ),
           if (headerAction != null) ...[

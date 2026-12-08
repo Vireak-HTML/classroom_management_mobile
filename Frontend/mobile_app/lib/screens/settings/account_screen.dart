@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
+import '../dialog/sign_out_dialog.dart';
 
 class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key});
@@ -18,6 +20,12 @@ class _AccountScreenState extends State<AccountScreen> {
   static const Color _textMuted = Color(0xFF64748B);
   static const Color _dividerColor = Color(0xFFF1F5F9);
   static const Color _dangerRed = Color(0xFFDC2626);
+
+
+  String _accountBase(BuildContext context) {
+    final loc = GoRouterState.of(context).uri.toString();
+    return loc.startsWith('/student') ? '/student' : '/teacher';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -153,9 +161,7 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
           const SizedBox(height: 18),
           ElevatedButton(
-            onPressed: () {
-              // Navigate to EditProfileScreen
-            },
+            onPressed: () => context.push('${_accountBase(context)}/account/edit-profile'),
             style: ElevatedButton.styleFrom(
               backgroundColor: _primaryBlue,
               foregroundColor: Colors.white,
@@ -243,17 +249,17 @@ class _AccountScreenState extends State<AccountScreen> {
           _buildMenuRow(
             title: 'Notifications',
             trailingText: '3 new',
-            onTap: () {},
+            onTap: () => context.push('${_accountBase(context)}/inbox/notifications'),
           ),
           const Divider(height: 1, thickness: 1, color: _dividerColor),
           _buildMenuRow(
             title: 'Settings',
-            onTap: () {},
+            onTap: () => context.push('${_accountBase(context)}/account/settings'),
           ),
           const Divider(height: 1, thickness: 1, color: _dividerColor),
           _buildMenuRow(
             title: 'Help & support',
-            onTap: () {},
+            onTap: () => context.push('${_accountBase(context)}/account/settings/help-support'),
           ),
         ],
       ),
@@ -276,7 +282,12 @@ class _AccountScreenState extends State<AccountScreen> {
       child: _buildMenuRow(
         title: 'Sign out',
         titleColor: _dangerRed,
-        onTap: () {},
+        onTap: () async {
+          final confirmed = await showSignOutDialog(context);
+          if (confirmed == true && mounted) {
+            context.go('/auth');
+          }
+        },
       ),
     );
   }

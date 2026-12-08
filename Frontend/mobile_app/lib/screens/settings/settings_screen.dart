@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -19,6 +20,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const Color _textMuted = Color(0xFF64748B);
   static const Color _borderGray = Color(0xFF94A3B8);
   static const Color _dividerColor = Color(0xFFF1F5F9);
+
+
+  String _settingsBase(BuildContext context) {
+    final loc = GoRouterState.of(context).uri.toString();
+    return loc.startsWith('/student') ? '/student/account/settings' : '/teacher/account/settings';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -59,13 +66,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _buildNavRow(
                       label: 'Language',
                       trailing: 'English',
-                      onTap: () {},
+                      onTap: () => context.push('${_settingsBase(context)}/language'),
                     ),
                     const Divider(height: 1, thickness: 1, color: _dividerColor),
                     _buildNavRow(
                       label: 'Appearance',
                       trailing: 'Light',
-                      onTap: () {},
+                      onTap: () => context.push('${_settingsBase(context)}/appearance'),
                     ),
                   ]),
                   const SizedBox(height: 18),
@@ -73,13 +80,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _buildCard([
                     _buildNavRow(
                       label: 'Change password',
-                      onTap: () {},
+                      onTap: () => context.push('${_settingsBase(context)}/change-password'),
                     ),
                     const Divider(height: 1, thickness: 1, color: _dividerColor),
                     _buildNavRow(
                       label: 'Two-step verification',
                       trailing: 'Off',
-                      onTap: () {},
+                      onTap: () => context.push('${_settingsBase(context)}/two-step'),
                     ),
                   ]),
                   const SizedBox(height: 18),
@@ -87,7 +94,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _buildCard([
                     _buildNavRow(
                       label: 'Terms & privacy',
-                      onTap: () {},
+                      onTap: () => context.push('${_settingsBase(context)}/terms-privacy'),
                     ),
                     const Divider(height: 1, thickness: 1, color: _dividerColor),
                     _buildNavRow(

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../theme/app_colors.dart';
 
@@ -80,7 +81,9 @@ class _CreateAccountStudentScreenState
                           children: [
                             _AuthHeader(
                               onBack: widget.onBackTap ??
-                                  () => _showNotLinkedNotice('Back'),
+                                  () => Navigator.of(context).canPop()
+                                      ? context.pop()
+                                      : context.go('/auth'),
                             ),
                             const SizedBox(height: 28),
                             const Text(
@@ -215,9 +218,7 @@ class _CreateAccountStudentScreenState
                               height: 52,
                               child: FilledButton(
                                 onPressed: widget.onCreateAccountTap ??
-                                    () => _showNotLinkedNotice(
-                                          'Create account',
-                                        ),
+                                    () => context.go('/student/classes'),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: AppColors.primary,
                                   foregroundColor: Colors.white,
@@ -246,7 +247,7 @@ class _CreateAccountStudentScreenState
                                 ),
                                 GestureDetector(
                                   onTap: widget.onSignInTap ??
-                                      () => _showNotLinkedNotice('Sign in'),
+                                      () => context.push('/auth/student/signin'),
                                   child: const Text(
                                     'Sign in',
                                     style: TextStyle(

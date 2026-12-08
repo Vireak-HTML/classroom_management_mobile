@@ -1,9 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../theme/app_colors.dart';
-import '../role_selection_screen.dart';
-import 'calendar_teacher_screen.dart';
-import 'my_classes_teacher_screen.dart';
 
 /// Teacher Inbox screen for ClassMaster.
 ///
@@ -196,9 +194,7 @@ class _InboxTeacherScreenState extends State<InboxTeacherScreen> {
                                       padding: const EdgeInsets.only(bottom: 10),
                                       child: _ConversationTile(
                                         conversation: conversation,
-                                        onTap: () => _showNotice(
-                                          'Conversation with ${conversation.name} will open here.',
-                                        ),
+                                        onTap: () => context.push('/teacher/inbox/chat'),
                                       ),
                                     ),
                                   ),
@@ -210,46 +206,10 @@ class _InboxTeacherScreenState extends State<InboxTeacherScreen> {
                     ),
                   ),
                   Positioned(
-                    left: 20,
-                    right: 20,
-                    bottom: 24,
-                    child: _TeacherInboxNavigation(
-                      onTap: (label) {
-                        if (label == 'Classes') {
-                          Navigator.of(context).pushReplacement(
-                            PageRouteBuilder<void>(
-                              pageBuilder: (context, animation, _) =>
-                                  const MyClassesTeacherScreen(),
-                              transitionDuration: Duration.zero,
-                              reverseTransitionDuration: Duration.zero,
-                            ),
-                          );
-                        } else if (label == 'Calendar') {
-                          Navigator.of(context).pushReplacement(
-                            PageRouteBuilder<void>(
-                              pageBuilder: (context, animation, _) =>
-                                  const CalendarTeacherScreen(),
-                              transitionDuration: Duration.zero,
-                              reverseTransitionDuration: Duration.zero,
-                            ),
-                          );
-                        } else if (label == 'Account') {
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const RoleSelectionScreen(),
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                  Positioned(
                     right: 20,
                     bottom: 104,
                     child: _ComposeButton(
-                      onPressed: () => _showNotice(
-                        'The new message flow will be implemented separately.',
-                      ),
+                      onPressed: () => context.push('/teacher/inbox/new'),
                     ),
                   ),
                 ],

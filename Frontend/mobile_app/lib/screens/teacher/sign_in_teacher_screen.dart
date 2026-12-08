@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../theme/app_colors.dart';
 
@@ -73,7 +74,9 @@ class _SignInTeacherScreenState extends State<SignInTeacherScreen> {
                           children: [
                             _AuthHeader(
                               onBack: widget.onBackTap ??
-                                  () => _showNotLinkedNotice('Back'),
+                                  () => Navigator.of(context).canPop()
+                                      ? context.pop()
+                                      : context.go('/auth'),
                             ),
                             const SizedBox(height: 28),
                             const Text(
@@ -199,7 +202,7 @@ class _SignInTeacherScreenState extends State<SignInTeacherScreen> {
                               height: 52,
                               child: FilledButton(
                                 onPressed: widget.onSignInTap ??
-                                    () => _showNotLinkedNotice('Sign in'),
+                                    () => context.go('/teacher/classes'),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: AppColors.primary,
                                   foregroundColor: Colors.white,
@@ -228,7 +231,7 @@ class _SignInTeacherScreenState extends State<SignInTeacherScreen> {
                                 ),
                                 GestureDetector(
                                   onTap: widget.onSignUpTap ??
-                                      () => _showNotLinkedNotice('Sign up'),
+                                      () => context.push('/auth/teacher/signup'),
                                   child: const Text(
                                     'Sign up',
                                     style: TextStyle(
