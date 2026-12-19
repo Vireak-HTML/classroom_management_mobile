@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Models\Branch;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class BranchController extends Controller
+{
+    private function authorizeBranchAccess(Request $request, Branch $branch): void
+    {
+        $user = $request->user();
+        if ($user->role === 'branch_manager' && (int) $user->branch_id !== (int) $branch->id) {
+            abort(403, 'Forbidden for this branch.');
+        }
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $branches = Branch::when($user->role === 'branch_manager', fn ($q) => $q->where('id', $user->branch_id))
+            ->withCount([
+                'users as students_count' => fn ($q) => $q->where('role', 'student'),
+                'users as teachers_count' => fn ($q) => $q->where('role', 'teacher'),
+            ])
+            ->get();
+
+        return response()->json($branches);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'city' => ['required', 'string', 'max:120'],
+            'address' => ['required', 'string', 'max:255'],
+            'student_capacity' => ['required', 'integer', 'min:1'],
+            'opening_date' => ['nullable', 'date'],
+            'grade_levels' => ['nullable', 'array'],
+            'grade_levels.*' => ['string', 'max:40'],
+            'manager_email' => ['nullable', 'email'],
+            'permission_preset' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $branch = Branch::create($data);
+
+        return response()->json($branch, 201);
+    }
+
+    public function show(Request $request, Branch $branch): JsonResponse
+    {
+        $this->authorizeBranchAccess($request, $branch);
+
+        return response()->json($branch->loadCount([
+            'users as students_count' => fn ($q) => $q->where('role', 'student'),
+            'users as teachers_count' => fn ($q) => $q->where('role', 'teacher'),
+            'classes as classes_count',
+        ]));
+    }
+
+    public function update(Request $request, Branch $branch): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['sometimes', 'string', 'max:255'],
+            'city' => ['sometimes', 'string', 'max:120'],
+            'address' => ['sometimes', 'string', 'max:255'],
+            'student_capacity' => ['sometimes', 'integer', 'min:1'],
+            'opening_date' => ['nullable', 'date'],
+            'grade_levels' => ['nullable', 'array'],
+            'grade_levels.*' => ['string', 'max:40'],
+            'manager_email' => ['nullable', 'email'],
+            'permission_preset' => ['nullable', 'string', 'max:120'],
+            'status' => ['sometimes', 'in:on_track,watch,needs_attention'],
+        ]);
+
+        $branch->update($data);
+
+        return response()->json($branch);
+    }
+
+    public function destroy(Branch $branch): JsonResponse
+    {
+        $branch->delete();
+
+        return response()->json(['message' => 'Branch deleted.']);
+    }
+
+    public function teachers(Request $request, Branch $branch): JsonResponse
+    {
+        $this->authorizeBranchAccess($request, $branch);
+
+        return response()->json($branch->users()->where('role', 'teacher')->get());
+    }
+
+    public function students(Request $request, Branch $branch): JsonResponse
+    {
+        $this->authorizeBranchAccess($request, $branch);
+
+        return response()->json($branch->users()->where('role', 'student')->get());
+    }
+}

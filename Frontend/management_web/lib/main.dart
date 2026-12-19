@@ -33,6 +33,8 @@ import 'screen/director_teacher_profile_screen.dart';
 import 'screen/web_check_email_screen.dart';
 import 'screen/web_forgot_password_screen.dart';
 import 'screen/web_sign_in_screen.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+final baseUrl = dotenv.env['API_BASE_URL'] ?? 'http://127.0.0.1:8000/api';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,6 +43,7 @@ Future<void> main() async {
   if (url.isNotEmpty && anonKey.isNotEmpty) {
     await Supabase.initialize(url: url, publishableKey: anonKey);
   }
+  await dotenv.load(fileName: '.env');
   runApp(const ClassMasterWebApp());
 }
 
