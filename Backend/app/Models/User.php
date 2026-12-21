@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class User extends Authenticatable
 {
@@ -59,4 +61,32 @@ class User extends Authenticatable
     {
         return $this->belongsTo(Branch::class);
     }
+    public function submissions(): HasMany
+{
+    return $this->hasMany(Submission::class, 'student_id');
+}
+
+public function conversationParticipants(): HasMany
+{
+    return $this->hasMany(
+        ConversationParticipant::class,
+        'user_id'
+    );
+}
+
+public function sentMessages(): HasMany
+{
+    return $this->hasMany(Message::class, 'sender_id');
+}
+
+public function conversations(): BelongsToMany
+{
+    return $this->belongsToMany(
+        Conversation::class,
+        'conversation_participants',
+        'user_id',
+        'conversation_id'
+    )->withPivot('id', 'last_read_at');
+}
+
 }

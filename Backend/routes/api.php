@@ -103,6 +103,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/classes/{schoolClass}/students', [SchoolClassController::class, 'enrollStudents'])->middleware('role:teacher,school_director,branch_manager');
         Route::get('/classes/{schoolClass}/materials', [SchoolClassController::class, 'materials']);
         Route::post('/classes/{schoolClass}/materials', [SchoolClassController::class, 'storeMaterial'])->middleware('role:teacher');
+        Route::patch('/classes/{schoolClass}/materials/{material}', [SchoolClassController::class, 'updateMaterial'])->middleware('role:teacher');
+        Route::delete('/classes/{schoolClass}/materials/{material}', [SchoolClassController::class, 'destroyMaterial'])->middleware('role:teacher');
 
         Route::get('/classes/{schoolClass}/attendance', [AttendanceController::class, 'index']);
         Route::post('/classes/{schoolClass}/attendance', [AttendanceController::class, 'submit'])->middleware('role:teacher');
