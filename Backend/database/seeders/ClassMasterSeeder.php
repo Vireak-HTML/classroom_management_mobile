@@ -9,6 +9,7 @@ use App\Models\SchoolSetting;
 use App\Models\Term;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 
 class ClassMasterSeeder extends Seeder
 {
@@ -60,8 +61,11 @@ class ClassMasterSeeder extends Seeder
             ]
         );
 
-        // Demo accounts — change these passwords before deploying to production!
-        $demoPassword = env('SEED_DEFAULT_PASSWORD', 'Director@1234');
+        // The first accounts. A live site never gets the well-known development password.
+        $demoPassword = env('SEED_DEFAULT_PASSWORD') ?: (app()->isProduction() ? Str::password(16, symbols: false) : 'Director@1234');
+        if (app()->isProduction() && User::where('email', 'director@school.edu')->doesntExist()) {
+            $this->command?->warn("Password for the first accounts (change it after signing in): {$demoPassword}");
+        }
 
         User::firstOrCreate(
             ['email' => 'director@school.edu'],

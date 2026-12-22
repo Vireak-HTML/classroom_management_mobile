@@ -7,17 +7,19 @@ use App\Models\Report;
 use App\Models\ReportSchedule;
 use App\Models\Term;
 use App\Models\User;
+use App\Services\BranchPermissions;
 use App\Services\ReportBuilder;
 use App\Support\Csv;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Reports, Report Preview, Export Report and Schedule Report screens. */
 class ReportController extends Controller
 {
+    public function __construct(private BranchPermissions $permissions) {}
+
     public function index(Request $request): JsonResponse
     {
         return response()->json(
@@ -52,11 +54,7 @@ class ReportController extends Controller
     {
         $this->authorizeReport($request, $report);
 
-        return Csv::download(
-            Str::slug($report->title).'-'.$report->created_at->toDateString().'.csv',
-            $report->data['columns'],
-            $report->data['rows'],
-        );
+        return Csv::download($report->fileName(), $report->data['columns'], $report->data['rows']);
     }
 
     /** One-step export used by the Export Report dialog. */
@@ -108,11 +106,14 @@ class ReportController extends Controller
             'recipient_email' => ['required', 'email', 'max:255'],
         ]);
 
-        $schedule = ReportSchedule::create([
+        $this->authorizeType($request->user(), $data['report_type']);
+        $schedule = new ReportSchedule([
             ...$data,
             'branch_id' => $this->ownBranch($request->user()) ?? $data['branch_id'] ?? null,
             'created_by' => $request->user()->id,
         ]);
+        $schedule->next_run_at = $schedule->nextRunAfter(now());
+        $schedule->save();
 
         return response()->json($schedule->load('branch:id,name'), 201);
     }
@@ -128,6 +129,7 @@ class ReportController extends Controller
 
     private function generate(User $user, array $data, ReportBuilder $builder): Report
     {
+        $this->authorizeType($user, $data['report_type']);
         $branchId = $this->ownBranch($user) ?? $data['branch_id'] ?? null;
         $term = isset($data['term_id']) ? Term::find($data['term_id']) : null;
         $from = $data['from'] ?? $term?->starts_at?->toDateString();
@@ -153,6 +155,14 @@ class ReportController extends Controller
     {
         $branchId = $this->ownBranch($request->user());
         abort_if($branchId && (int) $report->branch_id !== $branchId, 403, 'Forbidden for this report.');
+        $this->authorizeType($request->user(), $report->type);
+    }
+
+    /** Reports with money in them follow the "View finance" permission. */
+    private function authorizeType(User $user, string $type): void
+    {
+        abort_if(in_array($type, ReportBuilder::FINANCE_TYPES, true) && ! $this->permissions->allows($user, 'view_finance', viewOnly: true),
+            403, 'This report includes finance figures, which your branch cannot see.');
     }
 
     /** The branch a Branch Manager is limited to; null for the Director. */

@@ -70,6 +70,9 @@ return [
 
     'timezone' => 'UTC',
 
+    // The school's own clock: decides what "today" means and when scheduled work is sent
+    'school_timezone' => env('SCHOOL_TIMEZONE', 'Asia/Phnom_Penh'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

@@ -20,6 +20,18 @@ class SchoolClass extends Model
         'show_grades_to_students' => 'boolean',
     ];
 
+    /**
+     * Adds students, and gives anyone who signed up without a branch this class's branch.
+     *
+     * @return array<int, int> the ids that were not in the class yet
+     */
+    public function enroll(array $studentIds): array
+    {
+        User::whereIn('id', $studentIds)->whereNull('branch_id')->update(['branch_id' => $this->branch_id]);
+
+        return $this->students()->syncWithoutDetaching($studentIds)['attached'];
+    }
+
     public function isManagedBy(User $user): bool
     {
         return match ($user->role) {

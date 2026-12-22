@@ -5,15 +5,15 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
 use App\Models\AnnouncementRecipient;
-use App\Models\AppNotification;
-use App\Models\User;
+use App\Services\AnnouncementSender;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class AnnouncementController extends Controller
 {
+    public function __construct(private AnnouncementSender $sender) {}
+
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -73,7 +73,7 @@ class AnnouncementController extends Controller
         ]);
 
         if (! $isScheduled) {
-            $this->deliver($announcement);
+            $this->sender->deliver($announcement);
         }
 
         return response()->json($announcement, 201);
@@ -112,7 +112,7 @@ class AnnouncementController extends Controller
         $this->authorizeManage($request, $announcement);
         $announcement->update(['status' => 'sent', 'sent_at' => now()]);
 
-        return response()->json(['message' => 'Announcement sent again.', 'sent_to' => $this->deliver($announcement)]);
+        return response()->json(['message' => 'Announcement sent again.', 'sent_to' => $this->sender->deliver($announcement)]);
     }
 
     public function destroy(Request $request, Announcement $announcement): JsonResponse
@@ -129,45 +129,6 @@ class AnnouncementController extends Controller
         if ($user->role === 'branch_manager' && (int) $announcement->branch_id !== (int) $user->branch_id) {
             abort(403, 'Forbidden for this announcement.');
         }
-    }
-
-    /** Notifies the audience, skipping anyone who already read it. Returns how many were notified. */
-    private function deliver(Announcement $announcement): int
-    {
-        $roles = match ($announcement->audience) {
-            'teachers' => ['teacher'],
-            'students' => ['student'],
-            'parents' => [], // guardians have no accounts yet
-            default => ['branch_manager', 'staff', 'teacher', 'student'],
-        };
-        $classId = $announcement->school_class_id;
-
-        $userIds = User::whereIn('role', $roles)
-            ->when($announcement->branch_id, fn ($q, $branchId) => $q->where('branch_id', $branchId))
-            ->when($classId, fn ($q) => $q->where(fn ($c) => $c
-                ->whereHas('enrolledClasses', fn ($e) => $e->where('school_classes.id', $classId))
-                ->orWhereHas('teachingClasses', fn ($t) => $t->where('id', $classId))))
-            ->whereNotIn('id', $announcement->recipients()->whereNotNull('read_at')->select('user_id'))
-            ->pluck('id');
-
-        $now = now();
-        foreach ($userIds->chunk(500) as $chunk) {
-            AnnouncementRecipient::upsert(
-                $chunk->map(fn ($id) => ['announcement_id' => $announcement->id, 'user_id' => $id, 'delivered_at' => $now])->values()->all(),
-                ['announcement_id', 'user_id'], ['delivered_at'],
-            );
-            AppNotification::insert($chunk->map(fn ($id) => [
-                'user_id' => $id,
-                'type' => 'announcement',
-                'title' => $announcement->title,
-                'body' => Str::limit($announcement->message, 200),
-                'data' => json_encode(['announcement_id' => $announcement->id]),
-                'created_at' => $now,
-                'updated_at' => $now,
-            ])->values()->all());
-        }
-
-        return $userIds->count();
     }
 
     private function authorizeView(Request $request, Announcement $announcement): void

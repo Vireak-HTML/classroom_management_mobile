@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\SchoolClass;
 use App\Services\SchoolMetrics;
+use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -35,7 +36,7 @@ class ClassProgressController extends Controller
             return response()->json([...$base, ...$this->visibleStats($schoolClass, $stats)]);
         }
 
-        $today = $schoolClass->attendanceRecords()->whereDate('attendance_date', now()->toDateString())->pluck('status');
+        $today = $schoolClass->attendanceRecords()->whereDate('attendance_date', SchoolTime::today())->pluck('status');
 
         return response()->json([
             ...$base,
@@ -45,7 +46,7 @@ class ClassProgressController extends Controller
                 'total' => $schoolClass->students_count,
             ],
             'class_average' => $this->metrics->forClasses([$schoolClass->id])[$schoolClass->id]['average_grade'],
-            'due_this_week' => $published()->whereBetween('due_at', [now()->startOfWeek(), now()->endOfWeek()])->count(),
+            'due_this_week' => $published()->whereBetween('due_at', [SchoolTime::now()->startOfWeek()->utc(), SchoolTime::now()->endOfWeek()->utc()])->count(),
         ]);
     }
 

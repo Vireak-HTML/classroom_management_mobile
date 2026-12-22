@@ -11,4 +11,10 @@ class SchoolSetting extends Model
     protected $casts = [
         'value' => 'array',
     ];
+
+    /** Minutes without activity before the portal signs someone out; 0 means never. */
+    public static function autoSignOutMinutes(): int
+    {
+        return (int) (static::where('key', 'security')->first()?->value['auto_sign_out_minutes'] ?? 0);
+    }
 }

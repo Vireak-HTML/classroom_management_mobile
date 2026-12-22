@@ -90,7 +90,7 @@ class MobileApiTest extends TestCase
         Notification::assertSentTo($this->student, ResetPassword::class, function ($mail) use (&$token) {
             $token = $mail->token;
 
-            return str_starts_with($mail->toMail($this->student)->actionUrl, config('app.frontend_url').'/reset-password?token=');
+            return str_starts_with($mail->toMail($this->student)->actionUrl, config('app.frontend_url').'/#/reset-password?token=');
         });
 
         $body = ['email' => $this->student->email, 'password' => 'new-password-1', 'password_confirmation' => 'new-password-1'];
@@ -281,7 +281,7 @@ class MobileApiTest extends TestCase
 
     public function test_calendar_feed(): void
     {
-        $this->assignment(['due_at' => '2026-11-12 23:59:00']);
+        $this->assignment(['due_at' => '2026-11-12T23:59:00+07:00']);
         $this->as($this->student)->postJson('/api/v1/calendar-events', [
             'title' => 'Club', 'type' => 'other', 'event_date' => '2026-11-04', 'starts_at' => '08:00 AM', 'repeat_rule' => 'weekly',
         ])->assertCreated();

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\SchoolTime;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -10,6 +11,9 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable;
+
+    /** For students without an email. ".invalid" can never belong to anyone, so nothing sent there leaks. */
+    public const PLACEHOLDER_DOMAIN = '@students.classmaster.invalid';
 
     protected $fillable = [
         'branch_id',
@@ -46,6 +50,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'invited_at' => 'datetime',
             'password' => 'hashed',
             'start_date' => 'date',
             'two_factor_enabled' => 'boolean',
@@ -53,6 +58,32 @@ class User extends Authenticatable
             'text_scale' => 'decimal:2',
             'notification_preferences' => 'array',
         ];
+    }
+
+    public static function newStudentCode(): string
+    {
+        do {
+            $code = (string) random_int(10000, 99999);
+        } while (static::where('student_code', $code)->exists());
+
+        return $code;
+    }
+
+    public function hasPlaceholderEmail(): bool
+    {
+        return str_ends_with($this->email, self::PLACEHOLDER_DOMAIN);
+    }
+
+    /** What this person types on the sign-in screen. */
+    public function signInName(): string
+    {
+        return $this->hasPlaceholderEmail() ? $this->student_code : $this->email;
+    }
+
+    /** Students without an email are reached through their guardian; null means no email can be sent. */
+    public function routeNotificationForMail(): ?string
+    {
+        return $this->hasPlaceholderEmail() ? $this->guardian_email : $this->email;
     }
 
     public function branch()
@@ -89,7 +120,7 @@ class User extends Authenticatable
     /** Adds an `on_leave` flag: an approved leave request covers today. */
     public function scopeWithOnLeave($query)
     {
-        $today = now()->toDateString();
+        $today = SchoolTime::today();
 
         return $query->withExists(['leaveRequests as on_leave' => fn ($q) => $q
             ->where('status', 'approved')

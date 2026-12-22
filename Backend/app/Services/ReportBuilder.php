@@ -24,6 +24,9 @@ class ReportBuilder
         'overview' => 'Branch comparison',
     ];
 
+    /** Report types that show fees or collection rates */
+    public const FINANCE_TYPES = ['finance', 'overview'];
+
     public function __construct(private SchoolMetrics $metrics) {}
 
     public function build(string $type, ?int $branchId, ?string $from, ?string $to): array

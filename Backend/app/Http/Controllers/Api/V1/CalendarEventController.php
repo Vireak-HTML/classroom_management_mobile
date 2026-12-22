@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Assignment;
 use App\Models\CalendarEvent;
+use App\Support\SchoolTime;
 use Carbon\CarbonInterface;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
@@ -45,7 +46,7 @@ class CalendarEventController extends Controller
             ? $classes->with('teacher:id,name')->withCount('students')->get()->where('is_archived', false)->values()
             : collect();
         $assignments = Assignment::with('schoolClass:id,name,color')->whereIn('school_class_id', $classes->pluck('id'))
-            ->where('status', 'published')->whereBetween('due_at', [$start, $end])->get();
+            ->where('status', 'published')->whereBetween('due_at', [SchoolTime::startOf($data['start']), SchoolTime::endOf($data['end'])])->get();
         $events = CalendarEvent::where('user_id', $user->id)->whereDate('event_date', '<=', $data['end'])->get();
 
         $items = [];
@@ -71,9 +72,10 @@ class CalendarEventController extends Controller
             }
         }
         foreach ($assignments as $assignment) {
+            $due = SchoolTime::local($assignment->due_at);
             $items[] = [
-                'kind' => 'assignment', 'id' => $assignment->id, 'date' => $assignment->due_at->toDateString(),
-                'title' => $assignment->title, 'starts_at' => $assignment->due_at->format('h:i A'), 'ends_at' => null,
+                'kind' => 'assignment', 'id' => $assignment->id, 'date' => $due->toDateString(),
+                'title' => $assignment->title, 'starts_at' => $due->format('h:i A'), 'ends_at' => null,
                 'class' => $assignment->schoolClass->name, 'color' => $assignment->schoolClass->color,
             ];
         }

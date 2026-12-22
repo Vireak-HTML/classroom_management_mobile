@@ -7,6 +7,7 @@ use App\Models\Assignment;
 use App\Models\AttendanceRecord;
 use App\Models\Branch;
 use App\Models\FeePayment;
+use App\Models\RolePermission;
 use App\Models\SchoolClass;
 use App\Models\Submission;
 use App\Models\Term;
@@ -68,6 +69,7 @@ class PortalApiTest extends TestCase
 
     public function test_every_portal_get_route_responds_for_director_and_manager(): void
     {
+        RolePermission::where('permission_key', 'export_reports')->update(['branch_manager_allowed' => true, 'branch_manager_scope' => 'own_branch']);
         $paths = ['director/dashboard', 'director/search?q=a', 'branches', "branches/{$this->branch->id}", "branches/{$this->branch->id}/teachers",
             "branches/{$this->branch->id}/students", "branches/{$this->branch->id}/finance", "branches/{$this->branch->id}/permissions", 'approvals',
             'staff', "staff/{$this->teacher->id}", 'students', 'students/summary', "students/{$this->student->id}", 'academics', 'reports',
@@ -211,6 +213,7 @@ class PortalApiTest extends TestCase
 
     public function test_report_schedules(): void
     {
+        RolePermission::where('permission_key', 'export_reports')->update(['branch_manager_allowed' => true, 'branch_manager_scope' => 'own_branch']);
         $body = ['report_type' => 'attendance', 'frequency' => 'weekly', 'day' => 'Monday', 'time' => '08:00', 'recipient_email' => 'name@school.edu'];
         $all = $this->as($this->director)->postJson('/api/v1/reports/schedules', $body)->assertCreated()->json('id');
         $own = $this->as($this->manager)->postJson('/api/v1/reports/schedules', $body)->assertCreated()->assertJsonPath('branch_id', $this->branch->id)->json('id');

@@ -4,9 +4,16 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\BranchPermission;
+use App\Models\RolePermission;
+use App\Models\User;
+use App\Services\Invites;
 use App\Services\SchoolMetrics;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class BranchController extends Controller
 {
@@ -31,7 +38,7 @@ class BranchController extends Controller
         return response()->json($branches);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, Invites $invites): JsonResponse
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -42,12 +49,59 @@ class BranchController extends Controller
             'grade_levels' => ['nullable', 'array'],
             'grade_levels.*' => ['string', 'max:40'],
             'manager_email' => ['nullable', 'email'],
+            'manager_name' => ['nullable', 'string', 'max:255'],
             'permission_preset' => ['nullable', 'string', 'max:120'],
         ]);
+        $managerName = $data['manager_name'] ?? null;
+        unset($data['manager_name']);
 
-        $branch = Branch::create($data);
+        [$branch, $manager] = DB::transaction(function () use ($data, $managerName) {
+            $branch = Branch::create($data);
+            if (($data['permission_preset'] ?? null) === 'Limited Access') {
+                $this->limitAccess($branch);
+            }
 
-        return response()->json($branch, 201);
+            return [$branch, empty($data['manager_email']) ? null : $this->assignManager($branch, $data['manager_email'], $managerName)];
+        });
+        $sent = $manager && ! $manager->email_verified_at && $invites->send($manager);
+
+        return response()->json([
+            ...$branch->toArray(),
+            'manager' => $manager?->only(['id', 'name', 'email']),
+            'invite_sent' => $sent,
+        ], 201);
+    }
+
+    /** Creates the Branch Manager's account, or moves over a manager who has no branch. */
+    private function assignManager(Branch $branch, string $email, ?string $name): User
+    {
+        $email = mb_strtolower($email);
+        $user = User::where('email', $email)->first();
+        if ($user && ($user->role !== 'branch_manager' || $user->branch_id)) {
+            throw ValidationException::withMessages(['manager_email' => 'This email already belongs to someone else at the school. Use another email, or leave it empty.']);
+        }
+        if ($user) {
+            $user->update(['branch_id' => $branch->id]);
+
+            return $user;
+        }
+
+        return User::create([
+            'name' => $name ?: Str::headline(str_replace('.', ' ', Str::before($email, '@'))),
+            'email' => $email,
+            'password' => Str::random(40), // replaced through the invite email
+            'role' => 'branch_manager',
+            'branch_id' => $branch->id,
+        ]);
+    }
+
+    /** "Limited Access": the manager can look at the branch dashboard, but change nothing. */
+    private function limitAccess(Branch $branch): void
+    {
+        foreach (RolePermission::where('branch_manager_allowed', true)->where('branch_manager_scope', 'own_branch')
+            ->where('permission_key', '!=', 'view_branch_dashboard')->pluck('permission_key') as $key) {
+            BranchPermission::create(['branch_id' => $branch->id, 'permission_key' => $key, 'allowed' => false]);
+        }
     }
 
     public function show(Request $request, Branch $branch): JsonResponse
@@ -63,6 +117,7 @@ class BranchController extends Controller
 
     public function update(Request $request, Branch $branch): JsonResponse
     {
+        $this->authorizeBranchAccess($request, $branch);
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
             'city' => ['sometimes', 'string', 'max:120'],

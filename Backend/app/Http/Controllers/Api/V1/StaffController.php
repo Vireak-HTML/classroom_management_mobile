@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Approval;
 use App\Models\User;
+use App\Services\BranchPermissions;
+use App\Services\Invites;
 use App\Services\SchoolMetrics;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -38,7 +42,11 @@ class StaffController extends Controller
         return response()->json($staff);
     }
 
-    public function store(Request $request): JsonResponse
+    /**
+     * Adding someone needs the "Hire new teachers" permission, or an approved hire request,
+     * which can be used once.
+     */
+    public function store(Request $request, Invites $invites, BranchPermissions $permissions): JsonResponse
     {
         $user = $request->user();
         $data = $request->validate([
@@ -48,7 +56,10 @@ class StaffController extends Controller
             'role' => ['required', Rule::in(self::STAFF_ROLES)],
             'subject' => ['nullable', 'string', 'max:120'],
             'start_date' => ['nullable', 'date'],
+            'approval_id' => ['nullable', 'integer'],
         ]);
+        $approval = Approval::openFor('hire', $data['approval_id'] ?? null, (int) $data['branch_id']);
+        unset($data['approval_id']);
 
         if ($user->role === 'branch_manager' && (int) $user->branch_id !== (int) $data['branch_id']) {
             return response()->json(['message' => 'You can only add staff to your own branch.'], 403);
@@ -58,14 +69,19 @@ class StaffController extends Controller
             return response()->json(['message' => 'Only a School Director can create a Branch Manager.'], 403);
         }
 
-        $staff = User::create([
-            ...$data,
-            // Password is auto-hashed by User::$casts['password' => 'hashed'].
-            // TODO: Send a password-setup / invite email once MAIL_* credentials are configured.
-            'password' => Str::random(24),
-        ]);
+        if (! $approval && ! $permissions->allows($user, 'hire_new_teachers')) {
+            return response()->json(['message' => 'Send a hire request first. You can add the person once the School Director approves it.'], 403);
+        }
 
-        return response()->json($staff->load('branch'), 201);
+        $staff = DB::transaction(function () use ($data, $approval) {
+            $approval?->update(['fulfilled_at' => now()]);
+
+            // Nobody knows this password: the invite email lets them choose their own.
+            return User::create([...$data, 'password' => Str::random(40)]);
+        });
+        $sent = $invites->send($staff);
+
+        return response()->json([...$staff->load('branch')->toArray(), 'invite_sent' => $sent], 201);
     }
 
     public function show(Request $request, User $staff, SchoolMetrics $metrics): JsonResponse
@@ -88,6 +104,7 @@ class StaffController extends Controller
     {
         $this->authorizeStaffAccess($request, $staff);
         $user = $request->user();
+        abort_if($user->role === 'branch_manager' && $staff->role === 'branch_manager' && ! $staff->is($user), 403, 'Only a School Director can change a Branch Manager.');
 
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
@@ -114,8 +131,20 @@ class StaffController extends Controller
     public function destroy(Request $request, User $staff): JsonResponse
     {
         $this->authorizeStaffAccess($request, $staff);
+        $user = $request->user();
+        abort_if($staff->is($user), 422, 'You cannot remove your own account.');
+        abort_if($user->role === 'branch_manager' && $staff->role === 'branch_manager', 403, 'Only a School Director can remove a Branch Manager.');
+        // Removing a teacher would also delete their classes, with all grades and attendance.
+        abort_if($staff->teachingClasses()->exists(), 422, 'Move this person’s classes to another teacher first.');
         $staff->delete();
 
         return response()->json(['message' => 'Staff member removed.']);
+    }
+
+    public function invite(Request $request, User $staff, Invites $invites): JsonResponse
+    {
+        $this->authorizeStaffAccess($request, $staff);
+
+        return $invites->respond($staff);
     }
 }

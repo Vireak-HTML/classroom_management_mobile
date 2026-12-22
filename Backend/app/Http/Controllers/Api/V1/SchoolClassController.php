@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Approval;
 use App\Models\CourseMaterial;
 use App\Models\SchoolClass;
 use App\Models\User;
+use App\Services\BranchPermissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class SchoolClassController extends Controller
 {
@@ -47,7 +50,8 @@ class SchoolClassController extends Controller
         return response()->json($classes);
     }
 
-    public function store(Request $request): JsonResponse
+    /** Teachers create their own classes. A Director or manager creates one for a teacher of that branch. */
+    public function store(Request $request, BranchPermissions $permissions): JsonResponse
     {
         $user = $request->user();
         $data = $request->validate([
@@ -59,14 +63,20 @@ class SchoolClassController extends Controller
             'repeat_days' => ['nullable', 'array'],
             'repeat_days.*' => ['string', 'max:10'],
             'color' => ['nullable', 'string', 'max:20'],
-            'branch_id' => ['nullable', 'exists:branches,id'],
-            'teacher_id' => ['nullable', 'exists:users,id'],
+            'teacher_id' => [Rule::requiredIf($user->role !== 'teacher'), Rule::exists('users', 'id')->where('role', 'teacher')],
+            'approval_id' => ['nullable', 'integer'],
         ]);
 
-        $teacherId = $user->role === 'teacher' ? $user->id : ($data['teacher_id'] ?? $user->id);
-        $branchId = $user->role === 'branch_manager'
-            ? $user->branch_id
-            : ($data['branch_id'] ?? $user->branch_id);
+        $teacher = $user->role === 'teacher' ? $user : User::find($data['teacher_id']);
+        $approval = null;
+        if ($user->role === 'branch_manager') {
+            abort_if((int) $teacher->branch_id !== (int) $user->branch_id, 403, 'You can only create classes for teachers of your own branch.');
+        }
+        if ($user->role !== 'teacher') {
+            $approval = Approval::openFor('class', $data['approval_id'] ?? null, (int) $teacher->branch_id);
+            abort_unless($approval || $permissions->allows($user, 'create_classes_schedules'), 403, 'Send a class request first. You can create the class once the School Director approves it.');
+        }
+        $approval?->update(['fulfilled_at' => now()]);
 
         $schoolClass = SchoolClass::create([
             'name' => $data['name'],
@@ -76,8 +86,8 @@ class SchoolClassController extends Controller
             'ends_at' => $data['ends_at'] ?? null,
             'repeat_days' => $data['repeat_days'] ?? null,
             'color' => $data['color'] ?? '#0A58CA',
-            'teacher_id' => $teacherId,
-            'branch_id' => $branchId,
+            'teacher_id' => $teacher->id,
+            'branch_id' => $teacher->branch_id,
             'class_code' => $this->generateUniqueClassCode(),
         ]);
 
@@ -145,14 +155,15 @@ class SchoolClassController extends Controller
 
         $validStudentIds = User::where('role', 'student')
             ->whereIn('id', $data['student_ids'])
+            ->where(fn ($q) => $q->where('branch_id', $schoolClass->branch_id)->orWhereNull('branch_id'))
             ->pluck('id')
             ->all();
 
         if (count($validStudentIds) !== count(array_unique($data['student_ids']))) {
-            return response()->json(['message' => 'All enrolled users must have the student role.'], 422);
+            return response()->json(['message' => 'All enrolled users must be students of this branch.'], 422);
         }
 
-        $schoolClass->students()->syncWithoutDetaching($validStudentIds);
+        $schoolClass->enroll($validStudentIds);
 
         return response()->json(['message' => 'Students enrolled.', 'students' => $schoolClass->students()->get()]);
     }
@@ -181,5 +192,34 @@ class SchoolClassController extends Controller
         $material = CourseMaterial::create([...$data, 'school_class_id' => $schoolClass->id]);
 
         return response()->json($material, 201);
+    }
+
+    public function updateMaterial(Request $request, SchoolClass $schoolClass, CourseMaterial $material): JsonResponse
+    {
+        $this->authorizeMaterial($request, $schoolClass, $material);
+
+        $material->update($request->validate([
+            'unit_name' => ['sometimes', 'string', 'max:120'],
+            'title' => ['sometimes', 'string', 'max:255'],
+            'description' => ['nullable', 'string'],
+            'type' => ['sometimes', 'in:reading,slides,video,handout,syllabus'],
+            'file_url' => ['sometimes', 'string', 'max:500'],
+        ]));
+
+        return response()->json($material);
+    }
+
+    public function destroyMaterial(Request $request, SchoolClass $schoolClass, CourseMaterial $material): JsonResponse
+    {
+        $this->authorizeMaterial($request, $schoolClass, $material);
+        $material->delete();
+
+        return response()->json(['message' => 'Course material deleted.']);
+    }
+
+    private function authorizeMaterial(Request $request, SchoolClass $schoolClass, CourseMaterial $material): void
+    {
+        abort_unless((int) $schoolClass->teacher_id === (int) $request->user()->id, 403, 'Only the class teacher can change materials.');
+        abort_unless((int) $material->school_class_id === (int) $schoolClass->id, 404, 'Material not found in this class.');
     }
 }

@@ -3,12 +3,13 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Models\AppNotification;
 use App\Models\Assignment;
 use App\Models\SchoolClass;
 use App\Models\Submission;
+use App\Services\Notifier;
 use App\Services\SchoolMetrics;
 use App\Support\Csv;
+use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -17,6 +18,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AssignmentController extends Controller
 {
+    public function __construct(private Notifier $notifier) {}
+
     private function authorizeClassTeacher(Request $request, SchoolClass $schoolClass): void
     {
         if ((int) $schoolClass->teacher_id !== (int) $request->user()->id) {
@@ -71,8 +74,8 @@ class AssignmentController extends Controller
         return response()->json([
             'to_grade' => $submissions()->whereIn('status', ['turned_in', 'late'])->count(),
             'graded' => $submissions()->where('status', 'graded')->count(),
-            'graded_this_week' => $submissions()->where('status', 'graded')->where('graded_at', '>=', now()->startOfWeek())->count(),
-            'due_today' => $assignments()->where('status', 'published')->whereDate('due_at', now()->toDateString())->count(),
+            'graded_this_week' => $submissions()->where('status', 'graded')->where('graded_at', '>=', SchoolTime::now()->startOfWeek()->utc())->count(),
+            'due_today' => $assignments()->where('status', 'published')->whereBetween('due_at', [SchoolTime::startOf(SchoolTime::today()), SchoolTime::endOf(SchoolTime::today())])->count(),
             'drafts' => $assignments()->where('status', 'draft')->count(),
         ]);
     }
@@ -118,7 +121,11 @@ class AssignmentController extends Controller
             return response()->json(['message' => 'Points cannot be lower than a score already given.'], 422);
         }
 
-        $assignment->update($data);
+        $assignment->fill($data);
+        if ($assignment->isDirty('due_at')) {
+            $assignment->due_reminder_sent_at = null; // a new due date gets its own reminder
+        }
+        $assignment->save();
         if ($wasDraft) {
             $this->notifyPublished($assignment, $assignment->schoolClass);
         }
@@ -154,7 +161,6 @@ class AssignmentController extends Controller
         ]);
 
         $this->notifyPublished($assignment, $schoolClass);
-
 
         return response()->json($assignment, 201);
     }
@@ -242,7 +248,7 @@ class AssignmentController extends Controller
         $this->authorizeClassTeacher($request, $assignment->schoolClass);
 
         $data = $request->validate([
-            'score' => ['required', 'numeric', 'min:0', 'max:' . $assignment->points],
+            'score' => ['required', 'numeric', 'min:0', 'max:'.$assignment->points],
             'feedback' => ['nullable', 'string'],
         ]);
 
@@ -253,15 +259,9 @@ class AssignmentController extends Controller
             'graded_at' => now(),
         ]);
 
-        AppNotification::create([
-            'user_id' => $submission->student_id,
-            'type' => 'grade',
-            'title' => "Graded: {$assignment->title}",
-            'body' => $assignment->schoolClass->show_grades_to_students
-                ? "Score: {$data['score']} / {$assignment->points}"
-                : 'Your work has been graded.',
-            'data' => ['assignment_id' => $assignment->id, 'submission_id' => $submission->id],
-        ]);
+        $this->notifier->send([$submission->student_id], 'grade', "Graded: {$assignment->title}",
+            $assignment->schoolClass->show_grades_to_students ? "Score: {$data['score']} / {$assignment->points}" : 'Your work has been graded.',
+            ['assignment_id' => $assignment->id, 'submission_id' => $submission->id]);
 
         return response()->json($submission);
     }
@@ -273,19 +273,12 @@ class AssignmentController extends Controller
         $submittedIds = $assignment->submissions()
             ->whereIn('status', ['turned_in', 'late', 'graded'])
             ->pluck('student_id');
-        $missingStudents = $assignment->schoolClass->students()->whereNotIn('users.id', $submittedIds)->get();
+        $missing = $assignment->schoolClass->students()->whereNotIn('users.id', $submittedIds)->pluck('users.id');
+        // Sent by the teacher, so it is not switched off by the automatic reminders setting.
+        $count = $this->notifier->send($missing, 'assignment_missing', "Reminder: {$assignment->title}",
+            'Your assignment submission is still missing.', ['assignment_id' => $assignment->id]);
 
-        foreach ($missingStudents as $student) {
-            AppNotification::create([
-                'user_id' => $student->id,
-                'type' => 'assignment_reminder',
-                'title' => "Reminder: {$assignment->title}",
-                'body' => 'Your assignment submission is still missing.',
-                'data' => ['assignment_id' => $assignment->id],
-            ]);
-        }
-
-        return response()->json(['reminded_count' => $missingStudents->count()]);
+        return response()->json(['reminded_count' => $count]);
     }
 
     public function gradeReport(Request $request, SchoolClass $schoolClass, SchoolMetrics $metrics): JsonResponse
@@ -335,15 +328,8 @@ class AssignmentController extends Controller
             return;
         }
 
-        foreach ($schoolClass->students()->pluck('users.id') as $studentId) {
-            AppNotification::create([
-                'user_id' => $studentId,
-                'type' => 'assignment',
-                'title' => "New assignment: {$assignment->title}",
-                'body' => "Posted in {$schoolClass->name}.",
-                'data' => ['assignment_id' => $assignment->id, 'school_class_id' => $schoolClass->id],
-            ]);
-        }
+        $this->notifier->send($schoolClass->students()->pluck('users.id'), 'assignment', "New assignment: {$assignment->title}",
+            "Posted in {$schoolClass->name}.", ['assignment_id' => $assignment->id, 'school_class_id' => $schoolClass->id]);
     }
 
     /** Respects the "Show grades to students" class setting. */

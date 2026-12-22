@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\SchoolClass;
+use App\Services\Notifier;
+use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -21,7 +23,7 @@ class AttendanceController extends Controller
     {
         $this->authorizeAttendanceView($request, $schoolClass);
 
-        $date = $request->query('date', now()->toDateString());
+        $date = $request->query('date', SchoolTime::today());
         $user = $request->user();
 
         $records = AttendanceRecord::with('student')
@@ -41,7 +43,7 @@ class AttendanceController extends Controller
         ]);
     }
 
-    public function submit(Request $request, SchoolClass $schoolClass): JsonResponse
+    public function submit(Request $request, SchoolClass $schoolClass, Notifier $notifier): JsonResponse
     {
         if ((int) $schoolClass->teacher_id !== (int) $request->user()->id) {
             return response()->json(['message' => 'Only the class teacher can submit attendance.'], 403);
@@ -62,9 +64,10 @@ class AttendanceController extends Controller
         }
 
         $date = Carbon::parse($data['attendance_date'])->startOfDay();
-        DB::transaction(function () use ($data, $date, $schoolClass, $request) {
+        $absent = DB::transaction(function () use ($data, $date, $schoolClass, $request) {
+            $absent = [];
             foreach ($data['records'] as $row) {
-                AttendanceRecord::updateOrCreate(
+                $record = AttendanceRecord::updateOrCreate(
                     [
                         'school_class_id' => $schoolClass->id,
                         'student_id' => $row['student_id'],
@@ -76,8 +79,14 @@ class AttendanceController extends Controller
                         'note' => $row['note'] ?? null,
                     ]
                 );
+                if ($row['status'] === 'absent' && ($record->wasRecentlyCreated || $record->wasChanged('status'))) {
+                    $absent[] = $row['student_id'];
+                }
             }
+
+            return $absent;
         });
+        $notifier->send($absent, 'attendance', "Marked absent: {$schoolClass->name}", 'On '.$date->format('M j, Y').'. Talk to your teacher if this is wrong.', ['school_class_id' => $schoolClass->id]);
 
         return response()->json(['message' => 'Attendance submitted successfully.']);
     }

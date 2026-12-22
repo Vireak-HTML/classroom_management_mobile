@@ -8,6 +8,7 @@ use App\Models\Expense;
 use App\Models\FeeInvoice;
 use App\Models\FeePayment;
 use App\Models\User;
+use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +34,7 @@ class FinanceController extends Controller
             ->map(function (Branch $branch) {
                 $billed = (float) $branch->feeInvoices->sum('amount');
                 $paid = (float) $branch->feeInvoices->sum('paid_amount');
-                $overdue = $branch->feeInvoices->filter(fn ($i) => $i->due_date->lt(today()) && $i->paid_amount < $i->amount);
+                $overdue = $branch->feeInvoices->filter(fn ($i) => $i->due_date->toDateString() < SchoolTime::today() && $i->paid_amount < $i->amount);
 
                 return [
                     'branch_id' => $branch->id,
@@ -58,8 +59,7 @@ class FinanceController extends Controller
     /** Branch › Finance tab. */
     public function branch(Request $request, Branch $branch): JsonResponse
     {
-        $user = $request->user();
-        abort_if($user->role === 'branch_manager' && (int) $user->branch_id !== (int) $branch->id, 403, 'Forbidden for this branch.');
+        $this->authorizeBranch($request, $branch->id);
 
         $invoices = $branch->feeInvoices()->with('student:id,grade_level')->get();
         $totals = fn ($rows) => [
@@ -93,10 +93,16 @@ class FinanceController extends Controller
                 ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
                 ->when($data['student_id'] ?? null, fn ($q, $id) => $q->where('student_id', $id))
                 // "Overdue" is worked out from the due date rather than stored.
-                ->when($status === 'overdue', fn ($q) => $q->whereDate('due_date', '<', today()->toDateString())->whereColumn('paid_amount', '<', 'amount'))
+                ->when($status === 'overdue', fn ($q) => $q->whereDate('due_date', '<', SchoolTime::today())->whereColumn('paid_amount', '<', 'amount'))
                 ->when($status && $status !== 'overdue', fn ($q) => $q->where('status', $status))
                 ->orderBy('due_date')->get()
         );
+    }
+
+    private function authorizeBranch(Request $request, int $branchId): void
+    {
+        $user = $request->user();
+        abort_if($user->role === 'branch_manager' && (int) $user->branch_id !== $branchId, 403, 'Forbidden for this branch.');
     }
 
     /** Payments received in each of the last six months, oldest first. */
@@ -125,9 +131,10 @@ class FinanceController extends Controller
             'due_date' => ['required', 'date'],
         ]);
 
+        $this->authorizeBranch($request, (int) $data['branch_id']);
         $student = User::findOrFail($data['student_id']);
-        if ($student->role !== 'student') {
-            return response()->json(['message' => 'Invoices can only be assigned to student accounts.'], 422);
+        if ($student->role !== 'student' || (int) $student->branch_id !== (int) $data['branch_id']) {
+            return response()->json(['message' => 'Choose a student of this branch.'], 422);
         }
 
         $invoice = FeeInvoice::create([
@@ -141,6 +148,7 @@ class FinanceController extends Controller
 
     public function recordPayment(Request $request, FeeInvoice $invoice): JsonResponse
     {
+        $this->authorizeBranch($request, (int) $invoice->branch_id);
         $data = $request->validate(['paid_amount' => ['required', 'numeric', 'min:0.01']]);
 
         $updated = DB::transaction(function () use ($invoice, $data, $request) {

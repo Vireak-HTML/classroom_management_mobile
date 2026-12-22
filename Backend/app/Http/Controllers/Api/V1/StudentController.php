@@ -5,10 +5,13 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Term;
 use App\Models\User;
+use App\Services\Invites;
 use App\Services\SchoolMetrics;
+use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class StudentController extends Controller
 {
@@ -22,15 +25,6 @@ class StudentController extends Controller
         if ($user->role === 'branch_manager' && (int) $user->branch_id !== (int) $student->branch_id) {
             abort(403, 'Forbidden for this branch.');
         }
-    }
-
-    private function generateUniqueStudentCode(): string
-    {
-        do {
-            $code = (string) random_int(10000, 99999);
-        } while (User::where('student_code', $code)->exists());
-
-        return $code;
     }
 
     public function index(Request $request, SchoolMetrics $metrics): JsonResponse
@@ -55,7 +49,7 @@ class StudentController extends Controller
         $branchId = $user->role === 'branch_manager' ? $user->branch_id : $request->query('branch_id');
         $students = User::where('role', 'student')->when($branchId, fn ($q) => $q->where('branch_id', $branchId))->get(['id', 'created_at']);
 
-        $today = now()->toDateString();
+        $today = SchoolTime::today();
         $term = Term::whereDate('starts_at', '<=', $today)->whereDate('ends_at', '>=', $today)->first()
             ?? Term::where('status', 'active')->first();
         $stats = collect($metrics->forStudents($students->pluck('id')));
@@ -69,7 +63,7 @@ class StudentController extends Controller
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, Invites $invites): JsonResponse
     {
         $user = $request->user();
         $data = $request->validate([
@@ -86,17 +80,15 @@ class StudentController extends Controller
             return response()->json(['message' => 'You can only add students to your own branch.'], 403);
         }
 
-        $studentCode = $this->generateUniqueStudentCode();
-        $safeFirst = Str::slug($data['first_name'], '') ?: 'student';
-        $safeLast = Str::slug($data['last_name'], '') ?: 'user';
-        $email = $data['email'] ?? strtolower("{$safeFirst}.{$safeLast}.{$studentCode}@student.school.edu");
+        $studentCode = User::newStudentCode();
+        $email = $data['email'] ?? strtolower($studentCode).User::PLACEHOLDER_DOMAIN;
 
         $student = User::create([
-            'name' => trim($data['first_name'] . ' ' . $data['last_name']),
+            'name' => trim($data['first_name'].' '.$data['last_name']),
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'],
             'email' => $email,
-            'password' => Str::random(24),
+            'password' => Str::random(40), // replaced through the invite email
             'role' => 'student',
             'student_code' => $studentCode,
             'grade_level' => $data['grade_level'],
@@ -105,7 +97,9 @@ class StudentController extends Controller
             'guardian_phone' => $data['guardian_phone'] ?? null,
         ]);
 
-        return response()->json($student->load('branch'), 201);
+        $sent = $invites->send($student);
+
+        return response()->json([...$student->load('branch')->toArray(), 'invite_sent' => $sent], 201);
     }
 
     public function show(Request $request, User $student, SchoolMetrics $metrics): JsonResponse
@@ -132,14 +126,22 @@ class StudentController extends Controller
             'branch_id' => ['sometimes', 'exists:branches,id'],
             'guardian_email' => ['nullable', 'email'],
             'guardian_phone' => ['nullable', 'string', 'max:40'],
+            'email' => ['sometimes', 'nullable', 'email', Rule::unique('users', 'email')->ignore($student->id)],
         ]);
+        if (array_key_exists('email', $data)) {
+            // Once someone has signed in, only they may change the email they sign in with.
+            abort_if($student->email_verified_at && $data['email'] && $data['email'] !== $student->email, 422, 'This student already uses their account, so only they can change the email.');
+            if (! $data['email'] || $student->email_verified_at) {
+                unset($data['email']);
+            }
+        }
 
         if ($user->role === 'branch_manager' && isset($data['branch_id']) && (int) $data['branch_id'] !== (int) $user->branch_id) {
             return response()->json(['message' => 'You cannot transfer students to another branch.'], 403);
         }
 
         if (isset($data['first_name']) || isset($data['last_name'])) {
-            $data['name'] = trim(($data['first_name'] ?? $student->first_name) . ' ' . ($data['last_name'] ?? $student->last_name));
+            $data['name'] = trim(($data['first_name'] ?? $student->first_name).' '.($data['last_name'] ?? $student->last_name));
         }
 
         $student->update($data);
@@ -153,5 +155,12 @@ class StudentController extends Controller
         $student->delete();
 
         return response()->json(['message' => 'Student removed.']);
+    }
+
+    public function invite(Request $request, User $student, Invites $invites): JsonResponse
+    {
+        $this->authorizeStudentAccess($request, $student);
+
+        return $invites->respond($student);
     }
 }

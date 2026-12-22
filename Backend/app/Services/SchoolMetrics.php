@@ -17,6 +17,9 @@ class SchoolMetrics
 
     public const GRADE_CONCERN = 75;
 
+    /** Below this a branch triggers the low attendance alert. */
+    public const LOW_BRANCH_ATTENDANCE = 92;
+
     public static function letter(?float $percent): ?string
     {
         if ($percent === null) {

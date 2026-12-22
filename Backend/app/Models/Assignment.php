@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class Assignment extends Model
 {
@@ -18,6 +20,12 @@ class Assignment extends Model
         'allow_late_submissions' => 'boolean',
         'notify_students' => 'boolean',
     ];
+
+    /** Accepts any time zone and stores UTC. */
+    protected function dueAt(): Attribute
+    {
+        return Attribute::set(fn ($value) => $value ? Carbon::parse($value)->utc()->toDateTimeString() : null);
+    }
 
     public function schoolClass()
     {

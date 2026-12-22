@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Models\AppNotification;
 use App\Models\SchoolClass;
 use App\Models\User;
+use App\Services\Notifier;
 use App\Services\SchoolMetrics;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -111,7 +111,7 @@ class ClassRosterController extends Controller
             return response()->json(['message' => 'No active class matches that code.'], 404);
         }
 
-        $schoolClass->students()->syncWithoutDetaching([$request->user()->id]);
+        $schoolClass->enroll([$request->user()->id]);
 
         return response()->json($schoolClass->load('teacher:id,name,avatar_url')->loadCount('students'));
     }
@@ -128,11 +128,11 @@ class ClassRosterController extends Controller
 
         $result = $this->enrollByEmail($schoolClass, $data['emails']);
         foreach ($result['not_registered'] as $email) {
-            Mail::raw(
+            rescue(fn () => Mail::raw(
                 "You have been invited to join {$schoolClass->name} on ClassMaster.\n\n"
                 ."Create a student account in the ClassMaster app with this email address, then join with the code {$schoolClass->class_code}.",
                 fn ($mail) => $mail->to($email)->subject("Join {$schoolClass->name} on ClassMaster"),
-            );
+            ));
         }
 
         return response()->json([
@@ -179,16 +179,8 @@ class ClassRosterController extends Controller
             ->keyBy(fn (User $u) => mb_strtolower($u->email));
         $students = $users->where('role', 'student');
 
-        $added = $schoolClass->students()->syncWithoutDetaching($students->pluck('id')->all())['attached'];
-        foreach ($added as $studentId) {
-            AppNotification::create([
-                'user_id' => $studentId,
-                'type' => 'class',
-                'title' => "Added to {$schoolClass->name}",
-                'body' => 'Your teacher added you to this class.',
-                'data' => ['school_class_id' => $schoolClass->id],
-            ]);
-        }
+        $added = $schoolClass->enroll($students->pluck('id')->all());
+        app(Notifier::class)->send($added, 'class', "Added to {$schoolClass->name}", 'Your teacher added you to this class.', ['school_class_id' => $schoolClass->id]);
 
         return [
             'enrolled' => $students->map(fn (User $u) => $u->only(['id', 'name', 'email']))->values(),
