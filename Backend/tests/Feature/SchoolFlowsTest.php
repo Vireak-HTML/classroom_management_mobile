@@ -48,7 +48,7 @@ class SchoolFlowsTest extends TestCase
         $this->director = User::where('role', 'school_director')->first();
         $this->branch = Branch::where('name', 'Phnom Penh Central')->first();
         $this->manager = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $this->branch->id]);
-        $this->otherBranch = Branch::where('name', 'Siem Reap')->first();
+        $this->otherBranch = Branch::create(['name' => 'Siem Reap', 'city' => 'Siem Reap', 'address' => 'Sivutha Blvd']);
         $this->teacher = User::factory()->create(['role' => 'teacher', 'branch_id' => $this->branch->id]);
     }
 
@@ -223,7 +223,7 @@ class SchoolFlowsTest extends TestCase
         Approval::create(['branch_id' => $this->otherBranch->id, 'requested_by' => $this->director->id, 'type' => 'budget', 'title' => 'Private', 'status' => 'pending']);
         $this->getJson('/api/v1/director/dashboard')->assertJsonCount(1, 'branches');
         $this->allow('view_school_dashboard');
-        $this->getJson('/api/v1/director/dashboard')->assertJsonCount(4, 'branches')->assertJsonPath('pending_approvals_count', 0);
+        $this->getJson('/api/v1/director/dashboard')->assertJsonCount(2, 'branches')->assertJsonPath('pending_approvals_count', 0);
         $this->patchJson("/api/v1/branches/{$this->otherBranch->id}", ['city' => 'x'])->assertForbidden();
     }
 

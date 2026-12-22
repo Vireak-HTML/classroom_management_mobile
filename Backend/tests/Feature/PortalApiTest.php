@@ -43,7 +43,7 @@ class PortalApiTest extends TestCase
         $this->director = User::where('role', 'school_director')->first();
         $this->branch = Branch::where('name', 'Phnom Penh Central')->first();
         $this->manager = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $this->branch->id]);
-        $this->otherBranch = Branch::where('name', 'Siem Reap')->first();
+        $this->otherBranch = Branch::create(['name' => 'Siem Reap', 'city' => 'Siem Reap', 'address' => 'Sivutha Blvd']);
 
         $this->teacher = User::factory()->create(['role' => 'teacher', 'branch_id' => $this->branch->id, 'subject' => 'Biology']);
         $this->student = User::factory()->create(['role' => 'student', 'branch_id' => $this->branch->id, 'grade_level' => 'Grade 11']);
@@ -109,7 +109,7 @@ class PortalApiTest extends TestCase
             ->assertJsonPath('0.average_grade', 60)->assertJsonPath('0.attendance_rate', 0)->assertJsonPath('0.status', 'at_risk');
         $this->getJson("/api/v1/students/{$this->student->id}")->assertJsonPath('grades_by_subject.0.average', 96);
         $this->getJson('/api/v1/academics')->assertJsonPath('average_by_subject.0.average', 78)
-            ->assertJsonPath('grade_distribution.A', 50)->assertJsonCount(4, 'by_branch');
+            ->assertJsonPath('grade_distribution.A', 50)->assertJsonCount(2, 'by_branch');
     }
 
     public function test_leave_request_updates_staff_status_and_notifies_the_requester(): void

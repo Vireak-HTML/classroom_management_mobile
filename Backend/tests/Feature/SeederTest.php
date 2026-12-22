@@ -36,7 +36,7 @@ class SeederTest extends TestCase
         $director = User::sole();
         $this->assertSame(['head@example.com', 'school_director'], [$director->email, $director->role]);
         $this->assertTrue(Hash::check('a-long-password', $director->password));
-        $this->assertSame(4, Branch::count());
+        $this->assertSame('Phnom Penh Central', Branch::sole()->name);
     }
 
     public function test_a_second_run_does_not_add_another_director(): void
@@ -47,7 +47,7 @@ class SeederTest extends TestCase
         $this->seedWith('', '');
 
         $this->assertSame('new@example.com', User::sole()->email);
-        $this->assertSame(4, Branch::count());
+        $this->assertSame('Phnom Penh Central', Branch::sole()->name);
     }
 
     public static function badSettings(): array

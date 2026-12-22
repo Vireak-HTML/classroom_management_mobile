@@ -18,48 +18,13 @@ class ClassMasterSeeder extends Seeder
     {
         $this->createFirstDirector();
 
-        $gradeLevels = ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'];
-
         Branch::firstOrCreate(
             ['name' => 'Phnom Penh Central'],
             [
                 'city' => 'Phnom Penh',
                 'address' => 'Street 271, Chamkar Mon',
                 'student_capacity' => 900,
-                'grade_levels' => $gradeLevels,
-                'status' => 'on_track',
-            ]
-        );
-
-        Branch::firstOrCreate(
-            ['name' => 'Siem Reap'],
-            [
-                'city' => 'Siem Reap',
-                'address' => 'Sivutha Blvd',
-                'student_capacity' => 700,
-                'grade_levels' => $gradeLevels,
-                'status' => 'needs_attention',
-            ]
-        );
-
-        Branch::firstOrCreate(
-            ['name' => 'Battambang'],
-            [
-                'city' => 'Battambang',
-                'address' => 'Street 3, Sangkat Svay Por',
-                'student_capacity' => 600,
-                'grade_levels' => $gradeLevels,
-                'status' => 'watch',
-            ]
-        );
-
-        Branch::firstOrCreate(
-            ['name' => 'Sihanoukville'],
-            [
-                'city' => 'Sihanoukville',
-                'address' => 'Ekareach Street',
-                'student_capacity' => 500,
-                'grade_levels' => $gradeLevels,
+                'grade_levels' => ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'],
                 'status' => 'on_track',
             ]
         );
