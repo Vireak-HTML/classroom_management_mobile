@@ -27,9 +27,9 @@ You need PHP 8.2 or newer, Composer, Flutter 3.50.1 and a Postgres database.
 ```bash
 cd Backend
 composer install
-cp .env.example .env            # fill in the DB_ values and SEED_DEFAULT_PASSWORD
+cp .env.example .env            # fill in the DB_ and SEED_ values
 php artisan key:generate
-php artisan migrate --seed      # director@school.edu and manager.ppc@school.edu, with that password
+php artisan migrate --seed      # creates the Director from the SEED_ values
 php artisan storage:link
 php artisan serve
 ```

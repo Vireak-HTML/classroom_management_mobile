@@ -9,8 +9,9 @@
 - [ ] **Render:** create a Blueprint from `render.yaml` and fill in the values it asks for. For `APP_KEY`
       paste the output of `php artisan key:generate --show`, and keep a copy: without it, encrypted
       data can't be read again.
-- [ ] **First accounts:** set `SEED_DEFAULT_PASSWORD` and run `php artisan db:seed --force` once, sign in,
-      and change both passwords.
+- [ ] **First account:** in `Backend/.env`, with the live database, set `SEED_DIRECTOR_EMAIL` and
+      `SEED_DEFAULT_PASSWORD`. Run `php artisan db:seed --force`, sign in, change the password and clear
+      `SEED_DEFAULT_PASSWORD`. The Director invites everyone else from the portal.
 - [ ] **Terms and privacy:** have the school read and correct the text in
       `Frontend/mobile_app/lib/screens/settings/terms_privacy_screen.dart`.
 - [ ] **Two-step verification:** build it before launch (planned, not included yet).

@@ -46,8 +46,8 @@ class SchoolFlowsTest extends TestCase
         Notification::fake();
 
         $this->director = User::where('role', 'school_director')->first();
-        $this->manager = User::where('role', 'branch_manager')->first();
-        $this->branch = $this->manager->branch;
+        $this->branch = Branch::where('name', 'Phnom Penh Central')->first();
+        $this->manager = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $this->branch->id]);
         $this->otherBranch = Branch::where('name', 'Siem Reap')->first();
         $this->teacher = User::factory()->create(['role' => 'teacher', 'branch_id' => $this->branch->id]);
     }

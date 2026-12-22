@@ -10,14 +10,17 @@ use App\Models\Term;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 class ClassMasterSeeder extends Seeder
 {
     public function run(): void
     {
+        $this->createFirstDirector();
+
         $gradeLevels = ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'];
 
-        $ppc = Branch::firstOrCreate(
+        Branch::firstOrCreate(
             ['name' => 'Phnom Penh Central'],
             [
                 'city' => 'Phnom Penh',
@@ -58,31 +61,6 @@ class ClassMasterSeeder extends Seeder
                 'student_capacity' => 500,
                 'grade_levels' => $gradeLevels,
                 'status' => 'on_track',
-            ]
-        );
-
-        // The first accounts. A live site never gets the well-known development password.
-        $demoPassword = env('SEED_DEFAULT_PASSWORD') ?: (app()->isProduction() ? Str::password(16, symbols: false) : 'Director@1234');
-        if (app()->isProduction() && User::where('email', 'director@school.edu')->doesntExist()) {
-            $this->command?->warn("Password for the first accounts (change it after signing in): {$demoPassword}");
-        }
-
-        User::firstOrCreate(
-            ['email' => 'director@school.edu'],
-            [
-                'name' => 'School Director',
-                'password' => $demoPassword,
-                'role' => 'school_director',
-            ]
-        );
-
-        User::firstOrCreate(
-            ['email' => 'manager.ppc@school.edu'],
-            [
-                'branch_id' => $ppc->id,
-                'name' => 'Branch Manager A',
-                'password' => $demoPassword,
-                'role' => 'branch_manager',
             ]
         );
 
@@ -168,5 +146,33 @@ class ClassMasterSeeder extends Seeder
                 ],
             ]
         );
+    }
+
+    /** Everyone else is invited from the portal. Runs first, so a missing setting stops the seeder before it saves anything. */
+    private function createFirstDirector(): void
+    {
+        if (User::where('role', 'school_director')->exists()) {
+            return;
+        }
+
+        $email = Str::lower(trim((string) env('SEED_DIRECTOR_EMAIL'))); // sign-in compares lowercase addresses
+        $password = (string) env('SEED_DEFAULT_PASSWORD');
+
+        $problem = match (true) {
+            ! filter_var($email, FILTER_VALIDATE_EMAIL) => 'SEED_DIRECTOR_EMAIL must be the email address of the first Director.',
+            mb_strlen($password) < 8 => 'SEED_DEFAULT_PASSWORD must have at least 8 characters.',
+            User::where('email', $email)->exists() => 'SEED_DIRECTOR_EMAIL already belongs to another account.',
+            default => null,
+        };
+        if ($problem) {
+            throw new RuntimeException("{$problem} Correct it in Backend/.env and run the seeder again. Nothing was saved.");
+        }
+
+        User::create([
+            'name' => 'School Director',
+            'email' => $email,
+            'password' => $password,
+            'role' => 'school_director',
+        ]);
     }
 }
