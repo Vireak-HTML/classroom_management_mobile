@@ -8,6 +8,7 @@ use App\Models\CourseMaterial;
 use App\Models\SchoolClass;
 use App\Models\User;
 use App\Services\BranchPermissions;
+use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +40,12 @@ class SchoolClassController extends Controller
     {
         $user = $request->user();
         $classes = match ($user->role) {
-            'teacher' => $user->teachingClasses()->with('teacher')->withCount('students')->get(),
+            // Today's marks show on the class cards.
+            'teacher' => $user->teachingClasses()->with('teacher')->withCount([
+                'students',
+                'attendanceRecords as marked_today_count' => fn ($q) => $q->whereDate('attendance_date', SchoolTime::today()),
+                'attendanceRecords as present_today_count' => fn ($q) => $q->whereDate('attendance_date', SchoolTime::today())->where('status', '!=', 'absent'),
+            ])->get(),
             'student' => $user->enrolledClasses()->with('teacher:id,name,avatar_url')->withCount('students')->get(),
             'staff' => [],
             default => SchoolClass::with('teacher')

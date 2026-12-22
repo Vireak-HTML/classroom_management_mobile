@@ -8,7 +8,9 @@ use App\Models\AttendanceRecord;
 use App\Models\HelpArticle;
 use App\Models\SchoolClass;
 use App\Models\Submission;
+use App\Models\SupportTicket;
 use App\Models\User;
+use App\Notifications\SupportRequest;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -325,7 +327,10 @@ class MobileApiTest extends TestCase
         $this->as($this->teacher)->postJson("/api/v1/conversations/$id/messages", ['body' => 'One more thing'])->assertCreated();
         $this->getJson('/api/v1/conversations')->assertJsonPath('0.unread_count', 0); // own messages are not unread
         $this->as($this->student)->getJson('/api/v1/conversations')->assertJsonPath('0.unread_count', 1);
-        $this->postJson('/api/v1/conversations', ['recipient_id' => $this->teacher->id, 'body' => 'Can I resubmit?'])->assertCreated();
+        $direct = $this->postJson('/api/v1/conversations', ['recipient_id' => $this->teacher->id, 'body' => 'Can I resubmit?'])->assertCreated()->json('id');
+        $this->postJson('/api/v1/conversations', ['recipient_id' => $this->teacher->id, 'body' => 'Hello?'])->assertJsonPath('id', $direct)->assertJsonCount(2, 'messages');
+        $stranger = User::factory()->create(['role' => 'teacher']);
+        $this->postJson('/api/v1/conversations', ['recipient_id' => $stranger->id, 'body' => 'Hi'])->assertForbidden();
         $this->postJson('/api/v1/conversations', ['body' => 'nobody'])->assertStatus(422);
     }
 
@@ -340,11 +345,29 @@ class MobileApiTest extends TestCase
 
     public function test_help_articles(): void
     {
-        $article = HelpArticle::create(['category' => 'Attendance', 'title' => 'How do I take attendance?', 'content' => 'Open your class.']);
-        HelpArticle::create(['category' => 'Classes', 'title' => 'Invite students', 'content' => 'Share the code.']);
-        $this->as($this->teacher)->getJson('/api/v1/support/help-articles?q=ATTEND')->assertJsonCount(1);
+        $article = HelpArticle::firstWhere('title', 'How do I take attendance?'); // added by a migration
+        $this->as($this->teacher)->getJson('/api/v1/support/help-articles?q=TAKE ATTEND')->assertJsonCount(1)->assertJsonPath('0.id', $article->id);
         $this->postJson("/api/v1/support/help-articles/{$article->id}/feedback", ['helpful' => true])->assertOk();
         $this->getJson("/api/v1/support/help-articles/{$article->id}")->assertJsonPath('helpful_count', 1);
+    }
+
+    public function test_a_help_request_reaches_every_director(): void
+    {
+        $director = User::factory()->create(['role' => 'school_director']);
+        Notification::fake();
+        $this->as($this->student)->postJson('/api/v1/support/tickets', ['topic' => 'Classes', 'subject' => 'Wrong room', 'message' => 'My class shows the old room.'])->assertCreated();
+        $this->assertDatabaseHas('app_notifications', ['user_id' => $director->id, 'type' => 'support', 'title' => 'Help request: Wrong room']);
+        $mail = (new SupportRequest(SupportTicket::first(), $this->student))->toMail($director);
+        $this->assertSame($this->student->email, $mail->replyTo[0][0]);
+    }
+
+    public function test_class_cards_show_todays_attendance(): void
+    {
+        $this->as($this->teacher)->getJson('/api/v1/classes')->assertJsonPath('0.marked_today_count', 0);
+        $this->postJson("/api/v1/classes/{$this->class->id}/attendance", ['attendance_date' => '2026-11-11', 'records' => [
+            ['student_id' => $this->student->id, 'status' => 'late'], ['student_id' => $this->classmate->id, 'status' => 'absent'],
+        ]])->assertOk();
+        $this->getJson('/api/v1/classes')->assertJsonPath('0.marked_today_count', 2)->assertJsonPath('0.present_today_count', 1);
     }
 
     public function test_attendance_can_be_edited_the_same_day(): void

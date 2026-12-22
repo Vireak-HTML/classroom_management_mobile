@@ -59,7 +59,7 @@ class ClassRosterController extends Controller
         return response()->json([
             'total' => $rows->count(),
             'summary' => [
-                'class_average' => $grades->isNotEmpty() ? round($grades->avg(), 1) : null,
+                'class_average' => $this->metrics->forClasses([$schoolClass->id])[$schoolClass->id]['average_grade'],
                 'highest' => $grades->max(),
                 'lowest' => $grades->min(),
             ],
