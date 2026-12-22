@@ -1,481 +1,144 @@
-import 'dart:math' as math;
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/app_colors.dart';
+import '../../services/api.dart';
+import '../../services/data.dart';
+import '../../widgets/loads.dart';
+import '../../widgets/ui.dart';
+import 'class_form_screen.dart';
 
+/// Closes with true after the class is deleted.
 class ClassSettingsTeacherScreen extends StatefulWidget {
-  const ClassSettingsTeacherScreen({
-    super.key,
-    this.className = 'AP Biology',
-    this.subtitle = 'Room 305 · Period 3',
-    this.joinCode = 'ABC-123',
-  });
+  const ClassSettingsTeacherScreen({required this.schoolClass, super.key});
 
-  final String className;
-  final String subtitle;
-  final String joinCode;
+  final Json schoolClass;
 
   @override
-  State<ClassSettingsTeacherScreen> createState() =>
-      _ClassSettingsTeacherScreenState();
+  State<ClassSettingsTeacherScreen> createState() => _ClassSettingsTeacherScreenState();
 }
 
-class _ClassSettingsTeacherScreenState
-    extends State<ClassSettingsTeacherScreen> {
-  bool _allowLateSubmissions = true;
-  bool _notifyOnNewAssignments = true;
-  bool _showGradesToStudents = false;
+class _ClassSettingsTeacherScreenState extends State<ClassSettingsTeacherScreen> with Busy {
+  late Json _class = widget.schoolClass;
 
-  Future<void> _copyCode() async {
-    await Clipboard.setData(ClipboardData(text: widget.joinCode));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('Copied join code ${widget.joinCode}.'),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+  String get _path => '/classes/${_class['id']}';
+
+  Future<void> _set(String key, bool value) async {
+    final before = _class;
+    setState(() => _class = {..._class, key: value});
+    if (!await run(() => Api.instance.patch(_path, {key: value})) && mounted) setState(() => _class = before);
   }
 
-  Future<void> _confirmDangerAction({
-    required String title,
-    required String message,
-    required String actionLabel,
-  }) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(title),
-          content: Text(message),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.danger,
-                foregroundColor: Colors.white,
-              ),
-              child: Text(actionLabel),
-            ),
-          ],
-        );
-      },
-    );
+  Future<void> _edit() async {
+    await push<void>(context, ClassFormScreen(schoolClass: _class));
+    await run(() async => _class = asMap(asMap(await Api.instance.get('$_path/overview'))['class']));
+  }
 
-    if (confirmed == true && mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text('$title completed for ${widget.className}.'),
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 2),
-          ),
-        );
+  Future<void> _archive() async {
+    final archived = asBool(_class['is_archived']);
+    if (!archived &&
+        !await confirm(
+          context,
+          title: 'Archive this class?',
+          message: 'It moves out of your lists and nobody can join it. You can bring it back at any time.',
+          action: 'Archive',
+          danger: false,
+        )) {
+      return;
     }
+    await _set('is_archived', !archived);
+    if (mounted) showMessage(context, asBool(_class['is_archived']) ? 'Class archived.' : 'Class is active again.');
+  }
+
+  Future<void> _delete() async {
+    if (!await confirm(
+      context,
+      title: 'Delete ${_class['name']}?',
+      message: 'This removes its assignments, grades, attendance and materials for everyone. It can\'t be undone.',
+      action: 'Delete',
+    )) {
+      return;
+    }
+    if (await run(() => Api.instance.delete(_path)) && mounted) popWith(context, 'Class deleted.', true);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final pageWidth = math.min(constraints.maxWidth, 440.0);
-
-          return Center(
-            child: SizedBox(
-              width: pageWidth,
-              height: constraints.maxHeight,
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                      child: _TopBar(
-                        title: 'Class Settings',
-                        onBack: () => Navigator.of(context).pop(),
-                      ),
-                    ),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(18),
-                              decoration: BoxDecoration(
-                                color: AppColors.card,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x0A000000),
-                                    offset: Offset(0, 4),
-                                    blurRadius: 20,
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Class',
-                                    style: TextStyle(
-                                      color: AppColors.onSurfaceVariant,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    widget.className,
-                                    style: const TextStyle(
-                                      color: AppColors.onSurface,
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -0.35,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    widget.subtitle,
-                                    style: const TextStyle(
-                                      color: AppColors.onSurfaceVariant,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            const _SectionHeading('JOIN CODE'),
-                            const SizedBox(height: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                                vertical: 16,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.card,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x0A000000),
-                                    offset: Offset(0, 4),
-                                    blurRadius: 20,
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      widget.joinCode.split('').join(' '),
-                                      style: const TextStyle(
-                                        color: AppColors.primary,
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 1.5,
-                                      ),
-                                    ),
-                                  ),
-                                  OutlinedButton(
-                                    onPressed: _copyCode,
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: AppColors.primary,
-                                      side: const BorderSide(
-                                        color: AppColors.primary,
-                                      ),
-                                      shape: const StadiumBorder(),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 18,
-                                        vertical: 10,
-                                      ),
-                                      textStyle: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    child: const Text('Copy'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            const _SectionHeading('STUDENTS'),
-                            const SizedBox(height: 8),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: AppColors.card,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x0A000000),
-                                    offset: Offset(0, 4),
-                                    blurRadius: 20,
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                children: [
-                                  _CheckboxTile(
-                                    title: 'Allow late submissions',
-                                    value: _allowLateSubmissions,
-                                    onChanged: (value) => setState(
-                                      () => _allowLateSubmissions = value,
-                                    ),
-                                  ),
-                                  const Divider(
-                                    height: 1,
-                                    thickness: 1,
-                                    color: AppColors.divider,
-                                  ),
-                                  _CheckboxTile(
-                                    title: 'Notify on new assignments',
-                                    value: _notifyOnNewAssignments,
-                                    onChanged: (value) => setState(
-                                      () => _notifyOnNewAssignments = value,
-                                    ),
-                                  ),
-                                  const Divider(
-                                    height: 1,
-                                    thickness: 1,
-                                    color: AppColors.divider,
-                                  ),
-                                  _CheckboxTile(
-                                    title: 'Show grades to students',
-                                    value: _showGradesToStudents,
-                                    onChanged: (value) => setState(
-                                      () => _showGradesToStudents = value,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            const _SectionHeading('DANGER ZONE'),
-                            const SizedBox(height: 8),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: AppColors.card,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x0A000000),
-                                    offset: Offset(0, 4),
-                                    blurRadius: 20,
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                children: [
-                                  _DangerRow(
-                                    label: 'Archive class',
-                                    onTap: () => _confirmDangerAction(
-                                      title: 'Archive class',
-                                      message:
-                                          'Archive ${widget.className}? Students can still view past materials.',
-                                      actionLabel: 'Archive',
-                                    ),
-                                  ),
-                                  const Divider(
-                                    height: 1,
-                                    thickness: 1,
-                                    color: AppColors.divider,
-                                  ),
-                                  _DangerRow(
-                                    label: 'Delete class',
-                                    onTap: () => _confirmDangerAction(
-                                      title: 'Delete class',
-                                      message:
-                                          'Permanently delete ${widget.className}? This action cannot be undone.',
-                                      actionLabel: 'Delete',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _TopBar extends StatelessWidget {
-  const _TopBar({required this.title, required this.onBack});
-
-  final String title;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
+    final danger = context.colors.danger;
+    return AppPage(
+      title: 'Class Settings',
       children: [
-        Material(
-          color: AppColors.card,
-          shape: const CircleBorder(),
-          elevation: 2,
-          shadowColor: const Color(0x14000000),
-          child: InkWell(
-            onTap: onBack,
-            customBorder: const CircleBorder(),
-            child: const SizedBox(
-              width: 40,
-              height: 40,
-              child: Icon(
-                Icons.chevron_left,
-                color: AppColors.onSurface,
-                size: 24,
-              ),
-            ),
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: RowTile(
+            title: textOr(_class['name']),
+            subtitle: [textOr(_class['room']), timeRange(_class['starts_at'], _class['ends_at'])].where((t) => t.isNotEmpty).join(' · '),
+            value: 'Edit',
+            onTap: _edit,
           ),
         ),
-        Expanded(
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.onSurface,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.35,
-            ),
-          ),
+        const SectionLabel('Join code'),
+        JoinCodeCard(code: _class['class_code']),
+        const SectionLabel('Students'),
+        ListCard(
+          children: [
+            for (final (key, title) in const [
+              ('allow_late_submissions', 'Allow late submissions'),
+              ('notify_on_assignments', 'Notify on new assignments'),
+              ('show_grades_to_students', 'Show grades to students'),
+            ])
+              SwitchRow(title: title, value: asBool(_class[key]), onChanged: busy ? null : (v) => _set(key, v)),
+          ],
         ),
-        Container(
-          width: 40,
-          height: 40,
-          decoration: const BoxDecoration(
-            color: AppColors.primaryContainer,
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: const Text(
-            'MF',
-            style: TextStyle(
-              color: AppColors.primaryDark,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
+        const Note('The first two are the starting choice for each new assignment.'),
+        const SectionLabel('Danger zone'),
+        ListCard(
+          children: [
+            RowTile(
+              title: asBool(_class['is_archived']) ? 'Make class active again' : 'Archive class',
+              titleColor: danger,
+              onTap: busy ? null : _archive,
             ),
-          ),
+            RowTile(title: 'Delete class', titleColor: danger, onTap: busy ? null : _delete),
+          ],
         ),
       ],
     );
   }
 }
 
-class _SectionHeading extends StatelessWidget {
-  const _SectionHeading(this.text);
+/// The code students type to join, with a copy button.
+class JoinCodeCard extends StatelessWidget {
+  const JoinCodeCard({required this.code, super.key});
 
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: const TextStyle(
-        color: AppColors.onSurfaceVariant,
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.6,
-      ),
-    );
-  }
-}
-
-class _CheckboxTile extends StatelessWidget {
-  const _CheckboxTile({
-    required this.title,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String title;
-  final bool value;
-  final ValueChanged<bool> onChanged;
+  final Object? code;
 
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => onChanged(!value),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+  Widget build(BuildContext context) => AppCard(
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(
-                  color: AppColors.onSurface,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w400,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: SelectableText(
+                  codeText(code),
+                  style: TextStyle(fontSize: 24, letterSpacing: 5, fontWeight: FontWeight.w500, color: context.colors.primaryText),
                 ),
               ),
             ),
-            Checkbox(
-              value: value,
-              activeColor: AppColors.primary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(4),
+            const SizedBox(width: 12),
+            OutlinedButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: codeText(code)));
+                if (context.mounted) showMessage(context, 'Join code copied.');
+              },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: context.colors.primaryText,
+                side: BorderSide(color: context.colors.primaryText),
               ),
-              onChanged: (checked) => onChanged(checked ?? false),
+              child: const Text('Copy'),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _DangerRow extends StatelessWidget {
-  const _DangerRow({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  color: AppColors.danger,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-            const Icon(
-              Icons.chevron_right,
-              color: AppColors.onSurfaceVariant,
-              size: 18,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+      );
 }

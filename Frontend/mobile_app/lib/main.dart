@@ -1,54 +1,60 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'router/app_router.dart';
-import 'theme/app_colors.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
-final baseUrl = dotenv.env['API_BASE_URL'] ?? 'http://10.0.2.2:8000/api';
+import 'services/api.dart';
+import 'services/data.dart';
+import 'theme/app_theme.dart';
+
 Future<void> main() async {
-  await Supabase.initialize(
-    url: const String.fromEnvironment('https://kuvijjenhdphomvlgcau.supabase.co'),
-    publishableKey: const String.fromEnvironment('sb_publishable_kJi1_e7QbQYLhHFfj6hemA_kucGf00f'),
-  );
   WidgetsFlutterBinding.ensureInitialized();
-  await dotenv.load(fileName: '.env');
-  runApp(const MyApp());
+  await dotenv.load();
+  runApp(const ClassMasterApp());
 }
 
-class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+class ClassMasterApp extends StatefulWidget {
+  const ClassMasterApp({super.key});
 
   @override
-  State<MyApp> createState() => _MyAppState();
+  State<ClassMasterApp> createState() => _ClassMasterAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _ClassMasterAppState extends State<ClassMasterApp> {
+  final _router = createRouter();
+
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp.router(
-      title: 'ClassMaster',
-      debugShowCheckedModeBanner: false,
-      routerConfig: appRouter,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.light,
-        scaffoldBackgroundColor: AppColors.surface,
-        fontFamily: 'Roboto',
-        colorScheme: const ColorScheme.light(
-          primary: AppColors.primary,
-          onPrimary: Colors.white,
-          secondary: AppColors.primaryContainer,
-          surface: AppColors.card,
-          onSurface: AppColors.onSurface,
-          onSurfaceVariant: AppColors.onSurfaceVariant,
-        ),
-        textSelectionTheme: const TextSelectionThemeData(
-          cursorColor: AppColors.primary,
-          selectionColor: AppColors.primaryContainer,
-          selectionHandleColor: AppColors.primary,
-        ),
-      ),
-    );
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Api.instance,
+        builder: (context, _) {
+          final user = Api.instance.user;
+          return MaterialApp.router(
+            title: 'ClassMaster',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: switch (user?['appearance']) {
+              'dark' => ThemeMode.dark,
+              'system' => ThemeMode.system,
+              _ => ThemeMode.light,
+            },
+            routerConfig: _router,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: _textScaler(context, asNum(user?['text_scale']))),
+              child: child!,
+            ),
+          );
+        },
+      );
+
+  /// The size chosen under Appearance, on top of the phone's own text size.
+  TextScaler _textScaler(BuildContext context, num? choice) {
+    final system = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return TextScaler.linear((system * textScaleFor(choice)).clamp(0.8, 1.8));
   }
 }
-
