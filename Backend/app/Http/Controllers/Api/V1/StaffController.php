@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\BranchPermissions;
 use App\Services\Invites;
 use App\Services\SchoolMetrics;
+use App\Services\TwoStep;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -126,6 +127,16 @@ class StaffController extends Controller
         $staff->update($data);
 
         return response()->json($staff->load('branch'));
+    }
+
+    /** For a manager who lost their phone and backup codes. They set it up again at their next sign-in. */
+    public function resetTwoStep(Request $request, User $staff, TwoStep $twoStep): JsonResponse
+    {
+        $this->authorizeStaffAccess($request, $staff);
+        $twoStep->turnOff($staff);
+        $staff->tokens()->delete();
+
+        return response()->json(['message' => 'Two-step verification was reset.']);
     }
 
     public function destroy(Request $request, User $staff): JsonResponse

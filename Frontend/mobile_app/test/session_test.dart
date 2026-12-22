@@ -51,6 +51,19 @@ void main() {
     expect(await const FlutterSecureStorage().read(key: 'classmaster.token'), isNull);
   });
 
+  testWidgets('someone with two-step verification is sent to the web portal', (tester) async {
+    await startApp(tester, answers: {
+      'POST /auth/login': {'two_factor_required': true, 'challenge': 'c'},
+    });
+    await tapText(tester, 'Continue as teacher');
+    await tapText(tester, 'Sign in');
+    await tester.enterText(field('Email address'), 'boss@school.edu');
+    await tester.enterText(field('Password'), 'secret123');
+    await tapText(tester, 'Sign in');
+    expect(find.textContaining('web portal'), findsOneWidget);
+    expect(await const FlutterSecureStorage().read(key: 'classmaster.token'), isNull);
+  });
+
   testWidgets('a student creates an account', (tester) async {
     final api = await startApp(tester, answers: {
       'POST /auth/register': {'token': 'new', 'user': student},

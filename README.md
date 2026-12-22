@@ -17,7 +17,8 @@ The apps only talk to the API, never to the database.
 3. Students make their own account in the mobile app, or the school adds them. They join a class with
    its code, or a teacher adds or invites them.
 
-Directors and managers sign in on the portal; teachers and students in the mobile app.
+Directors and managers sign in on the portal; teachers and students in the mobile app. The portal has two-step
+verification with an authenticator app, which managers must use unless the Director switches that off.
 
 ## Run it on your computer
 

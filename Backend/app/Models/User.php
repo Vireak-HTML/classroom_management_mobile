@@ -31,8 +31,6 @@ class User extends Authenticatable
         'guardian_phone',
         'start_date',
         'avatar_url',
-        'two_factor_enabled',
-        'two_factor_method',
         'appearance',
         'text_scale',
         'language',
@@ -54,6 +52,8 @@ class User extends Authenticatable
             'password' => 'hashed',
             'start_date' => 'date',
             'two_factor_enabled' => 'boolean',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'array',
             'two_factor_confirmed_at' => 'datetime',
             'text_scale' => 'decimal:2',
             'notification_preferences' => 'array',
@@ -67,6 +67,28 @@ class User extends Authenticatable
         } while (static::where('student_code', $code)->exists());
 
         return $code;
+    }
+
+    /** Directors and managers use the web portal, everyone else the mobile app. */
+    public function usesPortal(): bool
+    {
+        return in_array($this->role, ['school_director', 'branch_manager'], true);
+    }
+
+    /** The mobile app can't ask for a code, so someone who became a teacher signs in without one. */
+    public function needsTwoStepCode(): bool
+    {
+        return $this->two_factor_enabled && $this->usesPortal();
+    }
+
+    public function isTwoStepRequired(): bool
+    {
+        return $this->role === 'branch_manager' && SchoolSetting::requiresTwoStepForManagers();
+    }
+
+    public function mustSetUpTwoStep(): bool
+    {
+        return ! $this->two_factor_enabled && $this->isTwoStepRequired();
     }
 
     public function hasPlaceholderEmail(): bool

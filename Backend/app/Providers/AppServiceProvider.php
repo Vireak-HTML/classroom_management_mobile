@@ -41,7 +41,7 @@ class AppServiceProvider extends ServiceProvider
     /** "Sign out automatically" on the Security settings page. It covers the portal, not the mobile app. */
     private function idleTooLong(PersonalAccessToken $token): bool
     {
-        if (! in_array($token->tokenable?->role, ['school_director', 'branch_manager'], true)) {
+        if (! $token->tokenable?->usesPortal()) {
             return false;
         }
         $minutes = SchoolSetting::autoSignOutMinutes();

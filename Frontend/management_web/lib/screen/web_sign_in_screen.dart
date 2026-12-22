@@ -14,12 +14,17 @@ class WebSignInScreen extends StatefulWidget {
 class _WebSignInScreenState extends State<WebSignInScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _code = TextEditingController();
+
+  /// Set while the server waits for the code of the second step.
+  String? _challenge;
   bool _busy = false;
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _code.dispose();
     super.dispose();
   }
 
@@ -32,9 +37,8 @@ class _WebSignInScreenState extends State<WebSignInScreen> {
     }
     setState(() => _busy = true);
     try {
-      await ApiService.instance.login(email: email, password: _password.text);
-      if (!mounted) return;
-      Navigator.of(context).pushReplacementNamed(ApiService.instance.homeRoute);
+      _challenge = await ApiService.instance.login(email: email, password: _password.text);
+      if (mounted && _challenge == null) _open();
     } catch (e) {
       if (mounted) showMessage(context, describeError(e));
     } finally {
@@ -42,8 +46,45 @@ class _WebSignInScreenState extends State<WebSignInScreen> {
     }
   }
 
+  void _open() => Navigator.of(context).pushReplacementNamed(ApiService.instance.homeRoute);
+
+  Future<void> _verify() async {
+    if (_busy) return;
+    if (_code.text.trim().isEmpty) return showMessage(context, 'Enter the code from your authenticator app.');
+    setState(() => _busy = true);
+    try {
+      await ApiService.instance.loginWithCode(challenge: _challenge!, code: _code.text.trim());
+      if (mounted) _open();
+    } catch (e) {
+      if (!mounted) return;
+      showMessage(context, describeError(e));
+      _code.clear();
+      if (e is ApiException && e.statusCode == 401) _challenge = null; // took too long
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _back() => setState(() {
+        _challenge = null;
+        _code.clear();
+      });
+
   @override
   Widget build(BuildContext context) {
+    if (_challenge != null) {
+      return WebAuthPage(
+        title: 'Enter your code',
+        message: 'Open your authenticator app and enter the code for ClassMaster. Without your phone, use a backup code.',
+        children: [
+          DirectorTextField(label: 'Code', hint: '123 456', controller: _code, onSubmitted: _verify),
+          const SizedBox(height: 16),
+          WebAuthButton('Continue', busy: _busy, onPressed: _verify),
+          Center(child: WebAuthLink('Back', onPressed: _busy ? null : _back)),
+        ],
+      );
+    }
+
     final notice = ModalRoute.of(context)?.settings.arguments;
     return WebAuthPage(
       title: 'Welcome back',

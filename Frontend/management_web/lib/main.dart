@@ -36,6 +36,7 @@ import 'screen/web_check_email_screen.dart';
 import 'screen/web_forgot_password_screen.dart';
 import 'screen/web_reset_password_screen.dart';
 import 'screen/web_sign_in_screen.dart';
+import 'screen/web_two_step_setup_screen.dart';
 import 'services/api_service.dart';
 
 Future<void> main() async {
@@ -51,6 +52,7 @@ final Map<String, WidgetBuilder> _screens = {
   '/forgot-password': (_) => const WebForgotPasswordScreen(),
   '/check-email': (_) => const WebCheckEmailScreen(),
   '/reset-password': (_) => const WebResetPasswordScreen(),
+  '/two-step-setup': (_) => const WebTwoStepSetupScreen(),
   '/director/dashboard': (_) => const DirectorDashboardScreen(),
   '/director/branches': (_) => const DirectorBranchesScreen(),
   '/director/branches/add': (_) => const DirectorAddBranchScreen(),
@@ -115,6 +117,8 @@ class _ClassMasterWebAppState extends State<ClassMasterWebApp> {
   void initState() {
     super.initState();
     ApiService.instance.onSessionEnded = () => _showSignIn('You were signed out. Sign in again to continue.');
+    ApiService.instance.onTwoStepRequired =
+        () => _navigator.currentState?.pushNamedAndRemoveUntil('/two-step-setup', (_) => false);
     if (_restoring) _restore();
   }
 
@@ -153,6 +157,8 @@ class _ClassMasterWebAppState extends State<ClassMasterWebApp> {
     var query = uri.queryParameters;
 
     if (!_screens.containsKey(path)) path = api.isAuthenticated ? api.homeRoute : '/signin';
+    if (path == '/two-step-setup' && !api.isAuthenticated) path = '/signin';
+    if (path.startsWith('/director/') && api.isAuthenticated && api.mustSetUpTwoStep) path = '/two-step-setup';
     if (path.startsWith('/director/')) {
       arguments ??= path == '/director/search' ? query['q'] : int.tryParse(query['id'] ?? '');
       if (!api.isAuthenticated) {

@@ -38,6 +38,7 @@ Future<void> openAddress(
         requests.add(request);
         final answer = routes['${request.method} ${request.url.path.replaceFirst('/api/v1', '')}'];
         if (answer is int) return http.Response('{"message":"Unauthenticated."}', answer);
+        if (answer is http.Response) return answer;
         return http.Response(jsonEncode(answer ?? {'message': 'Server Error'}), answer == null ? 500 : 200);
       }));
 }

@@ -826,10 +826,11 @@ Future<String?> askForText(
   required String label,
   required String hint,
   required String action,
+  bool multiline = true,
 }) =>
     showDialog<String>(
       context: context,
-      builder: (_) => _TextPrompt(title: title, label: label, hint: hint, action: action),
+      builder: (_) => _TextPrompt(title: title, label: label, hint: hint, action: action, multiline: multiline),
     );
 
 class _TextPrompt extends StatefulWidget {
@@ -837,8 +838,15 @@ class _TextPrompt extends StatefulWidget {
   final String label;
   final String hint;
   final String action;
+  final bool multiline;
 
-  const _TextPrompt({required this.title, required this.label, required this.hint, required this.action});
+  const _TextPrompt({
+    required this.title,
+    required this.label,
+    required this.hint,
+    required this.action,
+    required this.multiline,
+  });
 
   @override
   State<_TextPrompt> createState() => _TextPromptState();
@@ -865,7 +873,12 @@ class _TextPromptState extends State<_TextPrompt> {
               onPressed: value.text.trim().isEmpty ? null : () => Navigator.of(context).pop(value.text.trim()),
             ),
           ],
-          child: DirectorTextField(label: widget.label, hint: widget.hint, controller: _text, multiline: true),
+          child: DirectorTextField(
+            label: widget.label,
+            hint: widget.hint,
+            controller: _text,
+            multiline: widget.multiline,
+          ),
         ),
       );
 }

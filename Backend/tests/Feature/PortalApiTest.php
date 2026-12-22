@@ -42,7 +42,7 @@ class PortalApiTest extends TestCase
 
         $this->director = User::where('role', 'school_director')->first();
         $this->branch = Branch::where('name', 'Phnom Penh Central')->first();
-        $this->manager = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $this->branch->id]);
+        $this->manager = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $this->branch->id, 'two_factor_enabled' => true]); // the seeded settings require it
         $this->otherBranch = Branch::create(['name' => 'Siem Reap', 'city' => 'Siem Reap', 'address' => 'Sivutha Blvd']);
 
         $this->teacher = User::factory()->create(['role' => 'teacher', 'branch_id' => $this->branch->id, 'subject' => 'Biology']);

@@ -7,14 +7,15 @@
       its tables there (`DB_SCHEMA`), apart from anything in `public`.
 - [ ] **Brevo:** create a free account, confirm the address emails are sent from, and create an API key.
 - [ ] **Render:** create a Blueprint from `render.yaml` and fill in the values it asks for. For `APP_KEY`
-      paste the output of `php artisan key:generate --show`, and keep a copy: without it, encrypted
-      data can't be read again.
+      paste the one from the `Backend/.env` that already uses the live database, and keep a copy. With
+      another key, everyone who uses two-step verification is locked out.
 - [ ] **First account:** in `Backend/.env`, with the live database, set `SEED_DIRECTOR_EMAIL` and
       `SEED_DEFAULT_PASSWORD`. Run `php artisan db:seed --force`, sign in, change the password and clear
       `SEED_DEFAULT_PASSWORD`. The Director invites everyone else from the portal.
 - [ ] **Terms and privacy:** have the school read and correct the text in
       `Frontend/mobile_app/lib/screens/settings/terms_privacy_screen.dart`.
-- [ ] **Two-step verification:** build it before launch (planned, not included yet).
+- [ ] **Two-step verification:** the Director turns it on in the portal under Settings › Security and keeps the
+      backup codes. Managers have to set it up at their first sign-in, unless that is switched off there.
 - [ ] **Android signing key:** see below.
 
 ### Android signing key
@@ -75,6 +76,8 @@ not been built or tried on an iPhone yet.
   far only add tables and columns, so the older version keeps working with the newer database.
 - **Database:** only when data is damaged. Stop the API first, because everything saved since the backup
   is lost: `pg_restore --clean --if-exists -n classmaster -d "<connection string>" before-release.dump`
+- **Locked out by two-step verification:** the Director resets a manager on the manager's Staff page. For the
+  Director, run `php artisan school:reset-two-step their@email` in `Backend`, with the live database in `.env`.
 - **Android app:** a store can't go back to an older version. Stop the rollout, then release the older code
   with a higher number after `+`.
 

@@ -188,7 +188,11 @@ class Api extends ChangeNotifier {
         _ => 'ClassMaster app',
       };
 
+  static const _usePortal = 'School Directors and Branch Managers use the ClassMaster web portal.';
+
   Future<void> _start(Json session) async {
+    // Only Directors and managers have two-step verification, and this app isn't for them.
+    if (session['two_factor_required'] == true) throw const ApiException(403, _usePortal);
     _token = session['token'] as String;
     if (!_usesThisApp(session['user'])) {
       try {
@@ -197,7 +201,7 @@ class Api extends ChangeNotifier {
         // The unused session expires by itself.
       }
       _token = null;
-      throw const ApiException(403, 'School Directors and Branch Managers use the ClassMaster web portal.');
+      throw const ApiException(403, _usePortal);
     }
     await _storage.write(key: _tokenKey, value: _token);
     user = session['user'] as Json;

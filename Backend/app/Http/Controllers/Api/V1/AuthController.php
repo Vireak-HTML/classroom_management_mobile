@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SchoolSetting;
 use App\Models\User;
 use App\Services\BranchPermissions;
+use App\Services\TwoStep;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -16,16 +17,24 @@ use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
 {
-    public function __construct(private BranchPermissions $permissions) {}
+    public function __construct(private BranchPermissions $permissions, private TwoStep $twoStep) {}
 
     /** The signed-in person, plus what the portal needs to know about a Director or manager. */
     private function profile(User $user): array
     {
         $profile = $user->load('branch')->toArray();
+        if (! $user->usesPortal()) {
+            return $profile;
+        }
+        $twoStepRequired = $user->isTwoStepRequired();
 
-        return in_array($user->role, ['school_director', 'branch_manager'], true)
-            ? [...$profile, 'permissions' => (object) $this->permissions->forUser($user), 'auto_sign_out_minutes' => SchoolSetting::autoSignOutMinutes()]
-            : $profile;
+        return [
+            ...$profile,
+            'permissions' => (object) $this->permissions->forUser($user),
+            'auto_sign_out_minutes' => SchoolSetting::autoSignOutMinutes(),
+            'two_factor_mandatory' => $twoStepRequired,
+            'two_factor_setup_required' => $twoStepRequired && ! $user->two_factor_enabled,
+        ];
     }
 
     /** Students sign up themselves. Everyone else is invited by the school. */
@@ -65,7 +74,31 @@ class AuthController extends Controller
             return response()->json(['message' => 'Invalid email or password.'], 401);
         }
 
-        // TODO: Enforce 2FA challenge here once your OTP/TOTP provider is configured.
+        if ($user->needsTwoStepCode()) {
+            return response()->json(['two_factor_required' => true, 'challenge' => $this->twoStep->challenge($user)]);
+        }
+
+        return $this->startSession($request, $user);
+    }
+
+    /** Finishes a sign-in that login() answered with a challenge. */
+    public function loginWithCode(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'challenge' => ['required', 'string', 'max:100'],
+            'code' => ['required', 'string', 'max:20'],
+        ]);
+
+        $user = $this->twoStep->challenged($data['challenge']);
+        abort_if(! $user, 401, 'This took too long. Sign in again.');
+        abort_unless($this->twoStep->check($user, $data['code']), 422, 'That code isn’t right. Try the newest code, or a backup code.');
+        $this->twoStep->endChallenge($data['challenge']);
+
+        return $this->startSession($request, $user);
+    }
+
+    private function startSession(Request $request, User $user): JsonResponse
+    {
         $token = $user->createToken($this->deviceName($request))->plainTextToken;
 
         return response()->json(['user' => $this->profile($user), 'token' => $token]);
@@ -204,18 +237,6 @@ class AuthController extends Controller
         $user->update($data);
 
         return response()->json($user->fresh()->load('branch'));
-    }
-
-    public function updateTwoFactor(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'two_factor_enabled' => ['required', 'boolean'],
-            'two_factor_method' => ['nullable', Rule::in(['authenticator', 'sms', 'email', 'backup_codes'])],
-        ]);
-
-        $request->user()->update($data);
-
-        return response()->json($request->user()->fresh());
     }
 
     public function updatePreferences(Request $request): JsonResponse

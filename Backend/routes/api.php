@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\V1\SettingsController;
 use App\Http\Controllers\Api\V1\StaffController;
 use App\Http\Controllers\Api\V1\StudentController;
 use App\Http\Controllers\Api\V1\StudyGroupController;
+use App\Http\Controllers\Api\V1\TwoStepController;
 use App\Http\Controllers\Api\V1\UploadController;
 use Illuminate\Support\Facades\Route;
 
@@ -41,15 +42,25 @@ Route::prefix('v1')->group(function () {
         Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
         Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
     });
+    Route::post('/auth/two-factor', [AuthController::class, 'loginWithCode'])->middleware('throttle:30,1,two-step');
 
+    // All that a manager can use before setting up the two-step verification their school requires
     Route::middleware('auth:sanctum')->group(function () {
-        // Account & Preferences (All roles)
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::post('/auth/logout-all', [AuthController::class, 'logoutAll']);
         Route::get('/auth/me', [AuthController::class, 'me']);
+        Route::middleware(['role:school_director,branch_manager', 'throttle:10,1,two-step-account'])->group(function () {
+            Route::post('/account/two-factor', [TwoStepController::class, 'start']);
+            Route::post('/account/two-factor/confirm', [TwoStepController::class, 'confirm']);
+            Route::post('/account/two-factor/backup-codes', [TwoStepController::class, 'newBackupCodes']);
+            Route::post('/account/two-factor/turn-off', [TwoStepController::class, 'turnOff']);
+        });
+    });
+
+    Route::middleware(['auth:sanctum', 'two-step'])->group(function () {
+        // Account & Preferences (All roles)
         Route::patch('/account/profile', [AuthController::class, 'updateProfile']);
         Route::post('/account/password', [AuthController::class, 'changePassword']);
-        Route::patch('/account/two-factor', [AuthController::class, 'updateTwoFactor']);
         Route::patch('/account/preferences', [AuthController::class, 'updatePreferences']);
         Route::post('/account/avatar', [AuthController::class, 'updateAvatar'])->middleware('throttle:20,1,uploads');
         Route::delete('/account/avatar', [AuthController::class, 'removeAvatar']);
@@ -99,6 +110,7 @@ Route::prefix('v1')->group(function () {
             Route::middleware('permission:manage_teachers_staff')->group(function () {
                 Route::match(['put', 'patch'], '/staff/{staff}', [StaffController::class, 'update']);
                 Route::delete('/staff/{staff}', [StaffController::class, 'destroy']);
+                Route::delete('/staff/{staff}/two-factor', [StaffController::class, 'resetTwoStep'])->middleware('role:school_director');
                 Route::post('/staff/{staff}/invite', [StaffController::class, 'invite'])->middleware('throttle:30,1,invites');
             });
 

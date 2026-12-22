@@ -151,6 +151,11 @@ class ApiService {
       endSession();
       onSessionEnded?.call();
     }
+    // The Director has just made two-step verification a requirement.
+    if (response.statusCode == 403 && !mustSetUpTwoStep && response.body.contains('"two_factor_setup_required":true')) {
+      currentUser = {...?currentUser, 'two_factor_setup_required': true};
+      onTwoStepRequired?.call();
+    }
     return _handleResponse(response);
   }
 
@@ -166,7 +171,9 @@ class ApiService {
 
   // ── Auth & Account ──────────────────────────────────────────────────────────
 
-  Future<Map<String, dynamic>> login({
+  /// Returns null once signed in. With two-step verification it returns a challenge, which
+  /// [loginWithCode] needs together with the code.
+  Future<String?> login({
     required String email,
     required String password,
   }) async {
@@ -174,7 +181,17 @@ class ApiService {
       'email': email,
       'password': password,
     }) as Map<String, dynamic>;
+    if (data['two_factor_required'] == true) return data['challenge'] as String;
+    await _startSession(data);
+    return null;
+  }
 
+  Future<void> loginWithCode({required String challenge, required String code}) async {
+    final data = await post('/v1/auth/two-factor', body: {'challenge': challenge, 'code': code});
+    await _startSession(data as Map<String, dynamic>);
+  }
+
+  Future<void> _startSession(Map<String, dynamic> data) async {
     final user = data['user'] as Map<String, dynamic>?;
     _token = data['token'] as String?;
     if (!_isPortalRole(user)) {
@@ -191,7 +208,6 @@ class ApiService {
 
     writeToken(_token);
     currentUser = user;
-    return data;
   }
 
   static bool _isPortalRole(Map<String, dynamic>? user) =>
@@ -221,6 +237,9 @@ class ApiService {
 
   /// Called when the server no longer accepts the session.
   VoidCallback? onSessionEnded;
+
+  /// Called when the server wants two-step verification set up before anything else.
+  VoidCallback? onTwoStepRequired;
 
   void endSession() {
     _token = null;
@@ -311,6 +330,33 @@ class ApiService {
       'password_confirmation': confirmPassword,
     });
   }
+
+  // Two-step verification
+
+  bool get mustSetUpTwoStep => currentUser?['two_factor_setup_required'] == true;
+  bool get isTwoStepOn => currentUser?['two_factor_enabled'] == true;
+  bool get isTwoStepMandatory => currentUser?['two_factor_mandatory'] == true;
+
+  /// Returns the key to enter in the authenticator app.
+  Future<String> startTwoStep(String password) async =>
+      (await post('/v1/account/two-factor', body: {'password': password}))['secret'] as String;
+
+  /// Turns it on and returns the backup codes.
+  Future<List<String>> confirmTwoStep(String code) async {
+    final data = await post('/v1/account/two-factor/confirm', body: {'code': code});
+    currentUser = {...?currentUser, 'two_factor_enabled': true, 'two_factor_setup_required': false};
+    return (data['backup_codes'] as List).cast<String>();
+  }
+
+  Future<List<String>> newBackupCodes(String code) async =>
+      ((await post('/v1/account/two-factor/backup-codes', body: {'code': code}))['backup_codes'] as List).cast<String>();
+
+  Future<void> turnOffTwoStep(String code) async {
+    await post('/v1/account/two-factor/turn-off', body: {'code': code});
+    currentUser = {...?currentUser, 'two_factor_enabled': false};
+  }
+
+  Future<void> resetTwoStep(int staffId) => delete('/v1/staff/$staffId/two-factor');
 
   Future<Map<String, dynamic>> updatePreferences({
     String? appearance,

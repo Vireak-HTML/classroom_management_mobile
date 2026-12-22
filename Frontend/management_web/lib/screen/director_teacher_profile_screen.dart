@@ -38,6 +38,22 @@ class _DirectorTeacherProfileScreenState extends State<DirectorTeacherProfileScr
     if (sent && mounted) load(quiet: true);
   }
 
+  Future<void> _resetTwoStep() async {
+    final confirmed = await confirmAction(
+      context,
+      title: 'Reset two-step verification?',
+      message: 'Only do this after speaking to ${textOr(_staff['name'])} yourself. They are signed out, and can '
+          'sign in with just their password until they set it up again.',
+      action: 'Reset',
+    );
+    if (!confirmed) return;
+    final done = await submit(
+      () => ApiService.instance.resetTwoStep(asInt(_staff['id'])!),
+      success: 'Two-step verification was reset.',
+    );
+    if (done && mounted) load(quiet: true);
+  }
+
   /// Every class counts the same, whatever its size.
   num? _average(List<Map<String, dynamic>> classes, String key) {
     final values = classes.map((c) => asNum(c[key])).whereType<num>().toList();
@@ -49,6 +65,8 @@ class _DirectorTeacherProfileScreenState extends State<DirectorTeacherProfileScr
   Widget build(BuildContext context) {
     final ready = _staff.isNotEmpty;
     final email = '${_staff['email'] ?? ''}';
+    final twoStep = asBool(_staff['two_factor_enabled']);
+    final isManager = _staff['role'] == 'branch_manager';
     final subject = textOr(_staff['subject'], humanizeRole(_staff['role'] as String?));
 
     return DirectorShell(
@@ -83,6 +101,7 @@ class _DirectorTeacherProfileScreenState extends State<DirectorTeacherProfileScr
                     DirectorInfo('Phone', textOr(_staff['phone'])),
                     DirectorInfo('Role', humanizeRole(_staff['role'] as String?)),
                     DirectorInfo('Started', dateText(_staff['start_date'])),
+                    if (isManager) DirectorInfo('Two-step verification', twoStep ? 'On' : 'Off'),
                     const SizedBox(height: 8),
                     if (ApiService.instance.can('manage_teachers_staff')) ...[
                       SizedBox(
@@ -94,6 +113,13 @@ class _DirectorTeacherProfileScreenState extends State<DirectorTeacherProfileScr
                         SizedBox(
                           width: double.infinity,
                           child: DirectorButton.soft('Send invite again', onPressed: busy ? null : _invite),
+                        ),
+                      ],
+                      if (isManager && twoStep && ApiService.instance.isDirector) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: DirectorButton.soft('Reset two-step verification', onPressed: busy ? null : _resetTwoStep),
                         ),
                       ],
                     ],
