@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../services/api_service.dart';
+import 'director_add_class_screen.dart';
 import 'director_shell.dart';
 import 'director_widgets.dart';
 import 'web_export_report_dialog.dart';
@@ -20,6 +21,11 @@ class _DirectorAcademicsScreenState extends State<DirectorAcademicsScreen> with 
     return () => _academics = academics;
   }
 
+  Future<void> _createClass() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DirectorAddClassScreen()));
+    if (mounted) load(quiet: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     return DirectorShell(
@@ -28,9 +34,17 @@ class _DirectorAcademicsScreenState extends State<DirectorAcademicsScreen> with 
       subtitle: ApiService.instance.isDirector
           ? 'Performance across branches'
           : 'Performance in ${ApiService.instance.branchLabel}',
-      headerAction: DirectorButton(
-        busy ? 'Exporting...' : 'Export',
-        onPressed: busy ? null : () => submit(() => exportReportWithDialog(context, reportType: 'academics')),
+      headerAction: Row(
+        children: [
+          if (ApiService.instance.can('create_classes_schedules')) DirectorButton('Create class', onPressed: _createClass),
+          if (ApiService.instance.can('export_reports')) ...[
+            const SizedBox(width: 10),
+            DirectorButton.soft(
+              busy ? 'Exporting...' : 'Export',
+              onPressed: busy ? null : () => submit(() => exportReportWithDialog(context, reportType: 'academics')),
+            ),
+          ],
+        ],
       ),
       child: content(() {
         final subjects = asMaps(_academics['average_by_subject']);

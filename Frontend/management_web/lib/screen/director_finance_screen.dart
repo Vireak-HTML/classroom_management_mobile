@@ -29,10 +29,12 @@ class _DirectorFinanceScreenState extends State<DirectorFinanceScreen> with ApiS
       activeNav: 'Finance',
       title: 'Finance',
       subtitle: 'Fees and expenses · ${ApiService.instance.branchLabel}',
-      headerAction: DirectorButton(
-        busy ? 'Exporting...' : 'Export finance report',
-        onPressed: busy ? null : () => submit(() => exportReportWithDialog(context, reportType: 'finance')),
-      ),
+      headerAction: ApiService.instance.can('export_reports')
+          ? DirectorButton(
+              busy ? 'Exporting...' : 'Export finance report',
+              onPressed: busy ? null : () => submit(() => exportReportWithDialog(context, reportType: 'finance')),
+            )
+          : null,
       child: content(() {
         final branches = asMaps(_finance['by_branch']);
         final overdue = branches.where((b) => (asNum(b['overdue']) ?? 0) > 0).toList()

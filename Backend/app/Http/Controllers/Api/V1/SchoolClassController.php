@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\BranchPermissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -76,20 +77,22 @@ class SchoolClassController extends Controller
             $approval = Approval::openFor('class', $data['approval_id'] ?? null, (int) $teacher->branch_id);
             abort_unless($approval || $permissions->allows($user, 'create_classes_schedules'), 403, 'Send a class request first. You can create the class once the School Director approves it.');
         }
-        $approval?->update(['fulfilled_at' => now()]);
+        $schoolClass = DB::transaction(function () use ($data, $teacher, $approval) {
+            $approval?->update(['fulfilled_at' => now()]);
 
-        $schoolClass = SchoolClass::create([
-            'name' => $data['name'],
-            'subject' => $data['subject'],
-            'room' => $data['room'] ?? null,
-            'starts_at' => $data['starts_at'] ?? null,
-            'ends_at' => $data['ends_at'] ?? null,
-            'repeat_days' => $data['repeat_days'] ?? null,
-            'color' => $data['color'] ?? '#0A58CA',
-            'teacher_id' => $teacher->id,
-            'branch_id' => $teacher->branch_id,
-            'class_code' => $this->generateUniqueClassCode(),
-        ]);
+            return SchoolClass::create([
+                'name' => $data['name'],
+                'subject' => $data['subject'],
+                'room' => $data['room'] ?? null,
+                'starts_at' => $data['starts_at'] ?? null,
+                'ends_at' => $data['ends_at'] ?? null,
+                'repeat_days' => $data['repeat_days'] ?? null,
+                'color' => $data['color'] ?? '#0A58CA',
+                'teacher_id' => $teacher->id,
+                'branch_id' => $teacher->branch_id,
+                'class_code' => $this->generateUniqueClassCode(),
+            ]);
+        });
 
         return response()->json($schoolClass->refresh()->load('teacher'), 201);
     }

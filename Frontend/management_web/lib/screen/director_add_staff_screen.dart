@@ -3,11 +3,13 @@ import '../services/api_service.dart';
 import 'director_shell.dart';
 import 'director_widgets.dart';
 
-/// Adds a staff member, or edits [staff] when one is given.
+/// Adds a staff member, or edits [staff] when one is given. With [approval], an approved hire
+/// request fills in the form and allows a manager to add the person.
 class DirectorAddStaffScreen extends StatefulWidget {
   final Map<String, dynamic>? staff;
+  final Map<String, dynamic>? approval;
 
-  const DirectorAddStaffScreen({super.key, this.staff});
+  const DirectorAddStaffScreen({super.key, this.staff, this.approval});
 
   @override
   State<DirectorAddStaffScreen> createState() => _DirectorAddStaffScreenState();
@@ -16,11 +18,13 @@ class DirectorAddStaffScreen extends StatefulWidget {
 class _DirectorAddStaffScreenState extends State<DirectorAddStaffScreen> with ApiScreen {
   late final _name = TextEditingController(text: widget.staff?['name'] as String?);
   late final _email = TextEditingController(text: widget.staff?['email'] as String?);
-  late final _subject = TextEditingController(text: widget.staff?['subject'] as String?);
-  late final _startDate = TextEditingController(
-    text: '${widget.staff?['start_date'] ?? ''}'.split('T').first,
+  late final _subject = TextEditingController(
+    text: (widget.staff?['subject'] ?? widget.approval?['position_or_subject']) as String?,
   );
-  late int? _branchId = asInt(widget.staff?['branch_id']);
+  late final _startDate = TextEditingController(
+    text: '${widget.staff?['start_date'] ?? widget.approval?['needed_from'] ?? ''}'.split('T').first,
+  );
+  late int? _branchId = asInt(widget.staff?['branch_id'] ?? widget.approval?['branch_id']);
   late String _role = widget.staff?['role'] as String? ?? 'teacher';
   List<Map<String, dynamic>> _branches = [];
 
@@ -58,12 +62,21 @@ class _DirectorAddStaffScreenState extends State<DirectorAddStaffScreen> with Ap
       'start_date': _startDate.text.isEmpty ? null : _startDate.text,
     };
     final api = ApiService.instance;
-    final saved = await submit(
-      () => _editing ? api.updateStaff(asInt(widget.staff!['id'])!, body) : api.createStaff({...body, 'email': email}),
-      success: _editing
-          ? 'Profile saved.'
-          : '$name was added. They can choose a password with "Forgot password" on the sign-in page.',
-    );
+    final saved = await submit(() async {
+      if (_editing) {
+        await api.updateStaff(asInt(widget.staff!['id'])!, body);
+        if (mounted) showMessage(context, 'Profile saved.');
+        return;
+      }
+      final created = await api.createStaff({...body, 'email': email, 'approval_id': ?asInt(widget.approval?['id'])});
+      if (!mounted) return;
+      showMessage(
+        context,
+        asBool(created['invite_sent'])
+            ? '$name was added. We emailed $email a link to choose a password.'
+            : '$name was added, but the invite email could not be sent. Open their profile to send it again.',
+      );
+    });
     if (saved && mounted) closeForm(context, '/director/staff');
   }
 

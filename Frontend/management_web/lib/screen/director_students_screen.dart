@@ -44,7 +44,9 @@ class _DirectorStudentsScreenState extends State<DirectorStudentsScreen> with Ap
           : ApiService.instance.isDirector
               ? '${plural(_students.length, 'student')} across ${plural(branchCount, 'branch', 'branches')}'
               : '${plural(_students.length, 'student')} in ${ApiService.instance.branchLabel}',
-      headerAction: DirectorButton('Add student', onPressed: () => _open('/director/students/add')),
+      headerAction: ApiService.instance.can('manage_students_enrollment')
+          ? DirectorButton('Add student', onPressed: () => _open('/director/students/add'))
+          : null,
       child: content(
         () => Column(
           crossAxisAlignment: CrossAxisAlignment.start,

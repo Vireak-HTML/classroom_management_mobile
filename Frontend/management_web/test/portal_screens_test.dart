@@ -10,13 +10,15 @@ import 'package:management_web/services/api_service.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Signs in as [role], opens [route] and runs [body]. [routes] maps "METHOD /path" to the
-/// JSON the fake API answers with; anything else is a 500..
+/// JSON the fake API answers with, or to an int for an error status; anything else is a 500.
 Future<void> openPortal(
   WidgetTester tester, {
   required String role,
   required String route,
   required Map<String, Object?> routes,
   Object? arguments,
+  Map<String, String> permissions = const {},
+  int autoSignOutMinutes = 0,
   required Future<void> Function(List<http.Request> requests) body,
 }) async {
   dotenv.loadFromString(envString: 'API_BASE_URL=http://api.test/api');
@@ -36,15 +38,24 @@ Future<void> openPortal(
       return http.Response(
         jsonEncode({
           'token': 't',
-          'user': {'id': 1, 'name': 'Test User', 'role': role, 'branch_id': 1},
+          'user': {
+            'id': 1,
+            'name': 'Test User',
+            'role': role,
+            'branch_id': 1,
+            'permissions': permissions,
+            'auto_sign_out_minutes': autoSignOutMinutes,
+          },
         }),
         200,
       );
     }
     if (!routes.containsKey(key)) return http.Response('{"message":"Server Error"}', 500);
+    if (routes[key] case final int status) return http.Response('{"message":"Unauthenticated."}', status);
     return http.Response(jsonEncode(routes[key]), 200);
   });
 
+  addTearDown(ApiService.instance.endSession);
   await http.runWithClient(() async {
     await ApiService.instance.login(email: 'a@b.test', password: 'x');
     await tester.pumpWidget(const ClassMasterWebApp());
@@ -203,6 +214,137 @@ void main() {
         expect(find.text('Attendance trend'), findsOneWidget);
         expect(find.textContaining('- - -'), findsOneWidget);
         expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  testWidgets('a manager only sees the pages their permissions allow', (tester) async {
+    await openPortal(
+      tester,
+      role: 'branch_manager',
+      route: '/director/staff',
+      permissions: {'manage_students_enrollment': 'view'},
+      routes: {'GET /branches': <Object>[]},
+      body: (requests) async {
+        for (final page in ['Staff', 'Finance', 'Dashboard']) {
+          expect(find.text(page), findsNothing, reason: page);
+        }
+        expect(find.text('Students'), findsOneWidget);
+        // The staff page itself is not opened either.
+        expect(find.text('No branches yet.'), findsOneWidget);
+        expect(requests.where((r) => r.url.path.endsWith('/staff')), isEmpty);
+      },
+    );
+  });
+
+  testWidgets('a manager asks for a hire, answers a question, and adds the approved teacher', (tester) async {
+    final mine = {..._approval, 'requester': {'id': 1, 'name': 'Test User'}, 'branch_id': 1};
+    final routes = <String, Object?>{
+      'GET /approvals': <Object>[],
+      'POST /approvals': mine,
+      'POST /approvals/7/reply': mine,
+      'GET /branches': [
+        {'id': 1, 'name': 'Siem Reap'},
+      ],
+      'POST /staff': {'id': 9, 'invite_sent': true},
+    };
+    Map<String, dynamic> sent(List<http.Request> requests, String path) =>
+        jsonDecode(requests.lastWhere((r) => r.method == 'POST' && r.url.path.endsWith(path)).body)
+            as Map<String, dynamic>;
+
+    await openPortal(
+      tester,
+      role: 'branch_manager',
+      route: '/director/approvals',
+      routes: routes,
+      body: (requests) async {
+        await tester.tap(find.text('New request'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Send request'));
+        await tester.pump();
+        expect(find.textContaining('Fill in'), findsOneWidget);
+        final dialog = find.byType(Dialog);
+        final fields = find.descendant(of: dialog, matching: find.byType(TextField));
+        await tester.enterText(fields.first, 'Physics');
+        await tester.enterText(fields.last, 'Nobody teaches it');
+        routes['GET /approvals'] = [
+          {...mine, 'status': 'needs_info', 'director_note': 'How many hours?'},
+        ];
+        await tester.tap(find.text('Send request'));
+        await tester.pumpAndSettle();
+        expect(sent(requests, '/approvals'), {
+          'type': 'hire',
+          'title': 'New hire: Physics',
+          'position_or_subject': 'Physics',
+          'reason': 'Nobody teaches it',
+          'branch_id': 1,
+        });
+
+        await tester.tap(find.text('Reply'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.descendant(of: dialog, matching: find.byType(TextField)), '20 a week');
+        await tester.pump();
+        routes['GET /approvals'] = [
+          {...mine, 'status': 'approved', 'position_or_subject': 'Physics'},
+        ];
+        await tester.tap(find.text('Send reply'));
+        await tester.pumpAndSettle();
+        expect(sent(requests, '/reply'), {'requester_reply': '20 a week'});
+
+        await tester.tap(find.text('Add teacher'));
+        await tester.pumpAndSettle();
+        final form = find.byType(TextField).hitTestable();
+        await tester.enterText(form.at(1), 'New Teacher');
+        await tester.enterText(form.at(2), 'new@school.test');
+        await tester.tap(find.text('Add staff').last);
+        await tester.pumpAndSettle();
+        final staff = sent(requests, '/staff');
+        expect([staff['approval_id'], staff['subject'], staff['branch_id'], staff['email']], [7, 'Physics', 1, 'new@school.test']);
+        expect(find.textContaining('We emailed new@school.test'), findsOneWidget);
+      },
+    );
+  });
+
+  testWidgets('a manager who may decide still cannot approve their own request', (tester) async {
+    await openPortal(
+      tester,
+      role: 'branch_manager',
+      route: '/director/approvals',
+      permissions: {'approve_reject_requests': 'edit'},
+      routes: {
+        'GET /approvals': [
+          {..._approval, 'requester': {'id': 1, 'name': 'Test User'}},
+          {..._approval, 'id': 8, 'title': 'Someone else asked'},
+        ],
+      },
+      body: (_) async {
+        expect(find.text('Approve'), findsNothing);
+        await tester.tap(find.text('Someone else asked'));
+        await tester.pumpAndSettle();
+        expect(find.text('Approve'), findsOneWidget);
+      },
+    );
+  });
+
+  testWidgets('a long list opens with the first 50 rows', (tester) async {
+    await openPortal(
+      tester,
+      role: 'school_director',
+      route: '/director/staff',
+      routes: {
+        'GET /branches': <Object>[],
+        'GET /staff': [
+          for (var i = 0; i < 120; i++) {'id': i, 'name': 'Person $i', 'role': 'teacher'},
+        ],
+      },
+      body: (_) async {
+        expect(find.text('Person 49'), findsOneWidget);
+        expect(find.text('Person 50'), findsNothing);
+        expect(find.text('Showing 50 of 120'), findsOneWidget);
+        await tester.ensureVisible(find.text('Show more'));
+        await tester.tap(find.text('Show more'));
+        await tester.pumpAndSettle();
+        expect(find.text('Person 99'), findsOneWidget);
       },
     );
   });

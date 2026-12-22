@@ -115,7 +115,7 @@ class SchoolFlowsTest extends TestCase
 
         $young = User::find($this->postJson('/api/v1/students', [...$student, 'guardian_email' => 'mum@example.test'])->assertJsonPath('invite_sent', true)->json('id'));
         $this->assertSame('mum@example.test', $young->routeNotificationForMail());
-        $this->postJson('/api/v1/auth/reset-password', [...$this->inviteLink($young), 'password' => 'my-password', 'password_confirmation' => 'my-password'])->assertOk();
+        $this->postJson('/api/v1/auth/reset-password', [...$this->inviteLink($young), 'password' => 'my-password', 'password_confirmation' => 'my-password'])->assertOk()->assertJsonPath('sign_in', $young->student_code);
         $this->postJson('/api/v1/auth/login', ['email' => $young->student_code, 'password' => 'my-password'])->assertOk()->assertJsonPath('user.id', $young->id);
 
         $none = $this->as($this->manager)->postJson('/api/v1/students', $student)->assertCreated()->assertJsonPath('invite_sent', false)->json('id');

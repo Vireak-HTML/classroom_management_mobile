@@ -16,6 +16,8 @@ class DirectorAddStudentScreen extends StatefulWidget {
 class _DirectorAddStudentScreenState extends State<DirectorAddStudentScreen> with ApiScreen {
   late final _firstName = TextEditingController(text: widget.student?['first_name'] as String?);
   late final _lastName = TextEditingController(text: widget.student?['last_name'] as String?);
+  /// A student without an email signs in with their student number instead.
+  late final _email = TextEditingController(text: _hasOwnEmail ? textOr(widget.student?['email'], '') : '');
   late final _guardianEmail = TextEditingController(text: widget.student?['guardian_email'] as String?);
   late final _guardianPhone = TextEditingController(text: widget.student?['guardian_phone'] as String?);
   late String? _grade = widget.student == null ? kGradeLevels.first : widget.student!['grade_level'] as String?;
@@ -23,6 +25,11 @@ class _DirectorAddStudentScreenState extends State<DirectorAddStudentScreen> wit
   List<Map<String, dynamic>> _branches = [];
 
   bool get _editing => widget.student != null;
+
+  bool get _hasOwnEmail => !'${widget.student?['email'] ?? ''}'.endsWith('.invalid');
+
+  /// Once the account is in use, only the student can change its email.
+  bool get _emailLocked => widget.student?['email_verified_at'] != null;
 
   @override
   Future<VoidCallback> fetch() async {
@@ -35,7 +42,7 @@ class _DirectorAddStudentScreenState extends State<DirectorAddStudentScreen> wit
 
   @override
   void dispose() {
-    for (final c in [_firstName, _lastName, _guardianEmail, _guardianPhone]) {
+    for (final c in [_firstName, _lastName, _email, _guardianEmail, _guardianPhone]) {
       c.dispose();
     }
     super.dispose();
@@ -54,6 +61,7 @@ class _DirectorAddStudentScreenState extends State<DirectorAddStudentScreen> wit
       'last_name': last,
       'grade_level': _grade,
       'branch_id': _branchId,
+      if (!_emailLocked) 'email': optional(_email),
       'guardian_email': optional(_guardianEmail),
       'guardian_phone': optional(_guardianPhone),
     };
@@ -64,7 +72,16 @@ class _DirectorAddStudentScreenState extends State<DirectorAddStudentScreen> wit
         if (mounted) showMessage(context, 'Student saved.');
       } else {
         final created = await api.createStudent(body);
-        if (mounted) showMessage(context, '$first $last was added. Sign-in email: ${created['email']}');
+        if (!mounted) return;
+        final sentTo = optional(_email) ?? optional(_guardianEmail);
+        showMessage(
+          context,
+          asBool(created['invite_sent'])
+              ? '$first $last was added. We emailed $sentTo a link to choose a password.'
+              : sentTo == null
+                  ? '$first $last was added. Add an email or a guardian email later to invite them.'
+                  : '$first $last was added, but the invite email could not be sent. Open their profile to send it again.',
+        );
       }
     });
     if (saved && mounted) closeForm(context, '/director/students');
@@ -112,6 +129,13 @@ class _DirectorAddStudentScreenState extends State<DirectorAddStudentScreen> wit
                         onChanged: (v) => setState(() => _branchId = v),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 14),
+                  DirectorTextField(
+                    label: 'Student email (optional)',
+                    hint: 'Leave empty to invite the guardian instead',
+                    controller: _email,
+                    enabled: !_emailLocked,
                   ),
                   const SizedBox(height: 14),
                   DirectorCardRow(

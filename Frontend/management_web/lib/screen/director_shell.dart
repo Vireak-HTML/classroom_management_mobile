@@ -188,7 +188,7 @@ class DirectorShell extends StatelessWidget {
               builder: (context, pendingCount, _) {
                 return ListView(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
-                  children: _navItems.map((item) {
+                  children: _navItems.where((item) => api.canOpen(_routeMap[item.label]!)).map((item) {
                     final isSelected = item.label == activeNav;
                     final badge = item.label == 'Approvals' && pendingCount > 0 ? pendingCount : null;
                     return Padding(
@@ -386,9 +386,10 @@ class DirectorShell extends StatelessWidget {
                   color: DirectorColors.textMuted,
                 ),
                 border: InputBorder.none,
+                isDense: true,
                 contentPadding: EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: 10,
+                  vertical: 11,
                 ),
               ),
             ),

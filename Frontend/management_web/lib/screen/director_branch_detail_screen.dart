@@ -139,9 +139,12 @@ class _DirectorBranchDetailScreenState extends State<DirectorBranchDetailScreen>
                                 spacing: 10,
                                 runSpacing: 10,
                                 children: [
-                                  _actionButton('Teachers', () => Navigator.of(context).pushNamed('/director/branches/teachers', arguments: b['id'])),
-                                  _actionButton('Students', () => Navigator.of(context).pushNamed('/director/branches/students', arguments: b['id'])),
-                                  _actionButton('Finance', () => Navigator.of(context).pushNamed('/director/branches/finance', arguments: b['id'])),
+                                  if (ApiService.instance.canOpen('/director/branches/teachers'))
+                                    _actionButton('Teachers', () => Navigator.of(context).pushNamed('/director/branches/teachers', arguments: b['id'])),
+                                  if (ApiService.instance.canOpen('/director/branches/students'))
+                                    _actionButton('Students', () => Navigator.of(context).pushNamed('/director/branches/students', arguments: b['id'])),
+                                  if (ApiService.instance.canOpen('/director/branches/finance'))
+                                    _actionButton('Finance', () => Navigator.of(context).pushNamed('/director/branches/finance', arguments: b['id'])),
                                   _actionButton('Permissions', () => Navigator.of(context).pushNamed('/director/branches/permissions', arguments: b)),
                                 ],
                               ),

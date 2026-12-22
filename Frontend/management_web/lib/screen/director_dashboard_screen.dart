@@ -39,6 +39,7 @@ class _DirectorDashboardScreenState extends State<DirectorDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final wholeSchool = ApiService.instance.can('view_school_dashboard', view: true);
     final kpis = (_data?['kpis'] as Map?)?.cast<String, dynamic>() ?? const {};
     final branches = ((_data?['branches'] as List?) ?? const []).cast<Map<String, dynamic>>();
     final approvals = ((_data?['pending_approvals'] as List?) ?? const []).cast<Map<String, dynamic>>();
@@ -46,8 +47,8 @@ class _DirectorDashboardScreenState extends State<DirectorDashboardScreen> {
 
     return DirectorShell(
       activeNav: 'Dashboard',
-      title: ApiService.instance.isDirector ? 'School Overview' : 'Branch Overview',
-      subtitle: ApiService.instance.branchLabel,
+      title: wholeSchool ? 'School Overview' : 'Branch Overview',
+      subtitle: wholeSchool ? 'All branches' : ApiService.instance.branchLabel,
       headerAction: ElevatedButton.icon(
         onPressed: _load,
         icon: const Icon(Icons.refresh_rounded, size: 16),

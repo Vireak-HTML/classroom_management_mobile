@@ -117,7 +117,10 @@ class AuthController extends Controller
             return response()->json(['message' => 'This link is invalid or has expired. Ask for a new one.'], 422);
         }
 
-        return response()->json(['message' => 'Password saved. You can sign in now.', 'role' => User::where('email', $credentials['email'])->value('role')]);
+        $user = User::where('email', $credentials['email'])->first();
+
+        // Tells the page where this person signs in, and with what: a student may have no email.
+        return response()->json(['message' => 'Password saved. You can sign in now.', 'role' => $user->role, 'sign_in' => $user->signInName()]);
     }
 
     /** Active sessions list on the Security settings screen. */

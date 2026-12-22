@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../services/api_service.dart';
 import 'director_shell.dart';
+import 'director_widgets.dart';
 
 class DirectorAddBranchScreen extends StatefulWidget {
   const DirectorAddBranchScreen({super.key});
@@ -16,6 +17,7 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
   final _capacityController = TextEditingController(text: '500');
   final _openingDateController = TextEditingController();
   final _managerEmailController = TextEditingController();
+  final _managerNameController = TextEditingController();
 
   final Set<String> _selectedGrades = {'Grade 7'};
   String _selectedPreset = 'Branch Manager (default)';
@@ -38,6 +40,7 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
     _capacityController.dispose();
     _openingDateController.dispose();
     _managerEmailController.dispose();
+    _managerNameController.dispose();
     super.dispose();
   }
 
@@ -48,9 +51,7 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
     final capacity = int.tryParse(_capacityController.text.trim()) ?? 0;
 
     if (name.isEmpty || city.isEmpty || address.isEmpty || capacity < 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill in branch name, city, address, and a valid capacity.')),
-      );
+      showMessage(context, 'Please fill in branch name, city, address, and a valid capacity.');
       return;
     }
 
@@ -66,6 +67,8 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
         'grade_levels': _selectedGrades.toList(),
         if (_managerEmailController.text.trim().isNotEmpty)
           'manager_email': _managerEmailController.text.trim(),
+        if (_managerNameController.text.trim().isNotEmpty)
+          'manager_name': _managerNameController.text.trim(),
         'permission_preset': _selectedPreset,
       });
       if (!mounted) return;
@@ -75,7 +78,7 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      showMessage(context, describeError(e));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -115,7 +118,7 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
                     children: [
                       Expanded(child: _buildTextField(label: 'Student capacity', hint: 'e.g. 500', controller: _capacityController)),
                       const SizedBox(width: 14),
-                      Expanded(child: _buildTextField(label: 'Opening date (YYYY-MM-DD)', hint: '2026-09-01', controller: _openingDateController)),
+                      Expanded(child: DirectorDateField(label: 'Opening date', controller: _openingDateController)),
                     ],
                   ),
                   const SizedBox(height: 16),
@@ -158,6 +161,8 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
                     }).toList(),
                   ),
                   const SizedBox(height: 16),
+                  _buildTextField(label: 'Branch manager name', hint: 'Full name', controller: _managerNameController),
+                  const SizedBox(height: 14),
                   Row(
                     children: [
                       Expanded(

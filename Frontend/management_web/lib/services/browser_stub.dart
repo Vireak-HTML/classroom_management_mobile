@@ -7,3 +7,9 @@ void saveFile(String fileName, Uint8List bytes, {String mimeType = 'text/csv'}) 
 void openEmail(String address) {
   throw UnsupportedError('Email links are only available in the browser.');
 }
+
+String? _token;
+
+String? readToken() => _token;
+
+void writeToken(String? token) => _token = token;

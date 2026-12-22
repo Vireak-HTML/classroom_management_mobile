@@ -71,7 +71,9 @@ int? routeId(BuildContext context) {
 void showMessage(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+    ..showSnackBar(
+      SnackBar(content: Text(message), width: MediaQuery.sizeOf(context).width > 900 ? 460 : null),
+    );
 }
 
 /// Leaves a form: back to the screen that opened it, or to [fallbackRoute].
@@ -83,6 +85,30 @@ void closeForm(BuildContext context, String fallbackRoute) {
     navigator.pushReplacementNamed(fallbackRoute);
   }
 }
+
+String describeError(Object e) => switch (e) {
+      ApiException() => e.message,
+      UnsupportedError() => e.message ?? 'Not supported here.',
+      _ => 'Could not reach the server. Check your connection and try again.',
+    };
+
+/// "08:00 AM", the way class times are stored whatever the browser's language.
+String apiTime(TimeOfDay t) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod)}:${two(t.minute)} ${t.period == DayPeriod.am ? 'AM' : 'PM'}';
+}
+
+/// Someone who was invited but has not chosen a password yet.
+bool isInvitePending(Map<String, dynamic> person) =>
+    person['invited_at'] != null && person['email_verified_at'] == null;
+
+Widget accountPill(Map<String, dynamic> person, {required String status}) => isInvitePending(person)
+    ? const DirectorPill(
+        text: 'Invite pending',
+        bgColor: DirectorColors.amberBg,
+        textColor: DirectorColors.amberText,
+      )
+    : statusPillFor(status);
 
 // ── Loading and saving ────────────────────────────────────────────────────────
 
@@ -124,7 +150,7 @@ mixin ApiScreen<T extends StatefulWidget> on State<T> {
     } catch (e) {
       if (!mounted || ticket != _latest) return;
       setState(() {
-        error = _describe(e);
+        error = describeError(e);
         loading = false;
       });
     }
@@ -139,18 +165,12 @@ mixin ApiScreen<T extends StatefulWidget> on State<T> {
       if (mounted && success != null) showMessage(context, success);
       return true;
     } catch (e) {
-      if (mounted) showMessage(context, _describe(e));
+      if (mounted) showMessage(context, describeError(e));
       return false;
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
-
-  String _describe(Object e) => switch (e) {
-        ApiException() => e.message,
-        UnsupportedError() => e.message ?? 'Not supported here.',
-        _ => 'Could not reach the server. Check your connection and try again.',
-      };
 
   Widget content(Widget Function() builder) {
     if (loading) return const DirectorLoadingState();
@@ -474,7 +494,10 @@ class DirectorTableRow {
   const DirectorTableRow(this.cells, {this.onTap});
 }
 
-class DirectorTable extends StatelessWidget {
+/// Shows the first rows and adds more on request, so a long list opens quickly.
+class DirectorTable extends StatefulWidget {
+  static const pageSize = 50;
+
   final List<({String label, int flex})> columns;
   final List<DirectorTableRow> rows;
   final String emptyMessage;
@@ -486,11 +509,18 @@ class DirectorTable extends StatelessWidget {
     required this.emptyMessage,
   });
 
+  @override
+  State<DirectorTable> createState() => _DirectorTableState();
+}
+
+class _DirectorTableState extends State<DirectorTable> {
+  int _limit = DirectorTable.pageSize;
+
   Widget _line(List<Widget> cells) => Row(
         children: [
-          for (var i = 0; i < columns.length; i++)
+          for (var i = 0; i < widget.columns.length; i++)
             Expanded(
-              flex: columns[i].flex,
+              flex: widget.columns[i].flex,
               child: Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Align(alignment: Alignment.centerLeft, child: cells[i]),
@@ -501,11 +531,13 @@ class DirectorTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final rows = widget.rows;
+    final hidden = rows.length - _limit;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _line([
-          for (final c in columns)
+          for (final c in widget.columns)
             Text(
               c.label.toUpperCase(),
               overflow: TextOverflow.ellipsis,
@@ -520,9 +552,9 @@ class DirectorTable extends StatelessWidget {
         if (rows.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Center(child: Text(emptyMessage, style: kMutedStyle.copyWith(fontSize: 13))),
+            child: Center(child: Text(widget.emptyMessage, style: kMutedStyle.copyWith(fontSize: 13))),
           ),
-        for (final row in rows) ...[
+        for (final row in rows.take(_limit)) ...[
           InkWell(
             onTap: row.onTap,
             child: Padding(
@@ -532,6 +564,21 @@ class DirectorTable extends StatelessWidget {
           ),
           const Divider(height: 4, color: DirectorColors.divider),
         ],
+        if (hidden > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Row(
+              children: [
+                DirectorButton.soft(
+                  'Show more',
+                  dense: true,
+                  onPressed: () => setState(() => _limit += DirectorTable.pageSize),
+                ),
+                const SizedBox(width: 12),
+                Text('Showing $_limit of ${rows.length}', style: kMutedStyle),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -578,7 +625,9 @@ class DirectorTextField extends StatelessWidget {
   final TextEditingController controller;
   final bool enabled;
   final bool multiline;
+  final bool obscure;
   final VoidCallback? onTap;
+  final VoidCallback? onSubmitted;
 
   const DirectorTextField({
     super.key,
@@ -587,7 +636,9 @@ class DirectorTextField extends StatelessWidget {
     required this.controller,
     this.enabled = true,
     this.multiline = false,
+    this.obscure = false,
     this.onTap,
+    this.onSubmitted,
   });
 
   @override
@@ -599,6 +650,8 @@ class DirectorTextField extends StatelessWidget {
           enabled: enabled,
           readOnly: onTap != null,
           onTap: onTap,
+          obscureText: obscure,
+          onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
           maxLines: multiline ? null : 1,
           expands: multiline,
           textAlignVertical: multiline ? TextAlignVertical.top : null,
@@ -610,7 +663,8 @@ class DirectorTextField extends StatelessWidget {
             hintText: hint,
             hintStyle: const TextStyle(fontSize: 13, color: DirectorColors.textMuted),
             border: InputBorder.none,
-            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: multiline ? 12 : 10),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           ),
         ),
       );
@@ -765,6 +819,57 @@ Future<bool> confirmAction(
   return confirmed == true;
 }
 
+/// Asks for a short text. Returns null when cancelled.
+Future<String?> askForText(
+  BuildContext context, {
+  required String title,
+  required String label,
+  required String hint,
+  required String action,
+}) =>
+    showDialog<String>(
+      context: context,
+      builder: (_) => _TextPrompt(title: title, label: label, hint: hint, action: action),
+    );
+
+class _TextPrompt extends StatefulWidget {
+  final String title;
+  final String label;
+  final String hint;
+  final String action;
+
+  const _TextPrompt({required this.title, required this.label, required this.hint, required this.action});
+
+  @override
+  State<_TextPrompt> createState() => _TextPromptState();
+}
+
+class _TextPromptState extends State<_TextPrompt> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: _text,
+        builder: (context, value, _) => DirectorDialog(
+          title: widget.title,
+          actions: [
+            DirectorButton.soft('Cancel', onPressed: () => Navigator.of(context).pop()),
+            DirectorButton(
+              widget.action,
+              onPressed: value.text.trim().isEmpty ? null : () => Navigator.of(context).pop(value.text.trim()),
+            ),
+          ],
+          child: DirectorTextField(label: widget.label, hint: widget.hint, controller: _text, multiline: true),
+        ),
+      );
+}
+
 class DirectorDialog extends StatelessWidget {
   final String title;
   final Widget child;
@@ -846,7 +951,10 @@ class DirectorBranchPage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             DirectorChips<String>(
-              options: [for (final t in _tabs.keys) (value: t, label: t)],
+              options: [
+                for (final t in _tabs.entries)
+                  if (ApiService.instance.canOpen(t.value)) (value: t.key, label: t.key),
+              ],
               selected: tab,
               onSelected: (t) {
                 if (t == tab || branchId == null) return;

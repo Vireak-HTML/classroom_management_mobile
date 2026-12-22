@@ -30,6 +30,14 @@ class _DirectorTeacherProfileScreenState extends State<DirectorTeacherProfileScr
     if (mounted) load(quiet: true);
   }
 
+  Future<void> _invite() async {
+    final sent = await submit(
+      () => ApiService.instance.inviteStaff(asInt(_staff['id'])!),
+      success: 'Invite sent.',
+    );
+    if (sent && mounted) load(quiet: true);
+  }
+
   /// Every class counts the same, whatever its size.
   num? _average(List<Map<String, dynamic>> classes, String key) {
     final values = classes.map((c) => asNum(c[key])).whereType<num>().toList();
@@ -67,7 +75,7 @@ class _DirectorTeacherProfileScreenState extends State<DirectorTeacherProfileScr
                       children: [
                         DirectorInitials(textOr(_staff['name']), radius: 26, fontSize: 16),
                         const SizedBox(width: 12),
-                        statusPillFor(asBool(_staff['on_leave']) ? 'on_leave' : 'active'),
+                        accountPill(_staff, status: asBool(_staff['on_leave']) ? 'on_leave' : 'active'),
                       ],
                     ),
                     const SizedBox(height: 20),
@@ -76,10 +84,19 @@ class _DirectorTeacherProfileScreenState extends State<DirectorTeacherProfileScr
                     DirectorInfo('Role', humanizeRole(_staff['role'] as String?)),
                     DirectorInfo('Started', dateText(_staff['start_date'])),
                     const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: DirectorButton.soft('Edit profile', onPressed: _edit),
-                    ),
+                    if (ApiService.instance.can('manage_teachers_staff')) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: DirectorButton.soft('Edit profile', onPressed: _edit),
+                      ),
+                      if (isInvitePending(_staff)) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: DirectorButton.soft('Send invite again', onPressed: busy ? null : _invite),
+                        ),
+                      ],
+                    ],
                   ],
                 ),
               ),

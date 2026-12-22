@@ -44,7 +44,9 @@ class _DirectorStaffScreenState extends State<DirectorStaffScreen> with ApiScree
           : isDirector
               ? '${plural(_staff.length, 'person', 'people')} across ${plural(_branches.length, 'branch', 'branches')}'
               : '${plural(_staff.length, 'person', 'people')} in ${ApiService.instance.branchLabel}',
-      headerAction: DirectorButton('Add staff', onPressed: () => _open('/director/staff/add')),
+      headerAction: ApiService.instance.can('hire_new_teachers')
+          ? DirectorButton('Add staff', onPressed: () => _open('/director/staff/add'))
+          : null,
       child: content(
         () => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -87,7 +89,7 @@ class _DirectorStaffScreenState extends State<DirectorStaffScreen> with ApiScree
                             Text(relationName(s['branch']), style: kCellStyle),
                             Text(textOr(s['subject']), style: kCellStyle),
                             Text('${asInt(s['classes_count']) ?? 0}', style: kCellStyle),
-                            statusPillFor(asBool(s['on_leave']) ? 'on_leave' : 'active'),
+                            accountPill(s, status: asBool(s['on_leave']) ? 'on_leave' : 'active'),
                           ],
                         ),
                     ],

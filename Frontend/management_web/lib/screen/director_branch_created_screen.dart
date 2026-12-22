@@ -9,7 +9,13 @@ class DirectorBranchCreatedScreen extends StatelessWidget {
     final arg = ModalRoute.of(context)?.settings.arguments;
     final branch = arg is Map<String, dynamic> ? arg : null;
     final name = (branch?['name'] ?? 'New branch').toString();
-    final email = (branch?['manager_email'] ?? '').toString();
+    final manager = branch?['manager'];
+    final email = manager is Map ? '${manager['email']}' : '';
+    final message = email.isEmpty
+        ? 'The branch was saved and now appears in your branches list.'
+        : branch?['invite_sent'] == true
+            ? 'The branch was saved. We emailed $email a link to choose a password and sign in as its manager.'
+            : 'The branch was saved and $email is its manager.';
 
     return DirectorShell(
       activeNav: 'Branches',
@@ -43,9 +49,7 @@ class DirectorBranchCreatedScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  email.isNotEmpty
-                      ? 'The branch was saved. Manager email recorded: $email.'
-                      : 'The branch was saved and now appears in your branches list.',
+                  message,
                   style: const TextStyle(fontSize: 13.5, color: DirectorColors.textMuted, height: 1.4),
                 ),
                 const SizedBox(height: 20),

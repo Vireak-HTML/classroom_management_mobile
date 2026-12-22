@@ -52,6 +52,8 @@ class _DirectorAnnouncementsScreenState extends State<DirectorAnnouncementsScree
     super.dispose();
   }
 
+  bool get _canSend => ApiService.instance.can('send_announcements');
+
   bool _isFilledIn() {
     if (_titleController.text.trim().isNotEmpty && _messageController.text.trim().isNotEmpty) return true;
     showMessage(context, 'Enter a title and a message.');
@@ -107,12 +109,14 @@ class _DirectorAnnouncementsScreenState extends State<DirectorAnnouncementsScree
     return DirectorShell(
       activeNav: 'Announcements',
       title: 'Announcements',
-      subtitle: 'Message branches, teachers, students and parents',
+      subtitle: _canSend ? 'Message branches, teachers, students and parents' : 'Messages for you and your branch',
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(flex: 3, child: _composer()),
-          const SizedBox(width: 18),
+          if (_canSend) ...[
+            Expanded(flex: 3, child: _composer()),
+            const SizedBox(width: 18),
+          ],
           Expanded(flex: 2, child: content(_recent)),
         ],
       ),

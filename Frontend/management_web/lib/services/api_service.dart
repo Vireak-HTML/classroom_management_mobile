@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 
+import 'browser.dart';
+
 class ApiException implements Exception {
   final int statusCode;
   final String message;
@@ -30,7 +32,7 @@ class ApiService {
     if (url.endsWith('/v1')) {
       url = url.substring(0, url.length - 3);
     }
-    return url;
+    return url.endsWith('/api') ? url : '$url/api';
   }
 
   bool get isAuthenticated => _token != null && _token!.isNotEmpty;
@@ -127,42 +129,40 @@ class ApiService {
     return data;
   }
 
-  Future<dynamic> get(String path, {Map<String, dynamic>? query}) async {
-    final response = await http.get(_uri(path, query), headers: _headers);
+  /// Free hosting can need a minute to wake up, so this waits longer than usual.
+  static const _timeout = Duration(seconds: 90);
+
+  Future<http.Response> _request(String method, String path, {Map<String, dynamic>? query, Object? body}) async {
+    final request = http.Request(method, _uri(path, query))..headers.addAll(_headers);
+    if (body != null) request.body = jsonEncode(body);
+    final client = http.Client();
+    try {
+      return await http.Response.fromStream(await client.send(request).timeout(_timeout));
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<dynamic> _send(String method, String path, {Map<String, dynamic>? query, Object? body}) async {
+    final token = _token;
+    final response = await _request(method, path, query: query, body: body);
+    // The session ended on the server: signed out elsewhere, or idle for too long.
+    if (response.statusCode == 401 && token != null && token == _token && !path.startsWith('/v1/auth/log')) {
+      endSession();
+      onSessionEnded?.call();
+    }
     return _handleResponse(response);
   }
 
-  Future<dynamic> post(String path, {Map<String, dynamic>? body}) async {
-    final response = await http.post(
-      _uri(path),
-      headers: _headers,
-      body: body != null ? jsonEncode(body) : null,
-    );
-    return _handleResponse(response);
-  }
+  Future<dynamic> get(String path, {Map<String, dynamic>? query}) => _send('GET', path, query: query);
 
-  Future<dynamic> put(String path, {Map<String, dynamic>? body}) async {
-    final response = await http.put(
-      _uri(path),
-      headers: _headers,
-      body: body != null ? jsonEncode(body) : null,
-    );
-    return _handleResponse(response);
-  }
+  Future<dynamic> post(String path, {Map<String, dynamic>? body}) => _send('POST', path, body: body);
 
-  Future<dynamic> patch(String path, {Map<String, dynamic>? body}) async {
-    final response = await http.patch(
-      _uri(path),
-      headers: _headers,
-      body: body != null ? jsonEncode(body) : null,
-    );
-    return _handleResponse(response);
-  }
+  Future<dynamic> put(String path, {Map<String, dynamic>? body}) => _send('PUT', path, body: body);
 
-  Future<dynamic> delete(String path) async {
-    final response = await http.delete(_uri(path), headers: _headers);
-    return _handleResponse(response);
-  }
+  Future<dynamic> patch(String path, {Map<String, dynamic>? body}) => _send('PATCH', path, body: body);
+
+  Future<dynamic> delete(String path) => _send('DELETE', path);
 
   // ── Auth & Account ──────────────────────────────────────────────────────────
 
@@ -176,14 +176,12 @@ class ApiService {
     }) as Map<String, dynamic>;
 
     final user = data['user'] as Map<String, dynamic>?;
-    final role = user?['role'] as String?;
-    if (role != 'school_director' && role != 'branch_manager') {
-      _token = data['token'] as String?;
+    _token = data['token'] as String?;
+    if (!_isPortalRole(user)) {
       try {
         await logout();
       } catch (_) {
-        _token = null;
-        currentUser = null;
+        endSession();
       }
       throw const ApiException(
         403,
@@ -191,9 +189,28 @@ class ApiService {
       );
     }
 
-    _token = data['token'] as String?;
+    writeToken(_token);
     currentUser = user;
     return data;
+  }
+
+  static bool _isPortalRole(Map<String, dynamic>? user) =>
+      const ['school_director', 'branch_manager'].contains(user?['role']);
+
+  /// True when the page was refreshed: there is a session, but its user is not loaded yet.
+  bool get needsRestore => isAuthenticated && currentUser == null;
+
+  void readSavedSession() => _token = readToken();
+
+  /// Loads the user of a saved session. A session that has ended is dropped; other
+  /// failures are thrown, so the page can offer to try again.
+  Future<void> restoreSession() async {
+    try {
+      if (!_isPortalRole(await me())) endSession();
+    } on ApiException catch (e) {
+      if (e.statusCode != 401) rethrow;
+      endSession();
+    }
   }
 
   Future<Map<String, dynamic>> me() async {
@@ -202,15 +219,21 @@ class ApiService {
     return data;
   }
 
+  /// Called when the server no longer accepts the session.
+  VoidCallback? onSessionEnded;
+
+  void endSession() {
+    _token = null;
+    currentUser = null;
+    writeToken(null);
+    pendingApprovalsCount.value = 0;
+  }
+
   Future<void> logout() async {
     try {
-      if (_token != null && _token!.isNotEmpty) {
-        await post('/v1/auth/logout');
-      }
+      if (isAuthenticated) await post('/v1/auth/logout');
     } finally {
-      _token = null;
-      currentUser = null;
-      pendingApprovalsCount.value = 0;
+      endSession();
     }
   }
 
@@ -218,10 +241,59 @@ class ApiService {
     try {
       await post('/v1/auth/logout-all');
     } finally {
-      _token = null;
-      currentUser = null;
-      pendingApprovalsCount.value = 0;
+      endSession();
     }
+  }
+
+  /// Minutes without activity before the portal signs out; 0 means never.
+  int get autoSignOutMinutes => (currentUser?['auto_sign_out_minutes'] as num?)?.toInt() ?? 0;
+
+  /// Whether a Roles & Permissions switch allows something. With [view], read-only access
+  /// is enough. The API checks this too; the portal only hides what would be refused.
+  bool can(String permission, {bool view = false}) {
+    if (isDirector) return true;
+    final permissions = currentUser?['permissions'];
+    final level = permissions is Map ? permissions[permission] : null;
+    return level == 'edit' || (view && level == 'view');
+  }
+
+  static const _pagePermissions = {
+    '/director/branches/teachers': 'manage_teachers_staff',
+    '/director/branches/students': 'manage_students_enrollment',
+    '/director/branches/finance': 'view_finance',
+    '/director/staff': 'manage_teachers_staff',
+    '/director/students': 'manage_students_enrollment',
+    '/director/finance': 'view_finance',
+  };
+
+  bool canOpen(String route) {
+    if (route == '/director/dashboard') {
+      return can('view_branch_dashboard', view: true) || can('view_school_dashboard', view: true);
+    }
+    if (route == '/director/branches/add') return isDirector;
+    if (route == '/director/staff/add') return can('hire_new_teachers');
+    for (final page in _pagePermissions.entries) {
+      if (route.startsWith(page.key)) return can(page.value, view: true);
+    }
+    return true;
+  }
+
+  String get homeRoute => canOpen('/director/dashboard') ? '/director/dashboard' : '/director/branches';
+
+  Future<Map<String, dynamic>> resetPassword({
+    required String token,
+    required String email,
+    required String password,
+    required String confirmPassword,
+    required bool invite,
+  }) async {
+    return await post('/v1/auth/reset-password', body: {
+      'token': token,
+      'email': email,
+      'password': password,
+      'password_confirmation': confirmPassword,
+      'invite': invite,
+    }) as Map<String, dynamic>;
   }
 
   Future<void> forgotPassword(String email) async {
@@ -354,6 +426,15 @@ class ApiService {
     }) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> createRequest(Map<String, dynamic> body) async {
+    return await post('/v1/approvals', body: body) as Map<String, dynamic>;
+  }
+
+  /// Answers the Director's question, which puts the request back in their queue.
+  Future<Map<String, dynamic>> replyToRequest(int id, {required String reply}) async {
+    return await post('/v1/approvals/$id/reply', body: {'requester_reply': reply}) as Map<String, dynamic>;
+  }
+
   // ── Staff ───────────────────────────────────────────────────────────────────
 
   Future<List<Map<String, dynamic>>> getStaff({int? branchId}) async {
@@ -371,6 +452,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> updateStaff(int id, Map<String, dynamic> body) async {
     return await patch('/v1/staff/$id', body: body) as Map<String, dynamic>;
+  }
+
+  Future<void> inviteStaff(int id) => post('/v1/staff/$id/invite');
+
+  Future<Map<String, dynamic>> createClass(Map<String, dynamic> body) async {
+    return await post('/v1/classes', body: body) as Map<String, dynamic>;
   }
 
   // ── Students ────────────────────────────────────────────────────────────────
@@ -394,6 +481,8 @@ class ApiService {
   Future<Map<String, dynamic>> updateStudent(int id, Map<String, dynamic> body) async {
     return await patch('/v1/students/$id', body: body) as Map<String, dynamic>;
   }
+
+  Future<void> inviteStudent(int id) => post('/v1/students/$id/invite');
 
   Future<Map<String, dynamic>> getStudentsSummary({int? branchId}) async {
     return await get('/v1/students/summary', query: {'branch_id': branchId}) as Map<String, dynamic>;
@@ -450,7 +539,7 @@ class ApiService {
 
   /// The CSV file itself. It needs the bearer token, so it cannot be a plain link.
   Future<Uint8List> downloadReport(int id) async {
-    final response = await http.get(_uri('/v1/reports/$id/download'), headers: _headers);
+    final response = await _request('GET', '/v1/reports/$id/download');
     _handleResponse(response);
     return response.bodyBytes;
   }

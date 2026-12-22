@@ -62,7 +62,7 @@ class _DirectorReportPreviewScreenState extends State<DirectorReportPreviewScree
       activeNav: 'Reports',
       title: ready ? textOr(_report['title']) : 'Report',
       subtitle: ready ? '$_period · ${relationName(_report['branch'], 'All branches')}' : 'Reports / Preview',
-      headerAction: ready
+      headerAction: ready && ApiService.instance.can('export_reports')
           ? DirectorButton(
               busy ? 'Downloading...' : 'Download CSV',
               onPressed: busy ? null : () => submit(() => downloadReportCsv(_report), success: 'Report downloaded.'),

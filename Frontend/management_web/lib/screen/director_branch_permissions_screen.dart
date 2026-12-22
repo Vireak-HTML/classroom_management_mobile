@@ -60,7 +60,7 @@ class _DirectorBranchPermissionsScreenState extends State<DirectorBranchPermissi
 
   @override
   Widget build(BuildContext context) {
-    final canEdit = ApiService.instance.isDirector;
+    final canEdit = ApiService.instance.can('manage_roles_permissions');
     final overridden = _permissions.any((p) => asBool(p['is_override']));
     return DirectorBranchPage(
       tab: 'Permissions',

@@ -19,3 +19,16 @@ void saveFile(String fileName, Uint8List bytes, {String mimeType = 'text/csv'}) 
 void openEmail(String address) {
   web.window.location.href = Uri(scheme: 'mailto', path: address).toString();
 }
+
+const _tokenKey = 'classmaster.token';
+
+/// Session storage survives a page refresh and is cleared when the tab is closed.
+String? readToken() => web.window.sessionStorage.getItem(_tokenKey);
+
+void writeToken(String? token) {
+  if (token == null) {
+    web.window.sessionStorage.removeItem(_tokenKey);
+  } else {
+    web.window.sessionStorage.setItem(_tokenKey, token);
+  }
+}

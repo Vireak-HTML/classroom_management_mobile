@@ -19,7 +19,7 @@ class _DirectorAnnouncementDetailScreenState extends State<DirectorAnnouncementD
     final api = ApiService.instance;
     final branchId = asInt(_announcement['branch_id']);
     return _announcement.isNotEmpty &&
-        (api.isDirector || (branchId != null && branchId == asInt(api.currentUser?['branch_id'])));
+        (api.isDirector || (api.can('send_announcements') && branchId != null && branchId == asInt(api.currentUser?['branch_id'])));
   }
 
   @override

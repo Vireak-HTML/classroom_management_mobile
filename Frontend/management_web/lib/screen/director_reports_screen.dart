@@ -20,6 +20,14 @@ class _DirectorReportsScreenState extends State<DirectorReportsScreen> with ApiS
   int? _termId;
   int? _branchId;
 
+  bool get _canExport => ApiService.instance.can('export_reports');
+
+  /// These two include money, so they follow the "View finance" switch.
+  List<String> get _types => [
+        for (final type in kReportTitles.keys)
+          if (ApiService.instance.can('view_finance', view: true) || (type != 'finance' && type != 'overview')) type,
+      ];
+
   static const _descriptions = {
     'attendance': 'Daily and weekly attendance with trends.',
     'academics': 'Averages and distribution by subject.',
@@ -35,7 +43,7 @@ class _DirectorReportsScreenState extends State<DirectorReportsScreen> with ApiS
     final termOptions = loadTermOptions();
     final results = await Future.wait<Object>([
       api.getReports(),
-      api.getReportSchedules(),
+      _canExport ? api.getReportSchedules() : Future.value(<Map<String, dynamic>>[]),
       api.getBranches(),
       termOptions,
     ]);
@@ -66,7 +74,7 @@ class _DirectorReportsScreenState extends State<DirectorReportsScreen> with ApiS
     if (schedule == null) return;
     final saved = await submit(
       () => ApiService.instance.createReportSchedule({...schedule, 'branch_id': _branchId}),
-      success: 'Schedule saved. Reports are not emailed automatically yet.',
+      success: 'Schedule saved. The report will be emailed to ${schedule['recipient_email']}.',
     );
     if (saved && mounted) load(quiet: true);
   }
@@ -88,8 +96,11 @@ class _DirectorReportsScreenState extends State<DirectorReportsScreen> with ApiS
       title: 'Reports',
       subtitle: ApiService.instance.isDirector
           ? 'Create and download reports for any branch'
-          : 'Create and download reports for your branch',
-      headerAction: DirectorButton('Schedule report', onPressed: busy || loading ? null : _schedule),
+          : _canExport
+              ? 'Create and download reports for your branch'
+              : 'Create reports for your branch',
+      headerAction:
+          _canExport ? DirectorButton('Schedule report', onPressed: busy || loading ? null : _schedule) : null,
       child: content(
         () => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,7 +135,7 @@ class _DirectorReportsScreenState extends State<DirectorReportsScreen> with ApiS
               crossAxisSpacing: 16,
               mainAxisSpacing: 16,
               childAspectRatio: 1.35,
-              children: [for (final type in kReportTitles.keys) _reportCard(type)],
+              children: [for (final type in _types) _reportCard(type)],
             ),
             const SizedBox(height: 18),
             DirectorCard(
@@ -151,7 +162,10 @@ class _DirectorReportsScreenState extends State<DirectorReportsScreen> with ApiS
                             Text(_scope(r), style: kCellStyle),
                             Text(relationName(r['creator']), style: kCellStyle),
                             Text(formatShortDate(r['created_at'] as String?), style: kCellStyle),
-                            _link('Download', () => submit(() => downloadReportCsv(r))),
+                            if (_canExport)
+                              _link('Download', () => submit(() => downloadReportCsv(r)))
+                            else
+                              const SizedBox(),
                           ],
                         ),
                     ],
@@ -167,13 +181,14 @@ class _DirectorReportsScreenState extends State<DirectorReportsScreen> with ApiS
                   children: [
                     const DirectorHeading('Scheduled reports'),
                     const SizedBox(height: 4),
-                    const Text('Saved only. Reports are not emailed automatically yet.', style: kMutedStyle),
+                    const Text('Emailed automatically with the CSV file attached.', style: kMutedStyle),
                     const SizedBox(height: 16),
                     DirectorTable(
                       columns: const [
                         (label: 'Report', flex: 3),
                         (label: 'Scope', flex: 2),
                         (label: 'When', flex: 3),
+                        (label: 'Next', flex: 2),
                         (label: 'Send to', flex: 3),
                         (label: '', flex: 1),
                       ],
@@ -185,6 +200,12 @@ class _DirectorReportsScreenState extends State<DirectorReportsScreen> with ApiS
                             Text(_scope(s), style: kCellStyle),
                             Text(
                               '${kReportFrequencies[s['frequency']] ?? s['frequency']}, ${s['day']} ${s['time']}',
+                              style: kCellStyle,
+                            ),
+                            Text(
+                              s['next_run_at'] == null
+                                  ? 'After the next term is set'
+                                  : formatShortDate(s['next_run_at'] as String?),
                               style: kCellStyle,
                             ),
                             Text(textOr(s['recipient_email']), style: kCellStyle),

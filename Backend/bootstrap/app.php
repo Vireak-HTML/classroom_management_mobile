@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->trustProxies(at: '*');
+        $middleware->redirectGuestsTo(fn () => null); // there is no sign-in page here to send anyone to
         $middleware->alias([
             'role' => EnsureRole::class,
             'permission' => EnsurePermission::class,

@@ -76,10 +76,11 @@ class _DirectorSettingsSecurityScreenState extends State<DirectorSettingsSecurit
                   const SizedBox(height: 12),
                   // These apply to the whole school, so only the Director sees them.
                   if (isDirector) ...[
-                    DirectorCheckRow(
-                      label: 'Require two-step verification for Branch Managers',
-                      value: _requireTwoStep,
-                      onChanged: (v) => setState(() => _requireTwoStep = v),
+                    // Switched on once the sign-in page can ask for a code.
+                    const DirectorCheckRow(
+                      label: 'Require two-step verification for Branch Managers (not available yet)',
+                      value: false,
+                      onChanged: null,
                     ),
                     const Divider(height: 1, color: DirectorColors.divider),
                     DirectorCheckRow(
