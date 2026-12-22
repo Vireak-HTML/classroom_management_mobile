@@ -20,8 +20,8 @@ services:
         value: production
       - key: APP_DEBUG
         value: "false"
-      # Paste the output of: php artisan key:generate --show
-      # (Render's own generated values lack the "base64:" start that Laravel needs)
+      # Paste the one from the Backend/.env that already uses the live database, with its "base64:"
+      # start. Another key locks out everyone who uses two-step verification.
       - key: APP_KEY
         sync: false
       - key: APP_URL

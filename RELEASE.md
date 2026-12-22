@@ -6,7 +6,8 @@
 - [ ] **Supabase › SQL Editor:** in a new project, run `create schema if not exists classmaster;`. The app keeps
       its tables there (`DB_SCHEMA`), apart from anything in `public`.
 - [ ] **Brevo:** create a free account, confirm the address emails are sent from, and create an API key.
-- [ ] **Render:** create a Blueprint from `render.yaml` and fill in the values it asks for. For `APP_KEY`
+- [ ] **Render:** first merge into `main`, because Render reads `render.yaml` from there. Then create a
+      Blueprint from it and fill in the values it asks for. For `APP_KEY`
       paste the one from the `Backend/.env` that already uses the live database, and keep a copy. With
       another key, everyone who uses two-step verification is locked out.
 - [ ] **First account:** in `Backend/.env`, with the live database, set `SEED_DIRECTOR_EMAIL` and
