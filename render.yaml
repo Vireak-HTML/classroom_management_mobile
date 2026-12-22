@@ -48,6 +48,8 @@ services:
         value: "5432"
       - key: DB_DATABASE
         value: postgres
+      - key: DB_SCHEMA
+        value: classmaster
       - key: DB_USERNAME
         sync: false
       - key: DB_PASSWORD

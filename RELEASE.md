@@ -3,6 +3,8 @@
 ## Once, before the first release
 
 - [ ] **Supabase › Storage:** create a public bucket named `uploads`, and S3 access keys.
+- [ ] **Supabase › SQL Editor:** in a new project, run `create schema if not exists classmaster;`. The app keeps
+      its tables there (`DB_SCHEMA`), apart from anything in `public`.
 - [ ] **Brevo:** create a free account, confirm the address emails are sent from, and create an API key.
 - [ ] **Render:** create a Blueprint from `render.yaml` and fill in the values it asks for. For `APP_KEY`
       paste the output of `php artisan key:generate --show`, and keep a copy: without it, encrypted
@@ -40,7 +42,7 @@ The app ID is `com.yourschool.classmaster`. It can't be changed once the app is 
 
 1. Open a pull request and wait for the checks.
 2. Save the database. Supabase's free plan makes no backups you can restore:
-   `pg_dump "<session pooler connection string>" -Fc -n public -f before-release.dump`
+   `pg_dump "<session pooler connection string>" -Fc -n classmaster -f before-release.dump`
 3. Merge into `main`. Render deploys the API and the portal once the checks pass. The API updates the
    database tables when it starts (`RUN_MIGRATIONS`).
 4. Check, in this order:
@@ -71,7 +73,7 @@ not been built or tried on an iPhone yet.
 - **API or portal:** in Render open the service › Events › the last good deploy › Rollback. Migrations so
   far only add tables and columns, so the older version keeps working with the newer database.
 - **Database:** only when data is damaged. Stop the API first, because everything saved since the backup
-  is lost: `pg_restore --clean --if-exists -n public -d "<connection string>" before-release.dump`
+  is lost: `pg_restore --clean --if-exists -n classmaster -d "<connection string>" before-release.dump`
 - **Android app:** a store can't go back to an older version. Stop the rollout, then release the older code
   with a higher number after `+`.
 
