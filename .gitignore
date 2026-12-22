@@ -60,3 +60,6 @@ coverage/
 # ==========================================
 
 *.local
+
+# Local MCP server settings
+.mcp.json

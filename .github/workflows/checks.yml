@@ -41,6 +41,8 @@ jobs:
       DB_USERNAME: postgres
       DB_PASSWORD: test
       DB_SSLMODE: disable
+      # Overrides .env.example: the empty test database only has the standard schema.
+      DB_SCHEMA: public
     defaults:
       run:
         working-directory: Backend
