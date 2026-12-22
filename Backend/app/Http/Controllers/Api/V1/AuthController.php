@@ -196,7 +196,7 @@ class AuthController extends Controller
             'last_name' => ['nullable', 'string', 'max:100'],
             'email' => ['sometimes', 'email', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:40'],
-            'avatar_url' => ['nullable', 'url:http,https', 'max:500'],
+            'avatar_url' => ['nullable', 'url:http,https', 'max:255'],
             'subject' => ['nullable', 'string', 'max:120'],
             'guardian_phone' => ['nullable', 'string', 'max:40'],
         ]);

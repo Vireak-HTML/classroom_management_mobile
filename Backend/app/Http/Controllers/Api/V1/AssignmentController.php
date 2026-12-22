@@ -106,8 +106,8 @@ class AssignmentController extends Controller
             'instructions' => ['nullable', 'string'],
             'points' => ['sometimes', 'integer', 'min:1'],
             'due_at' => ['nullable', 'date'],
-            'attachment_url' => ['nullable', 'string', 'max:500'],
-            'google_doc_url' => ['nullable', 'url:http,https', 'max:500'],
+            'attachment_url' => ['nullable', 'url:http,https', 'max:255'],
+            'google_doc_url' => ['nullable', 'url:http,https', 'max:255'],
             'allow_late_submissions' => ['sometimes', 'boolean'],
             'notify_students' => ['sometimes', 'boolean'],
             'status' => ['sometimes', 'in:draft,published'],
@@ -141,8 +141,8 @@ class AssignmentController extends Controller
             'instructions' => ['nullable', 'string'],
             'points' => ['required', 'integer', 'min:1'],
             'due_at' => ['nullable', 'date'],
-            'attachment_url' => ['nullable', 'string', 'max:500'],
-            'google_doc_url' => ['nullable', 'url:http,https', 'max:500'],
+            'attachment_url' => ['nullable', 'url:http,https', 'max:255'],
+            'google_doc_url' => ['nullable', 'url:http,https', 'max:255'],
             'allow_late_submissions' => ['boolean'],
             'notify_students' => ['boolean'],
             'status' => ['in:draft,published'],
@@ -202,8 +202,8 @@ class AssignmentController extends Controller
         }
 
         $data = $request->validate([
-            'file_url' => ['nullable', 'string', 'max:500'],
-            'google_doc_url' => ['nullable', 'url:http,https', 'max:500'],
+            'file_url' => ['nullable', 'url:http,https', 'max:255'],
+            'google_doc_url' => ['nullable', 'url:http,https', 'max:255'],
             'note_to_teacher' => ['nullable', 'string'],
         ]);
 

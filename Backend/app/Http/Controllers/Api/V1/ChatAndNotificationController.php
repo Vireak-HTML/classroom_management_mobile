@@ -141,7 +141,7 @@ class ChatAndNotificationController extends Controller
 
         $data = $request->validate([
             'body' => ['required', 'string'],
-            'attachment_url' => ['nullable', 'url:http,https', 'max:500'],
+            'attachment_url' => ['nullable', 'url:http,https', 'max:255'],
         ]);
 
         $message = Message::create([

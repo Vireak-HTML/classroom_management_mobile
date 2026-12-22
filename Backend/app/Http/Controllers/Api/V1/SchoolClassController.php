@@ -195,7 +195,7 @@ class SchoolClassController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'type' => ['required', 'in:reading,slides,video,handout,syllabus'],
-            'file_url' => ['required', 'string', 'max:500'],
+            'file_url' => ['required', 'url:http,https', 'max:255'],
         ]);
 
         $material = CourseMaterial::create([...$data, 'school_class_id' => $schoolClass->id]);
@@ -212,7 +212,7 @@ class SchoolClassController extends Controller
             'title' => ['sometimes', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'type' => ['sometimes', 'in:reading,slides,video,handout,syllabus'],
-            'file_url' => ['sometimes', 'string', 'max:500'],
+            'file_url' => ['sometimes', 'url:http,https', 'max:255'],
         ]));
 
         return response()->json($material);

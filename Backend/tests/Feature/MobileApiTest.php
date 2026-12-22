@@ -118,9 +118,14 @@ class MobileApiTest extends TestCase
     {
         Storage::fake('public');
         $this->as($this->student);
-        $this->post('/api/v1/uploads', ['file' => UploadedFile::fake()->create('guide.pdf', 100, 'application/pdf')], ['Accept' => 'application/json'])
-            ->assertCreated()->assertJsonPath('name', 'guide.pdf');
-        $this->assertCount(1, Storage::disk('public')->files("uploads/{$this->student->id}"));
+        $upload = fn (string $name) => $this->post('/api/v1/uploads', ['file' => UploadedFile::fake()->create($name, 100, 'application/pdf')], ['Accept' => 'application/json'])
+            ->assertCreated()->assertJsonPath('name', $name)->json('url');
+        $folder = "/uploads/{$this->student->id}/";
+        // People see the file's own name; the random folder keeps the link from being guessed.
+        $this->assertMatchesRegularExpression('#'.$folder.'[A-Za-z0-9]{24}/Forces-worksheet-v1-2\.pdf$#', $upload('Forces worksheet v1.2.pdf'));
+        $this->assertStringEndsWith('/file.pdf', $upload('កិច្ចការ.pdf'));
+        $this->assertLessThan(255, strlen($upload(str_repeat('long name ', 20).'.pdf')));
+        $this->assertCount(3, Storage::disk('public')->allFiles($folder));
 
         $this->post('/api/v1/uploads', ['file' => UploadedFile::fake()->createWithContent('page.html', '<script>1</script>')], ['Accept' => 'application/json'])
             ->assertStatus(422);
