@@ -59,6 +59,7 @@ class _SignUpScreenState extends State<SignUpScreen> with Busy {
             link: 'Terms and Privacy Policy',
             onPressed: () => push(context, const TermsPrivacyScreen()),
           ),
+          const SizedBox(height: 4),
           AppButton('Create account', busy: busy, onPressed: _signUp),
           const SizedBox(height: 8),
           AuthLink(

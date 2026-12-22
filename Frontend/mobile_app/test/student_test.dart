@@ -116,6 +116,21 @@ void main() {
     expect(find.text('Class page').evaluate().length + find.text('Enter class').evaluate().length, 1);
   });
 
+  testWidgets('does not call a class ongoing when nobody knows when it ends', (tester) async {
+    final started = {...biology, 'starts_at': '12:00 AM'};
+    await startApp(tester, user: student, answers: {
+      ..._answers(),
+      'GET /classes': [
+        {...started, 'id': 7, 'name': 'Open end', 'ends_at': null},
+        {...started, 'id': 8, 'name': 'All day', 'ends_at': '11:59 PM'},
+      ],
+    });
+    expect(find.text('Open end'), findsOneWidget);
+    expect(find.text('Ongoing'), findsOneWidget); // only the class with an end time
+    expect(find.text('Enter class'), findsOneWidget);
+    expect(find.text('Class page'), findsOneWidget);
+  });
+
   testWidgets('sees work by status and turns in an overdue essay', (tester) async {
     final api = await startApp(tester, user: student, answers: {..._answers(), 'POST /uploads': {'url': 'https://files.test/uploads/2/e.pdf'}, 'POST /assignments/22/submit': {'id': 1}});
     await tapText(tester, biology['name']! as String);

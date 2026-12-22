@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_app/services/data.dart';
@@ -144,8 +145,14 @@ void main() {
     final api = await startApp(tester, user: student, answers: {..._answers(), 'PATCH /account/preferences': student});
     await tapText(tester, 'Account');
     await tapText(tester, 'Settings');
+    final semantics = tester.ensureSemantics();
+    await tester.pump();
+    expect(tester.getSemantics(find.text('Appearance')).label, isNot(contains('Language'))); // read out as its own row
+    semantics.dispose();
     await tapText(tester, 'Appearance');
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
     await tapText(tester, 'Dark');
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.light);
     expect(api.bodyOf('PATCH /account/preferences'), {'appearance': 'dark'});
     expect(Theme.of(tester.element(find.text('Theme'.toUpperCase()))).brightness, Brightness.dark);
 

@@ -326,50 +326,56 @@ class RowTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 54),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              if (leading != null) ...[leading!, const SizedBox(width: 12)],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: subtitle == null && leading == null ? FontWeight.w400 : FontWeight.w500,
-                        color: titleColor ?? c.onSurface,
-                      ),
-                    ),
-                    if (textOr(subtitle).isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(subtitle!, style: TextStyle(fontSize: 13, color: subtitleColor ?? c.onSurfaceVariant)),
-                    ],
-                  ],
-                ),
-              ),
-              if (value != null) ...[
-                const SizedBox(width: 12),
+    // One item per row for screen readers, also when a row can't be tapped.
+    return Semantics(
+      container: true,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 54),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                if (leading != null) ...[leading!, const SizedBox(width: 12)],
                 Expanded(
-                  child: Text(
-                    value!,
-                    textAlign: TextAlign.end,
-                    style: TextStyle(fontSize: 13, color: c.onSurfaceVariant),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: subtitle == null && leading == null ? FontWeight.w400 : FontWeight.w500,
+                          color: titleColor ?? c.onSurface,
+                        ),
+                      ),
+                      if (textOr(subtitle).isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(subtitle!, style: TextStyle(fontSize: 13, color: subtitleColor ?? c.onSurfaceVariant)),
+                      ],
+                    ],
                   ),
                 ),
+                if (value != null) ...[
+                  const SizedBox(width: 12),
+                  // Only as wide as it needs, so the title and its details keep the rest.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 150),
+                    child: Text(
+                      value!,
+                      textAlign: TextAlign.end,
+                      style: TextStyle(fontSize: 13, color: c.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+                if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+                if (onTap != null && chevron && trailing == null) ...[
+                  const SizedBox(width: 8),
+                  Icon(Icons.chevron_right, size: 18, color: c.onSurfaceVariant),
+                ],
               ],
-              if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-              if (onTap != null && chevron && trailing == null) ...[
-                const SizedBox(width: 8),
-                Icon(Icons.chevron_right, size: 18, color: c.onSurfaceVariant),
-              ],
-            ],
+            ),
           ),
         ),
       ),

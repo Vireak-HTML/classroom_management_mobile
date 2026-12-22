@@ -162,6 +162,20 @@ void main() {
     expect(find.text('1 invite email sent to people without an account.'), findsOneWidget);
   });
 
+  testWidgets('asks for an end time when a class has a start time', (tester) async {
+    final api = await startApp(tester, user: teacher, answers: {..._answers(), 'POST /classes': biology});
+    await tapOn(tester, find.byTooltip('New class'));
+    await tester.enterText(field('Class name'), 'AP Biology');
+    await tapOn(tester, find.text('Choose').first);
+    await tapText(tester, 'OK');
+    await tapText(tester, 'Create class');
+    expect(find.text('Choose when the class ends.'), findsOneWidget);
+    expect(api.called('POST /classes'), isFalse);
+    await tapOn(tester, find.byTooltip('Clear'));
+    await tapText(tester, 'Create class');
+    expect(api.bodyOf('POST /classes')['starts_at'], isNull);
+  });
+
   testWidgets('publishes an assignment with a file', (tester) async {
     final api = await startApp(tester, user: teacher, answers: {
       ..._answers(),

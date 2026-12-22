@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -44,13 +45,29 @@ class _ClassMasterAppState extends State<ClassMasterApp> {
               _ => ThemeMode.light,
             },
             routerConfig: _router,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(textScaler: _textScaler(context, asNum(user?['text_scale']))),
-              child: child!,
+            builder: (context, child) => AnnotatedRegion(
+              value: _systemBars(Theme.of(context)),
+              child: MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: _textScaler(context, asNum(user?['text_scale']))),
+                child: child!,
+              ),
             ),
           );
         },
       );
+
+  /// Keeps the phone's clock, battery and buttons readable on top of the app's own colors.
+  SystemUiOverlayStyle _systemBars(ThemeData theme) {
+    final dark = theme.brightness == Brightness.dark;
+    final icons = dark ? Brightness.light : Brightness.dark;
+    return SystemUiOverlayStyle(
+      statusBarColor: theme.scaffoldBackgroundColor,
+      statusBarIconBrightness: icons,
+      statusBarBrightness: theme.brightness, // iPhone: the brightness of what is behind the icons
+      systemNavigationBarColor: theme.scaffoldBackgroundColor,
+      systemNavigationBarIconBrightness: icons,
+    );
+  }
 
   /// The size chosen under Appearance, on top of the phone's own text size.
   TextScaler _textScaler(BuildContext context, num? choice) {

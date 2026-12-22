@@ -101,7 +101,8 @@ class _MyClassesStudentScreenState extends State<MyClassesStudentScreen> with Lo
         ),
       );
 
-  /// [now] is null for a class that doesn't meet today.
+  /// [now] is null for a class that doesn't meet today. Without an end time nobody can say if a
+  /// class that has started is still going on, so it gets no label.
   Widget _card(Json c, DateTime? now) {
     final time = timeRange(c['starts_at'], c['ends_at']);
     final minutes = now == null ? null : now.hour * 60 + now.minute;
@@ -111,9 +112,11 @@ class _MyClassesStudentScreenState extends State<MyClassesStudentScreen> with Lo
         ? (null, Tone.info)
         : minutes < starts
             ? ('Upcoming', Tone.warning)
-            : ends != null && minutes >= ends
-                ? ('Finished', Tone.neutral)
-                : ('Ongoing', Tone.success);
+            : ends == null
+                ? (null, Tone.info)
+                : minutes >= ends
+                    ? ('Finished', Tone.neutral)
+                    : ('Ongoing', Tone.success);
     final days = c['repeat_days'] is List ? (c['repeat_days'] as List).join(', ') : '';
     void openClass() => open<void>(ClassDetailsStudentScreen(id: asInt(c['id'])!));
     return AppCard(

@@ -50,6 +50,9 @@ class _ClassFormScreenState extends State<ClassFormScreen> with Busy {
     }
     final starts = clockMinutes(_starts);
     final ends = clockMinutes(_ends);
+    if ((starts == null) != (ends == null)) {
+      return showMessage(context, starts == null ? 'Choose when the class starts.' : 'Choose when the class ends.');
+    }
     if (starts != null && ends != null && ends <= starts) {
       return showMessage(context, 'The class must end after it starts.');
     }
@@ -101,6 +104,7 @@ class _ClassFormScreenState extends State<ClassFormScreen> with Busy {
                   final time = await _pickTime(_starts);
                   if (mounted) setState(() => _starts = time);
                 },
+                onClear: () => setState(() => _starts = _ends = null),
               ),
             ),
             const SizedBox(width: 12),
