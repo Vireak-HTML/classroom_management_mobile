@@ -7,7 +7,8 @@ services:
     rootDir: Backend
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
-    autoDeploy: true
+    # Only after the GitHub checks (.github/workflows/checks.yml) pass
+    autoDeployTrigger: checksPass
     # Paths are relative to the repository and case-sensitive
     buildFilter:
       paths:
@@ -97,6 +98,7 @@ services:
   # ── Management portal ──────────────────────────────────────────────────────
   - type: web
     name: class-master-portal
+    autoDeployTrigger: checksPass
     runtime: static
     buildCommand: ./scripts/build_portal.sh
     staticPublishPath: ./Frontend/management_web/build/web

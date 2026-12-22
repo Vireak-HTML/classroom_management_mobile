@@ -15,4 +15,5 @@ cd "$(dirname "$0")/../Frontend/management_web"
 # The app reads this file at start-up. It is public, so it only ever holds the API address.
 echo "API_BASE_URL=$API_BASE_URL" > .env
 flutter pub get
-flutter build web --release
+# --no-web-resources-cdn: the portal brings its own engine files, so it also starts on slow or filtered internet.
+flutter build web --release --no-web-resources-cdn

@@ -1,0 +1,84 @@
+# Release guide
+
+## Once, before the first release
+
+- [ ] **Supabase › Storage:** create a public bucket named `uploads`, and S3 access keys.
+- [ ] **Brevo:** create a free account, confirm the address emails are sent from, and create an API key.
+- [ ] **Render:** create a Blueprint from `render.yaml` and fill in the values it asks for. For `APP_KEY`
+      paste the output of `php artisan key:generate --show`, and keep a copy: without it, encrypted
+      data can't be read again.
+- [ ] **First accounts:** set `SEED_DEFAULT_PASSWORD` and run `php artisan db:seed --force` once, sign in,
+      and change both passwords.
+- [ ] **Terms and privacy:** have the school read and correct the text in
+      `Frontend/mobile_app/lib/screens/settings/terms_privacy_screen.dart`.
+- [ ] **Two-step verification:** build it before launch (planned, not included yet).
+- [ ] **Android signing key:** see below.
+
+### Android signing key
+
+Every update must be signed with the same key. Keep the file and its password in two safe places.
+
+```bash
+keytool -genkey -v -keystore classmaster.jks -keyalg RSA -keysize 2048 -validity 10000 -alias classmaster
+```
+
+Put `classmaster.jks` in `Frontend/mobile_app/android/` and create `key.properties` next to it.
+Git ignores both files.
+
+```properties
+storeFile=classmaster.jks
+storePassword=...
+keyAlias=classmaster
+keyPassword=...
+```
+
+The app ID is `com.yourschool.classmaster`. It can't be changed once the app is in a store.
+
+## Every release
+
+### Server and portal
+
+1. Open a pull request and wait for the checks.
+2. Save the database. Supabase's free plan makes no backups you can restore:
+   `pg_dump "<session pooler connection string>" -Fc -n public -f before-release.dump`
+3. Merge into `main`. Render deploys the API and the portal once the checks pass. The API updates the
+   database tables when it starts (`RUN_MIGRATIONS`).
+4. Check, in this order:
+   - [ ] `https://<api>/api/health` answers `"status": "ok"`
+   - [ ] The Director signs in on the portal and the dashboard shows data
+   - [ ] An invite to your own address arrives, and its link opens the portal
+   - [ ] A teacher signs in on a phone, opens a class and submits attendance
+   - [ ] A student uploads a file for an assignment, and the teacher can open it
+
+### Android app
+
+1. In `Frontend/mobile_app/pubspec.yaml` raise the version. The number after `+` must always go up.
+2. In `Frontend/mobile_app/.env` set `API_BASE_URL` to the `https://` address of the API. A signed build
+   stops when it isn't one.
+3. `flutter build appbundle --release`, then upload `build/app/outputs/bundle/release/app-release.aab`.
+   Start with internal testing.
+
+Release the server first: an app that is already installed keeps working with a newer server, but a new
+app may need the new server.
+
+### iPhone app
+
+Needs a Mac and an Apple developer account. The app ID, name, icon and permission texts are set. It has
+not been built or tried on an iPhone yet.
+
+## Undo a release
+
+- **API or portal:** in Render open the service › Events › the last good deploy › Rollback. Migrations so
+  far only add tables and columns, so the older version keeps working with the newer database.
+- **Database:** only when data is damaged. Stop the API first, because everything saved since the backup
+  is lost: `pg_restore --clean --if-exists -n public -d "<connection string>" before-release.dump`
+- **Android app:** a store can't go back to an older version. Stop the rollout, then release the older code
+  with a higher number after `+`.
+
+## Good to know
+
+- Render's free server sleeps when nobody uses it. The first request then takes up to a minute, and
+  announcements, reports and reminders that were due are sent when it wakes up.
+- Anyone who has the long random link of an uploaded file can open it.
+- The app has no push notifications. It shows news when a tab is opened, and an open chat looks for new
+  messages every 10 seconds.
