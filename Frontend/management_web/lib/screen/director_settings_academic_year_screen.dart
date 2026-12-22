@@ -1,349 +1,260 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
 import 'director_shell.dart';
+import 'director_widgets.dart';
 
 class DirectorSettingsAcademicYearScreen extends StatefulWidget {
   const DirectorSettingsAcademicYearScreen({super.key});
 
   @override
-  State<DirectorSettingsAcademicYearScreen> createState() =>
-      _DirectorSettingsAcademicYearScreenState();
+  State<DirectorSettingsAcademicYearScreen> createState() => _DirectorSettingsAcademicYearScreenState();
 }
 
-class _DirectorSettingsAcademicYearScreenState
-    extends State<DirectorSettingsAcademicYearScreen> {
-  String _selectedYear = '2026 to 2027';
+class _DirectorSettingsAcademicYearScreenState extends State<DirectorSettingsAcademicYearScreen> with ApiScreen {
+  List<Map<String, dynamic>> _years = [];
+  int? _yearId;
 
-  static const _sections = [
-    'School profile',
-    'Academic year',
-    'Grading scale',
-    'Notifications',
-    'Security',
-  ];
+  @override
+  Future<VoidCallback> fetch() async {
+    final years = await ApiService.instance.getAcademicYears();
+    return () {
+      _years = years;
+      if (!years.any((y) => asInt(y['id']) == _yearId)) {
+        final current = years.where((y) => asBool(y['is_current'])).firstOrNull ?? years.firstOrNull;
+        _yearId = asInt(current?['id']);
+      }
+    };
+  }
 
-  static const _terms = [
-    (
-      term: 'Term 1',
-      starts: 'Sep 7, 2026',
-      ends: 'Dec 18, 2026',
-      status: 'Active',
-      isActive: true,
-    ),
-    (
-      term: 'Term 2',
-      starts: 'Jan 11, 2027',
-      ends: 'Mar 26, 2027',
-      status: 'Upcoming',
-      isActive: false,
-    ),
-    (
-      term: 'Term 3',
-      starts: 'Apr 12, 2027',
-      ends: 'Jun 25, 2027',
-      status: 'Upcoming',
-      isActive: false,
-    ),
-  ];
+  Map<String, dynamic>? get _year => _years.where((y) => asInt(y['id']) == _yearId).firstOrNull;
+
+  Future<void> _change(Future<void> Function() action, String success) async {
+    if (await submit(action, success: success) && mounted) await load(quiet: true);
+  }
+
+  Future<void> _addYear() async {
+    final label = await showDialog<String>(context: context, builder: (_) => const _YearDialog());
+    if (label == null) return;
+    await _change(() async {
+      final year = await ApiService.instance.createAcademicYear(label, isCurrent: _years.isEmpty);
+      _yearId = asInt(year['id']);
+    }, 'Academic year added.');
+  }
+
+  Future<void> _editTerm([Map<String, dynamic>? term]) async {
+    final body = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => _TermDialog(term: term),
+    );
+    if (body == null) return;
+    final api = ApiService.instance;
+    if (term == null) {
+      await _change(() => api.createTerm({...body, 'academic_year_id': _yearId}), 'Term added.');
+    } else {
+      await _change(() => api.updateTerm(asInt(term['id'])!, body), 'Term saved.');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return DirectorShell(
-      activeNav: 'Settings',
-      title: 'Settings',
-      subtitle: 'School-wide preferences',
-      headerAction: ElevatedButton(
-        onPressed: () {},
-        style: ElevatedButton.styleFrom(
-          backgroundColor: DirectorColors.primaryBlue,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        child: const Text(
-          'Save changes',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 1,
-            child: DirectorCard(
-              padding: const EdgeInsets.all(16),
+    final canEdit = ApiService.instance.isDirector;
+    final year = _year;
+    final isCurrent = asBool(year?['is_current']);
+    return DirectorSettingsPage(
+      section: 'Academic year',
+      onSave: canEdit && !busy && year != null && !isCurrent
+          ? () => _change(() => ApiService.instance.setCurrentAcademicYear(_yearId!), 'Current year changed.')
+          : null,
+      child: content(() {
+        final terms = asMaps(year?['terms'])..sort((a, b) => '${a['starts_at']}'.compareTo('${b['starts_at']}'));
+        return Column(
+          children: [
+            DirectorCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.only(left: 8, bottom: 12),
-                    child: Text(
-                      'Settings',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: DirectorColors.textDark,
-                      ),
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const DirectorHeading('Academic year'),
+                      if (canEdit) DirectorButton.soft('Add year', dense: true, onPressed: busy ? null : _addYear),
+                    ],
                   ),
-                  ..._sections.map((section) {
-                    final selected = section == 'Academic year';
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
+                  const SizedBox(height: 14),
+                  DirectorDropdown<int>(
+                    label: 'Year',
+                    hint: 'No academic year yet',
+                    value: _yearId,
+                    items: [
+                      for (final y in _years)
+                        (
+                          value: asInt(y['id'])!,
+                          label: '${textOr(y['label'])}${asBool(y['is_current']) ? ' (current)' : ''}',
                         ),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? DirectorColors.primaryBlue
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          section,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight:
-                                selected ? FontWeight.w600 : FontWeight.w500,
-                            color: selected
-                                ? Colors.white
-                                : DirectorColors.textDark,
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
+                    ],
+                    onChanged: (v) => setState(() => _yearId = v),
+                  ),
+                  if (canEdit && year != null && !isCurrent) ...[
+                    const SizedBox(height: 8),
+                    const Text('Save changes to make this the current year.', style: kMutedStyle),
+                  ],
                 ],
               ),
             ),
-          ),
-          const SizedBox(width: 18),
-          Expanded(
-            flex: 3,
-            child: Column(
-              children: [
-                DirectorCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(height: 18),
+            DirectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Academic year',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textDark,
+                      const DirectorHeading('Terms'),
+                      if (canEdit)
+                        DirectorButton.soft(
+                          'Add term',
+                          dense: true,
+                          onPressed: busy || year == null ? null : () => _editTerm(),
                         ),
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Year',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Container(
-                        height: 42,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: DirectorColors.inputBorder),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: _selectedYear,
-                            isExpanded: true,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: DirectorColors.textDark,
-                            ),
-                            items: const [
-                              DropdownMenuItem(
-                                value: '2026 to 2027',
-                                child: Text('2026 to 2027'),
-                              ),
-                              DropdownMenuItem(
-                                value: '2025 to 2026',
-                                child: Text('2025 to 2026'),
-                              ),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) setState(() => _selectedYear = v);
-                            },
-                          ),
-                        ),
-                      ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 18),
-                DirectorCard(
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Terms',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: DirectorColors.textDark,
-                            ),
-                          ),
-                          ElevatedButton(
-                            onPressed: () {},
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: DirectorColors.chipBlueBg,
-                              foregroundColor: DirectorColors.primaryBlue,
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            child: const Text(
-                              'Add term',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      const Row(
-                        children: [
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              'TERM',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              'STARTS',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              'ENDS',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              'STATUS',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Divider(height: 18, color: DirectorColors.divider),
-                      ..._terms.map((t) {
-                        return Column(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      t.term,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: DirectorColors.textDark,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      t.starts,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: DirectorColors.textDark,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      t.ends,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: DirectorColors.textDark,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: DirectorPill(
-                                        text: t.status,
-                                        bgColor: t.isActive
-                                            ? DirectorColors.greenBg
-                                            : DirectorColors.chipBlueBg,
-                                        textColor: t.isActive
-                                            ? DirectorColors.greenText
-                                            : DirectorColors.primaryBlue,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Divider(
-                              height: 8,
-                              color: DirectorColors.divider,
-                            ),
+                  const SizedBox(height: 14),
+                  DirectorTable(
+                    columns: const [
+                      (label: 'Term', flex: 2),
+                      (label: 'Starts', flex: 2),
+                      (label: 'Ends', flex: 2),
+                      (label: 'Status', flex: 2),
+                    ],
+                    emptyMessage: 'No terms in this year yet.',
+                    rows: [
+                      for (final t in terms)
+                        DirectorTableRow(
+                          onTap: canEdit && !busy ? () => _editTerm(t) : null,
+                          [
+                            Text(textOr(t['name']), style: kCellBoldStyle),
+                            Text(dateText(t['starts_at']), style: kCellStyle),
+                            Text(dateText(t['ends_at']), style: kCellStyle),
+                            statusPillFor(t['status'] as String?),
                           ],
-                        );
-                      }),
+                        ),
                     ],
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      }),
     );
   }
+}
+
+class _YearDialog extends StatefulWidget {
+  const _YearDialog();
+
+  @override
+  State<_YearDialog> createState() => _YearDialogState();
+}
+
+class _YearDialogState extends State<_YearDialog> {
+  final _label = TextEditingController();
+
+  @override
+  void dispose() {
+    _label.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => DirectorDialog(
+        title: 'Add academic year',
+        actions: [
+          DirectorButton.soft('Cancel', onPressed: () => Navigator.of(context).pop()),
+          DirectorButton(
+            'Add year',
+            onPressed: () {
+              final label = _label.text.trim();
+              if (label.isNotEmpty) Navigator.of(context).pop(label);
+            },
+          ),
+        ],
+        child: DirectorTextField(label: 'Name', hint: 'e.g. 2027 to 2028', controller: _label),
+      );
+}
+
+/// Returns the fields of a new term, or of [term] after editing.
+class _TermDialog extends StatefulWidget {
+  final Map<String, dynamic>? term;
+
+  const _TermDialog({this.term});
+
+  @override
+  State<_TermDialog> createState() => _TermDialogState();
+}
+
+class _TermDialogState extends State<_TermDialog> {
+  late final _name = TextEditingController(text: widget.term?['name'] as String?);
+  late final _starts = TextEditingController(text: '${widget.term?['starts_at'] ?? ''}'.split('T').first);
+  late final _ends = TextEditingController(text: '${widget.term?['ends_at'] ?? ''}'.split('T').first);
+  late String _status = widget.term?['status'] as String? ?? 'upcoming';
+  String? _problem;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _starts, _ends]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _save() {
+    if (_name.text.trim().isEmpty || _starts.text.isEmpty || _ends.text.isEmpty) {
+      setState(() => _problem = 'Enter a name and both dates.');
+    } else if (_ends.text.compareTo(_starts.text) <= 0) {
+      setState(() => _problem = 'The term must end after it starts.');
+    } else {
+      Navigator.of(context).pop({
+        'name': _name.text.trim(),
+        'starts_at': _starts.text,
+        'ends_at': _ends.text,
+        'status': _status,
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => DirectorDialog(
+        title: widget.term == null ? 'Add term' : 'Edit term',
+        actions: [
+          DirectorButton.soft('Cancel', onPressed: () => Navigator.of(context).pop()),
+          DirectorButton(widget.term == null ? 'Add term' : 'Save term', onPressed: _save),
+        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DirectorTextField(label: 'Name', hint: 'e.g. Term 1', controller: _name),
+            const SizedBox(height: 14),
+            DirectorCardRow(
+              children: [
+                DirectorDateField(label: 'Starts', controller: _starts),
+                DirectorDateField(label: 'Ends', controller: _ends),
+              ],
+            ),
+            const SizedBox(height: 14),
+            DirectorDropdown<String>(
+              label: 'Status',
+              value: _status,
+              items: [
+                for (final s in ['upcoming', 'active', 'completed']) (value: s, label: humanizeStatus(s)),
+              ],
+              onChanged: (v) => setState(() => _status = v),
+            ),
+            if (_problem != null) ...[
+              const SizedBox(height: 8),
+              Text(_problem!, style: kMutedStyle.copyWith(color: DirectorColors.redText)),
+            ],
+          ],
+        ),
+      );
 }

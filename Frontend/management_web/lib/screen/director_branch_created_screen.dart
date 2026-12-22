@@ -2,45 +2,39 @@ import 'package:material_ui/material_ui.dart';
 import 'director_shell.dart';
 
 class DirectorBranchCreatedScreen extends StatelessWidget {
-  final String branchName;
-
-  const DirectorBranchCreatedScreen({
-    super.key,
-    this.branchName = 'Kampot',
-  });
+  const DirectorBranchCreatedScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    final branch = arg is Map<String, dynamic> ? arg : null;
+    final name = (branch?['name'] ?? 'New branch').toString();
+    final email = (branch?['manager_email'] ?? '').toString();
+
     return DirectorShell(
       activeNav: 'Branches',
-      title: 'Add branch',
-      subtitle: 'Branches / Add branch',
+      title: 'Branch created',
+      subtitle: 'Branches / $name',
       child: Align(
         alignment: Alignment.topLeft,
-        child: SizedBox(
-          width: 380,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
           child: DirectorCard(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 56,
-                  height: 56,
+                  width: 52,
+                  height: 52,
                   decoration: const BoxDecoration(
-                    color: Color(0xFF52FA8E),
+                    color: DirectorColors.greenBg,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
-                    Icons.check_rounded,
-                    color: DirectorColors.textDark,
-                    size: 30,
-                  ),
+                  child: const Icon(Icons.check_rounded, color: DirectorColors.greenText, size: 28),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 Text(
-                  '$branchName branch created',
-                  textAlign: TextAlign.center,
+                  '$name is live',
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
@@ -48,62 +42,41 @@ class DirectorBranchCreatedScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'We emailed the branch manager an invite to set a password.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: DirectorColors.textMuted,
-                  ),
+                Text(
+                  email.isNotEmpty
+                      ? 'The branch was saved. Manager email recorded: $email.'
+                      : 'The branch was saved and now appears in your branches list.',
+                  style: const TextStyle(fontSize: 13.5, color: DirectorColors.textMuted, height: 1.4),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 20),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    ElevatedButton(
-                      onPressed: () {},
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: DirectorColors.primaryBlue,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 12,
+                    if (branch?['id'] != null)
+                      ElevatedButton(
+                        onPressed: () => Navigator.of(context).pushReplacementNamed(
+                          '/director/branches/detail',
+                          arguments: branch!['id'],
                         ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: DirectorColors.primaryBlue,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
+                        child: const Text('Open branch'),
                       ),
-                      child: const Text(
-                        'Open branch',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
                     const SizedBox(width: 10),
                     ElevatedButton(
-                      onPressed: () {},
+                      onPressed: () => Navigator.of(context).pushReplacementNamed('/director/branches'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: DirectorColors.chipBlueBg,
                         foregroundColor: DirectorColors.primaryBlue,
                         elevation: 0,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 12,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      child: const Text(
-                        'Add another branch',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                      child: const Text('Back to branches'),
                     ),
                   ],
                 ),

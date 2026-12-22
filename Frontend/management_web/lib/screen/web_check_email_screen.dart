@@ -1,12 +1,20 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
 
-class WebCheckEmailScreen extends StatelessWidget {
-  final String email;
+class WebCheckEmailScreen extends StatefulWidget {
+  final String? email;
 
   const WebCheckEmailScreen({
     super.key,
-    this.email = 'director@school.edu',
+    this.email,
   });
+
+  @override
+  State<WebCheckEmailScreen> createState() => _WebCheckEmailScreenState();
+}
+
+class _WebCheckEmailScreenState extends State<WebCheckEmailScreen> {
+  bool _resending = false;
 
   static const Color _bgColor = Color(0xFFF6F8FC);
   static const Color _primaryBlue = Color(0xFF0052CC);
@@ -16,6 +24,9 @@ class WebCheckEmailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final routeEmail = ModalRoute.of(context)?.settings.arguments as String?;
+    final displayEmail = widget.email ?? routeEmail ?? 'your email';
+
     return Scaffold(
       backgroundColor: _bgColor,
       body: Row(
@@ -65,7 +76,7 @@ class WebCheckEmailScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'We sent a reset link to $email. It works for 30 minutes.',
+                      'We sent a reset link to $displayEmail. It works for 60 minutes.',
                       style: const TextStyle(
                         fontSize: 13,
                         color: _textMuted,
@@ -77,7 +88,7 @@ class WebCheckEmailScreen extends StatelessWidget {
                       width: double.infinity,
                       height: 44,
                       child: ElevatedButton(
-                        onPressed: () => Navigator.maybePop(context),
+                        onPressed: () => Navigator.of(context).pushReplacementNamed('/signin'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _primaryBlue,
                           foregroundColor: Colors.white,
@@ -98,7 +109,25 @@ class WebCheckEmailScreen extends StatelessWidget {
                     const SizedBox(height: 12),
                     Center(
                       child: TextButton(
-                        onPressed: () {},
+                        onPressed: (_resending || displayEmail == 'your email')
+                            ? null
+                            : () async {
+                                setState(() => _resending = true);
+                                try {
+                                  await ApiService.instance.forgotPassword(displayEmail);
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Reset link sent again.')),
+                                  );
+                                } catch (e) {
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(e.toString())),
+                                  );
+                                } finally {
+                                  if (mounted) setState(() => _resending = false);
+                                }
+                              },
                         child: const Text(
                           'Send the link again',
                           style: TextStyle(

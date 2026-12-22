@@ -1,362 +1,137 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
 import 'director_shell.dart';
+import 'director_widgets.dart';
+import 'web_change_password_dialog.dart';
 
 class DirectorSettingsSecurityScreen extends StatefulWidget {
   const DirectorSettingsSecurityScreen({super.key});
 
   @override
-  State<DirectorSettingsSecurityScreen> createState() =>
-      _DirectorSettingsSecurityScreenState();
+  State<DirectorSettingsSecurityScreen> createState() => _DirectorSettingsSecurityScreenState();
 }
 
-class _DirectorSettingsSecurityScreenState
-    extends State<DirectorSettingsSecurityScreen> {
-  bool _requireTwoStep = true;
-  bool _autoSignOut = true;
+class _DirectorSettingsSecurityScreenState extends State<DirectorSettingsSecurityScreen> with ApiScreen {
+  Map<String, dynamic> _security = {};
+  List<Map<String, dynamic>> _sessions = [];
+  bool _requireTwoStep = false;
+  bool _autoSignOut = false;
 
-  static const _sections = [
-    'School profile',
-    'Academic year',
-    'Grading scale',
-    'Notifications',
-    'Security',
-  ];
+  @override
+  Future<VoidCallback> fetch() async {
+    final api = ApiService.instance;
+    final results = await Future.wait<Object>([api.getSchoolSettings(), api.getSessions()]);
+    return () {
+      _security = asMap(asMap(results[0])['security']);
+      _sessions = asMaps(results[1]);
+      _requireTwoStep = asBool(_security['require_two_factor_for_branch_managers']);
+      _autoSignOut = (asInt(_security['auto_sign_out_minutes']) ?? 0) > 0;
+    };
+  }
 
-  static const _sessions = [
-    (
-      device: 'Chrome on Mac',
-      note: ' (this device)',
-      location: 'Phnom Penh',
-      lastActive: 'Now',
-    ),
-    (
-      device: 'Safari on iPhone',
-      note: '',
-      location: 'Phnom Penh',
-      lastActive: '2 days ago',
-    ),
-  ];
+  int get _minutes {
+    final saved = asInt(_security['auto_sign_out_minutes']) ?? 0;
+    return saved > 0 ? saved : 30;
+  }
+
+  Future<void> _save() => submit(() async {
+        final saved = await ApiService.instance.updateSchoolSettings({
+          'security': {
+            ..._security,
+            'require_two_factor_for_branch_managers': _requireTwoStep,
+            'auto_sign_out_minutes': _autoSignOut ? _minutes : 0,
+          },
+        });
+        if (mounted) setState(() => _security = asMap(saved['security']));
+      }, success: 'Security settings saved.');
+
+  Future<void> _signOutEverywhere() async {
+    final confirmed = await confirmAction(
+      context,
+      title: 'Sign out of all devices?',
+      message: 'You will be signed out everywhere, including here, and will need to sign in again.',
+      action: 'Sign out',
+    );
+    if (!confirmed) return;
+    // Signs out here even if the request fails, so always go to the sign-in page.
+    await submit(ApiService.instance.logoutAll);
+    if (mounted) Navigator.of(context).pushNamedAndRemoveUntil('/signin', (_) => false);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return DirectorShell(
-      activeNav: 'Settings',
-      title: 'Settings',
-      subtitle: 'School-wide preferences',
-      headerAction: ElevatedButton(
-        onPressed: () {},
-        style: ElevatedButton.styleFrom(
-          backgroundColor: DirectorColors.primaryBlue,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        child: const Text(
-          'Save changes',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 1,
-            child: DirectorCard(
-              padding: const EdgeInsets.all(16),
+    final isDirector = ApiService.instance.isDirector;
+    return DirectorSettingsPage(
+      section: 'Security',
+      onSave: isDirector && !busy && !loading && error == null ? _save : null,
+      child: content(
+        () => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DirectorCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.only(left: 8, bottom: 12),
-                    child: Text(
-                      'Settings',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: DirectorColors.textDark,
-                      ),
+                  const DirectorHeading('Security'),
+                  const SizedBox(height: 12),
+                  // These apply to the whole school, so only the Director sees them.
+                  if (isDirector) ...[
+                    DirectorCheckRow(
+                      label: 'Require two-step verification for Branch Managers',
+                      value: _requireTwoStep,
+                      onChanged: (v) => setState(() => _requireTwoStep = v),
                     ),
-                  ),
-                  ..._sections.map((section) {
-                    final selected = section == 'Security';
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? DirectorColors.primaryBlue
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          section,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight:
-                                selected ? FontWeight.w600 : FontWeight.w500,
-                            color: selected
-                                ? Colors.white
-                                : DirectorColors.textDark,
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
+                    const Divider(height: 1, color: DirectorColors.divider),
+                    DirectorCheckRow(
+                      label: 'Sign out automatically after $_minutes minutes',
+                      value: _autoSignOut,
+                      onChanged: (v) => setState(() => _autoSignOut = v),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  DirectorButton.soft('Change password', onPressed: () => showWebChangePasswordDialog(context)),
                 ],
               ),
             ),
-          ),
-          const SizedBox(width: 18),
-          Expanded(
-            flex: 3,
-            child: Column(
-              children: [
-                DirectorCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(height: 18),
+            DirectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Security',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _buildToggleRow(
-                        'Require two-step verification for Branch Managers',
-                        _requireTwoStep,
-                        (v) => setState(() => _requireTwoStep = v),
-                      ),
-                      const Divider(height: 1, color: DirectorColors.divider),
-                      _buildToggleRow(
-                        'Sign out automatically after 30 minutes',
-                        _autoSignOut,
-                        (v) => setState(() => _autoSignOut = v),
-                      ),
-                      const SizedBox(height: 16),
-                      ElevatedButton(
-                        onPressed: () {},
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: DirectorColors.chipBlueBg,
-                          foregroundColor: DirectorColors.primaryBlue,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: const Text(
-                          'Change password',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                      const DirectorHeading('Active sessions'),
+                      DirectorButton.soft(
+                        'Sign out of all devices',
+                        dense: true,
+                        onPressed: busy ? null : _signOutEverywhere,
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 18),
-                DirectorCard(
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Active sessions',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: DirectorColors.textDark,
-                            ),
+                  const SizedBox(height: 14),
+                  DirectorTable(
+                    columns: const [
+                      (label: 'Device', flex: 3),
+                      (label: 'Last active', flex: 2),
+                    ],
+                    emptyMessage: 'No active sessions.',
+                    rows: [
+                      for (final s in _sessions)
+                        DirectorTableRow([
+                          Text(
+                            '${textOr(s['device'])}${asBool(s['is_current']) ? ' (this device)' : ''}',
+                            style: kCellBoldStyle,
                           ),
-                          ElevatedButton(
-                            onPressed: () {},
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: DirectorColors.chipBlueBg,
-                              foregroundColor: DirectorColors.primaryBlue,
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            child: const Text(
-                              'Sign out of all devices',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                          Text(
+                            asBool(s['is_current']) ? 'Now' : formatRelativeTime(s['last_active_at'] as String?),
+                            style: kCellStyle,
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      const Row(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: Text(
-                              'DEVICE',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              'LOCATION',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              'LAST ACTIVE',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Divider(height: 18, color: DirectorColors.divider),
-                      ..._sessions.map((s) {
-                        return Column(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    flex: 3,
-                                    child: RichText(
-                                      text: TextSpan(
-                                        text: s.device,
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: DirectorColors.textDark,
-                                        ),
-                                        children: [
-                                          TextSpan(
-                                            text: s.note,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w400,
-                                              color: DirectorColors.textMuted,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      s.location,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: DirectorColors.textDark,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      s.lastActive,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: DirectorColors.textDark,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Divider(
-                              height: 8,
-                              color: DirectorColors.divider,
-                            ),
-                          ],
-                        );
-                      }),
+                        ]),
                     ],
                   ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildToggleRow(
-    String label,
-    bool value,
-    ValueChanged<bool> onChanged,
-  ) {
-    return InkWell(
-      onTap: () => onChanged(!value),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  color: DirectorColors.textDark,
-                ),
+                ],
               ),
-            ),
-            Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                color: value ? DirectorColors.primaryBlue : Colors.white,
-                borderRadius: BorderRadius.circular(5),
-                border: Border.all(
-                  color: value
-                      ? DirectorColors.primaryBlue
-                      : DirectorColors.textMuted,
-                  width: 1.5,
-                ),
-              ),
-              child: value
-                  ? const Icon(
-                      Icons.check_rounded,
-                      color: Colors.white,
-                      size: 14,
-                    )
-                  : null,
             ),
           ],
         ),

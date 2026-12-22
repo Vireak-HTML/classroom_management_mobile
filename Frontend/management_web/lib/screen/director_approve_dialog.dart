@@ -2,8 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 Future<bool?> showDirectorApproveDialog(
   BuildContext context, {
-  String message =
-      'Branch Manager A will be told right away. The new teacher will be added to Phnom Penh Central.',
+  required String message,
 }) {
   return showDialog<bool>(
     context: context,
@@ -15,11 +14,7 @@ Future<bool?> showDirectorApproveDialog(
 class DirectorApproveDialog extends StatelessWidget {
   final String message;
 
-  const DirectorApproveDialog({
-    super.key,
-    this.message =
-        'Branch Manager A will be told right away. The new teacher will be added to Phnom Penh Central.',
-  });
+  const DirectorApproveDialog({super.key, required this.message});
 
   static const Color _primaryBlue = Color(0xFF0052CC);
   static const Color _lightBlueBg = Color(0xFFD6E4FF);

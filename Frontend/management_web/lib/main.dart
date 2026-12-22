@@ -1,5 +1,5 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'screen/director_academics_screen.dart';
 import 'screen/director_add_branch_screen.dart';
@@ -33,16 +33,9 @@ import 'screen/director_teacher_profile_screen.dart';
 import 'screen/web_check_email_screen.dart';
 import 'screen/web_forgot_password_screen.dart';
 import 'screen/web_sign_in_screen.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
-final baseUrl = dotenv.env['API_BASE_URL'] ?? 'http://127.0.0.1:8000/api';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  const url = String.fromEnvironment('https://kuvijjenhdphomvlgcau.supabase.co');
-  const anonKey = String.fromEnvironment('sb_publishable_kJi1_e7QbQYLhHFfj6hemA_kucGf00f');
-  if (url.isNotEmpty && anonKey.isNotEmpty) {
-    await Supabase.initialize(url: url, publishableKey: anonKey);
-  }
   await dotenv.load(fileName: '.env');
   runApp(const ClassMasterWebApp());
 }

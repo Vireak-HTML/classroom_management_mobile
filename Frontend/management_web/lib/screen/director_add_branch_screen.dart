@@ -1,17 +1,25 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
 import 'director_shell.dart';
 
 class DirectorAddBranchScreen extends StatefulWidget {
   const DirectorAddBranchScreen({super.key});
 
   @override
-  State<DirectorAddBranchScreen> createState() =>
-      _DirectorAddBranchScreenState();
+  State<DirectorAddBranchScreen> createState() => _DirectorAddBranchScreenState();
 }
 
 class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
+  final _nameController = TextEditingController();
+  final _cityController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _capacityController = TextEditingController(text: '500');
+  final _openingDateController = TextEditingController();
+  final _managerEmailController = TextEditingController();
+
   final Set<String> _selectedGrades = {'Grade 7'};
   String _selectedPreset = 'Branch Manager (default)';
+  bool _submitting = false;
 
   static const _gradeLevels = [
     'Grade 7',
@@ -21,6 +29,57 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
     'Grade 11',
     'Grade 12',
   ];
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _cityController.dispose();
+    _addressController.dispose();
+    _capacityController.dispose();
+    _openingDateController.dispose();
+    _managerEmailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final name = _nameController.text.trim();
+    final city = _cityController.text.trim();
+    final address = _addressController.text.trim();
+    final capacity = int.tryParse(_capacityController.text.trim()) ?? 0;
+
+    if (name.isEmpty || city.isEmpty || address.isEmpty || capacity < 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please fill in branch name, city, address, and a valid capacity.')),
+      );
+      return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      final created = await ApiService.instance.createBranch({
+        'name': name,
+        'city': city,
+        'address': address,
+        'student_capacity': capacity,
+        if (_openingDateController.text.trim().isNotEmpty)
+          'opening_date': _openingDateController.text.trim(),
+        'grade_levels': _selectedGrades.toList(),
+        if (_managerEmailController.text.trim().isNotEmpty)
+          'manager_email': _managerEmailController.text.trim(),
+        'permission_preset': _selectedPreset,
+      });
+      if (!mounted) return;
+      Navigator.of(context).pushReplacementNamed(
+        '/director/branches/created',
+        arguments: created,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,61 +98,30 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
                 children: [
                   const Text(
                     'Branch details',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: DirectorColors.textDark,
-                    ),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: DirectorColors.textDark),
                   ),
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      Expanded(
-                        child: _buildTextField(
-                          label: 'Branch name',
-                          hint: 'e.g. Kampot',
-                        ),
-                      ),
+                      Expanded(child: _buildTextField(label: 'Branch name', hint: 'e.g. Kampot', controller: _nameController)),
                       const SizedBox(width: 14),
-                      Expanded(
-                        child: _buildTextField(
-                          label: 'City',
-                          hint: 'City',
-                        ),
-                      ),
+                      Expanded(child: _buildTextField(label: 'City', hint: 'City', controller: _cityController)),
                     ],
                   ),
                   const SizedBox(height: 14),
-                  _buildTextField(
-                    label: 'Address',
-                    hint: 'Street address',
-                  ),
+                  _buildTextField(label: 'Address', hint: 'Street address', controller: _addressController),
                   const SizedBox(height: 14),
                   Row(
                     children: [
-                      Expanded(
-                        child: _buildTextField(
-                          label: 'Student capacity',
-                          hint: 'e.g. 500',
-                        ),
-                      ),
+                      Expanded(child: _buildTextField(label: 'Student capacity', hint: 'e.g. 500', controller: _capacityController)),
                       const SizedBox(width: 14),
-                      Expanded(
-                        child: _buildTextField(
-                          label: 'Opening date',
-                          hint: '',
-                        ),
-                      ),
+                      Expanded(child: _buildTextField(label: 'Opening date (YYYY-MM-DD)', hint: '2026-09-01', controller: _openingDateController)),
                     ],
                   ),
                   const SizedBox(height: 16),
                   const Text(
                     'Grade levels offered',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: DirectorColors.textMuted,
-                      fontWeight: FontWeight.w500,
-                    ),
+                    style: TextStyle(fontSize: 12.5, color: DirectorColors.textMuted, fontWeight: FontWeight.w500),
                   ),
                   const SizedBox(height: 8),
                   Wrap(
@@ -112,14 +140,9 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
                           });
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 7,
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                           decoration: BoxDecoration(
-                            color: selected
-                                ? DirectorColors.primaryBlue
-                                : DirectorColors.chipBlueBg,
+                            color: selected ? DirectorColors.primaryBlue : DirectorColors.chipBlueBg,
                             borderRadius: BorderRadius.circular(18),
                           ),
                           child: Text(
@@ -127,9 +150,7 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
-                              color: selected
-                                  ? Colors.white
-                                  : DirectorColors.primaryBlue,
+                              color: selected ? Colors.white : DirectorColors.primaryBlue,
                             ),
                           ),
                         ),
@@ -143,6 +164,7 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
                         child: _buildTextField(
                           label: 'Branch manager email',
                           hint: 'manager@school.edu',
+                          controller: _managerEmailController,
                         ),
                       ),
                       const SizedBox(width: 14),
@@ -152,47 +174,28 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
                           children: [
                             const Text(
                               'Permission preset',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textDark,
-                              ),
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: DirectorColors.textDark),
                             ),
                             const SizedBox(height: 6),
                             Container(
                               height: 42,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: DirectorColors.inputBorder,
-                                ),
+                                border: Border.all(color: DirectorColors.inputBorder),
                               ),
                               child: DropdownButtonHideUnderline(
                                 child: DropdownButton<String>(
                                   value: _selectedPreset,
                                   isExpanded: true,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: DirectorColors.textDark,
-                                  ),
+                                  style: const TextStyle(fontSize: 13, color: DirectorColors.textDark),
                                   items: const [
-                                    DropdownMenuItem(
-                                      value: 'Branch Manager (default)',
-                                      child: Text('Branch Manager (default)'),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'Limited Access',
-                                      child: Text('Limited Access'),
-                                    ),
+                                    DropdownMenuItem(value: 'Branch Manager (default)', child: Text('Branch Manager (default)')),
+                                    DropdownMenuItem(value: 'Limited Access', child: Text('Limited Access')),
                                   ],
                                   onChanged: (v) {
-                                    if (v != null) {
-                                      setState(() => _selectedPreset = v);
-                                    }
+                                    if (v != null) setState(() => _selectedPreset = v);
                                   },
                                 ),
                               ),
@@ -206,25 +209,17 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
                   Row(
                     children: [
                       ElevatedButton(
-                        onPressed: () {},
+                        onPressed: _submitting ? null : _submit,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: DirectorColors.primaryBlue,
                           foregroundColor: Colors.white,
                           elevation: 0,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 12,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                        child: const Text(
-                          'Create branch',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        child: Text(
+                          _submitting ? 'Creating...' : 'Create branch',
+                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -234,21 +229,10 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
                           backgroundColor: DirectorColors.chipBlueBg,
                           foregroundColor: DirectorColors.primaryBlue,
                           elevation: 0,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 12,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                        child: const Text(
-                          'Cancel',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        child: const Text('Cancel', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
                       ),
                     ],
                   ),
@@ -265,30 +249,14 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
                 children: [
                   const Text(
                     'What happens next',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: DirectorColors.textDark,
-                    ),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: DirectorColors.textDark),
                   ),
                   const SizedBox(height: 16),
-                  _buildStepRow(
-                    title: 'Branch is created',
-                    subtitle: 'It appears in Branches right away',
-                    step: 'Step 1',
-                  ),
+                  _buildStepRow(title: 'Branch is created', subtitle: 'It appears in Branches right away', step: 'Step 1'),
                   const Divider(height: 22, color: DirectorColors.divider),
-                  _buildStepRow(
-                    title: 'Manager is invited',
-                    subtitle: 'They get an email to set a password',
-                    step: 'Step 2',
-                  ),
+                  _buildStepRow(title: 'Manager is invited', subtitle: 'Assign or invite the manager account', step: 'Step 2'),
                   const Divider(height: 22, color: DirectorColors.divider),
-                  _buildStepRow(
-                    title: 'Manager completes setup',
-                    subtitle: 'Then sends you their first requests',
-                    step: 'Step 3',
-                  ),
+                  _buildStepRow(title: 'Manager completes setup', subtitle: 'Then sends you their first requests', step: 'Step 3'),
                 ],
               ),
             ),
@@ -298,18 +266,15 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
     );
   }
 
-  Widget _buildTextField({required String label, required String hint}) {
+  Widget _buildTextField({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: DirectorColors.textDark,
-          ),
-        ),
+        Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: DirectorColors.textDark)),
         const SizedBox(height: 6),
         Container(
           height: 42,
@@ -319,21 +284,13 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
             border: Border.all(color: DirectorColors.inputBorder),
           ),
           child: TextField(
-            style: const TextStyle(
-              fontSize: 13.5,
-              color: DirectorColors.textDark,
-            ),
+            controller: controller,
+            style: const TextStyle(fontSize: 13.5, color: DirectorColors.textDark),
             decoration: InputDecoration(
               hintText: hint,
-              hintStyle: const TextStyle(
-                fontSize: 13,
-                color: DirectorColors.textMuted,
-              ),
+              hintStyle: const TextStyle(fontSize: 13, color: DirectorColors.textMuted),
               border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             ),
           ),
         ),
@@ -341,41 +298,20 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
     );
   }
 
-  Widget _buildStepRow({
-    required String title,
-    required String subtitle,
-    required String step,
-  }) {
+  Widget _buildStepRow({required String title, required String subtitle, required String step}) {
     return Row(
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: DirectorColors.textDark,
-                ),
-              ),
+              Text(title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: DirectorColors.textDark)),
               const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: DirectorColors.textMuted,
-                ),
-              ),
+              Text(subtitle, style: const TextStyle(fontSize: 11.5, color: DirectorColors.textMuted)),
             ],
           ),
         ),
-        DirectorPill(
-          text: step,
-          bgColor: DirectorColors.chipBlueBg,
-          textColor: DirectorColors.primaryBlue,
-        ),
+        DirectorPill(text: step, bgColor: DirectorColors.chipBlueBg, textColor: DirectorColors.primaryBlue),
       ],
     );
   }

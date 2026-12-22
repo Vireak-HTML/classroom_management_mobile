@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
 
 class WebSignInScreen extends StatefulWidget {
   const WebSignInScreen({super.key});
@@ -10,6 +11,7 @@ class WebSignInScreen extends StatefulWidget {
 class _WebSignInScreenState extends State<WebSignInScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  bool _submitting = false;
 
   static const Color _bgColor = Color(0xFFF6F8FC);
   static const Color _primaryBlue = Color(0xFF0052CC);
@@ -23,6 +25,31 @@ class _WebSignInScreenState extends State<WebSignInScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _signIn() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    if (email.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter your email and password.')),
+      );
+      return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      await ApiService.instance.login(email: email, password: password);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacementNamed('/director/dashboard');
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override
@@ -70,6 +97,7 @@ class _WebSignInScreenState extends State<WebSignInScreen> {
                       label: 'Email address',
                       hint: 'director@school.edu',
                       controller: _emailController,
+                      onSubmitted: (_) => _signIn(),
                     ),
                     const SizedBox(height: 14),
                     _buildTextField(
@@ -77,12 +105,13 @@ class _WebSignInScreenState extends State<WebSignInScreen> {
                       hint: 'Enter your password',
                       controller: _passwordController,
                       obscureText: true,
+                      onSubmitted: (_) => _signIn(),
                     ),
                     const SizedBox(height: 8),
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
-                        onPressed: () {},
+                        onPressed: () => Navigator.of(context).pushNamed('/forgot-password'),
                         style: TextButton.styleFrom(
                           padding: EdgeInsets.zero,
                           minimumSize: Size.zero,
@@ -103,7 +132,7 @@ class _WebSignInScreenState extends State<WebSignInScreen> {
                       width: double.infinity,
                       height: 44,
                       child: ElevatedButton(
-                        onPressed: () => Navigator.of(context).pushReplacementNamed('/director/dashboard'),
+                        onPressed: _submitting ? null : _signIn,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _primaryBlue,
                           foregroundColor: Colors.white,
@@ -112,13 +141,22 @@ class _WebSignInScreenState extends State<WebSignInScreen> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                        child: const Text(
-                          'Sign in',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        child: _submitting
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Sign in',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -126,7 +164,13 @@ class _WebSignInScreenState extends State<WebSignInScreen> {
                       width: double.infinity,
                       height: 44,
                       child: ElevatedButton(
-                        onPressed: () => Navigator.of(context).pushReplacementNamed('/director/dashboard'),
+                        onPressed: () {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Google sign-in is not configured yet. Please sign in with email and password.'),
+                            ),
+                          );
+                        },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _lightBlueBg,
                           foregroundColor: _primaryBlue,
@@ -227,6 +271,7 @@ class _WebSignInScreenState extends State<WebSignInScreen> {
     required String hint,
     required TextEditingController controller,
     bool obscureText = false,
+    ValueChanged<String>? onSubmitted,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -250,6 +295,7 @@ class _WebSignInScreenState extends State<WebSignInScreen> {
           child: TextField(
             controller: controller,
             obscureText: obscureText,
+            onSubmitted: onSubmitted,
             style: const TextStyle(fontSize: 13.5, color: _textDark),
             decoration: InputDecoration(
               hintText: hint,

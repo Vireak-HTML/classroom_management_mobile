@@ -1,423 +1,176 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
+import '../services/browser.dart';
+import 'director_add_staff_screen.dart';
 import 'director_shell.dart';
+import 'director_widgets.dart';
 
-class DirectorTeacherProfileScreen extends StatelessWidget {
+class DirectorTeacherProfileScreen extends StatefulWidget {
   const DirectorTeacherProfileScreen({super.key});
 
   @override
+  State<DirectorTeacherProfileScreen> createState() => _DirectorTeacherProfileScreenState();
+}
+
+class _DirectorTeacherProfileScreenState extends State<DirectorTeacherProfileScreen> with ApiScreen {
+  Map<String, dynamic> _staff = {};
+
+  @override
+  Future<VoidCallback> fetch() async {
+    final id = routeId(context);
+    if (id == null) throw const ApiException(404, 'Open a profile from the Staff page first.');
+    final staff = await ApiService.instance.getStaffMember(id);
+    return () => _staff = staff;
+  }
+
+  Future<void> _edit() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => DirectorAddStaffScreen(staff: _staff)),
+    );
+    if (mounted) load(quiet: true);
+  }
+
+  /// Every class counts the same, whatever its size.
+  num? _average(List<Map<String, dynamic>> classes, String key) {
+    final values = classes.map((c) => asNum(c[key])).whereType<num>().toList();
+    if (values.isEmpty) return null;
+    return values.reduce((a, b) => a + b) / values.length;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final ready = _staff.isNotEmpty;
+    final email = '${_staff['email'] ?? ''}';
+    final subject = textOr(_staff['subject'], humanizeRole(_staff['role'] as String?));
+
     return DirectorShell(
       activeNav: 'Staff',
-      title: 'Ms. Chen',
-      subtitle: 'Mathematics · Phnom Penh Central',
-      headerAction: ElevatedButton(
-        onPressed: () {},
-        style: ElevatedButton.styleFrom(
-          backgroundColor: DirectorColors.primaryBlue,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        child: const Text(
-          'Message',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 1,
-            child: DirectorCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Profile',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: DirectorColors.textDark,
+      title: ready ? textOr(_staff['name']) : 'Staff profile',
+      subtitle: ready ? '$subject · ${relationName(_staff['branch'], 'No branch')}' : 'Staff / Profile',
+      headerAction: email.isEmpty
+          ? null
+          : DirectorButton('Email', onPressed: () => submit(() async => openEmail(email))),
+      child: content(() {
+        final classes = asMaps(_staff['teaching_classes']);
+        final leave = asMaps(_staff['leave_requests']);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DirectorCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const DirectorHeading('Profile'),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        DirectorInitials(textOr(_staff['name']), radius: 26, fontSize: 16),
+                        const SizedBox(width: 12),
+                        statusPillFor(asBool(_staff['on_leave']) ? 'on_leave' : 'active'),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Row(
+                    const SizedBox(height: 20),
+                    DirectorInfo('Email', textOr(email)),
+                    DirectorInfo('Phone', textOr(_staff['phone'])),
+                    DirectorInfo('Role', humanizeRole(_staff['role'] as String?)),
+                    DirectorInfo('Started', dateText(_staff['start_date'])),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: DirectorButton.soft('Edit profile', onPressed: _edit),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 18),
+            Expanded(
+              flex: 2,
+              child: Column(
+                children: [
+                  DirectorCardRow(
                     children: [
-                      CircleAvatar(
-                        radius: 26,
-                        backgroundColor: DirectorColors.chipBlueBg,
-                        child: Text(
-                          'MC',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: DirectorColors.primaryBlue,
-                          ),
-                        ),
+                      DirectorStatCard(label: 'Classes', value: '${classes.length}', note: 'now teaching'),
+                      DirectorStatCard(
+                        label: 'Attendance',
+                        value: percentText(_average(classes, 'attendance_rate')),
+                        note: 'average across classes',
                       ),
-                      SizedBox(width: 12),
-                      DirectorPill(
-                        text: 'Active',
-                        bgColor: DirectorColors.greenBg,
-                        textColor: DirectorColors.greenText,
+                      DirectorStatCard(
+                        label: 'Avg class grade',
+                        value: percentText(_average(classes, 'average_grade')),
+                        note: 'average across classes',
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
-                  _buildInfoField('Email', '[ms.chen@school.edu]'),
-                  _buildInfoField('Phone', '[Add phone number]'),
-                  _buildInfoField('Started', '[Month Year]'),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 42,
-                    child: ElevatedButton(
-                      onPressed: () {},
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: DirectorColors.chipBlueBg,
-                        foregroundColor: DirectorColors.primaryBlue,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                  const SizedBox(height: 18),
+                  DirectorCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const DirectorHeading('Classes'),
+                        const SizedBox(height: 14),
+                        DirectorTable(
+                          columns: const [
+                            (label: 'Class', flex: 3),
+                            (label: 'Students', flex: 2),
+                            (label: 'Avg grade', flex: 2),
+                            (label: 'Attendance', flex: 3),
+                          ],
+                          emptyMessage: 'Not teaching any classes.',
+                          rows: [
+                            for (final c in classes)
+                              DirectorTableRow([
+                                Text(textOr(c['name']), style: kCellBoldStyle),
+                                Text('${asInt(c['students_count']) ?? 0}', style: kCellStyle),
+                                Text(percentText(c['average_grade']), style: kCellStyle),
+                                DirectorPercentCell(c['attendance_rate']),
+                              ]),
+                          ],
                         ),
-                      ),
-                      child: const Text(
-                        'Edit profile',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  DirectorCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const DirectorHeading('Leave history'),
+                        const SizedBox(height: 14),
+                        DirectorTable(
+                          columns: const [
+                            (label: 'Request', flex: 3),
+                            (label: 'Dates', flex: 3),
+                            (label: 'Requested by', flex: 2),
+                            (label: 'Status', flex: 2),
+                          ],
+                          emptyMessage: 'No leave requests.',
+                          rows: [
+                            for (final l in leave)
+                              DirectorTableRow([
+                                Text(textOr(l['title']), style: kCellBoldStyle),
+                                Text(
+                                  l['needed_until'] == null
+                                      ? dateText(l['needed_from'])
+                                      : '${dateText(l['needed_from'])} to ${dateText(l['needed_until'])}',
+                                  style: kCellStyle,
+                                ),
+                                Text(relationName(l['requester']), style: kCellStyle),
+                                statusPillFor(l['status'] as String?),
+                              ]),
+                          ],
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(width: 18),
-          Expanded(
-            flex: 2,
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: DirectorCard(
-                        padding: const EdgeInsets.all(18),
-                        child: const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Classes',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              '5',
-                              style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                color: DirectorColors.textDark,
-                              ),
-                            ),
-                            SizedBox(height: 8),
-                            Text(
-                              'this term',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: DirectorCard(
-                        padding: const EdgeInsets.all(18),
-                        child: const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Attendance',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              '98%',
-                              style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                color: DirectorColors.textDark,
-                              ),
-                            ),
-                            SizedBox(height: 8),
-                            DirectorPill(
-                              text: '+1 pt',
-                              bgColor: DirectorColors.greenBg,
-                              textColor: DirectorColors.greenText,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: DirectorCard(
-                        padding: const EdgeInsets.all(18),
-                        child: const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Avg class grade',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              '88%',
-                              style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                color: DirectorColors.textDark,
-                              ),
-                            ),
-                            SizedBox(height: 8),
-                            DirectorPill(
-                              text: '+2 pts',
-                              bgColor: DirectorColors.greenBg,
-                              textColor: DirectorColors.greenText,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                DirectorCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Classes',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      const Row(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: Text(
-                              'CLASS',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              'STUDENTS',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              'AVG GRADE',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 3,
-                            child: Text(
-                              'ATTENDANCE',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Divider(height: 18, color: DirectorColors.divider),
-                      _buildClassRow('Advanced Mathematics', '24', '91%', 0.97),
-                      const Divider(height: 12, color: DirectorColors.divider),
-                      _buildClassRow('Algebra 2', '22', '82%', 0.93),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-                const DirectorCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Leave history',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textDark,
-                        ),
-                      ),
-                      Divider(height: 22, color: DirectorColors.divider),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Teacher leave, Nov 12 to 14',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: DirectorColors.textDark,
-                                  ),
-                                ),
-                                SizedBox(height: 2),
-                                Text(
-                                  'Requested by Branch Manager A',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: DirectorColors.textMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          DirectorPill(
-                            text: 'Pending',
-                            bgColor: DirectorColors.amberBg,
-                            textColor: DirectorColors.amberText,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInfoField(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11.5,
-              color: DirectorColors.textMuted,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-              color: DirectorColors.textDark,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildClassRow(
-    String name,
-    String students,
-    String avg,
-    double att,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 3,
-            child: Text(
-              name,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: DirectorColors.textDark,
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: Text(
-              students,
-              style: const TextStyle(
-                fontSize: 13,
-                color: DirectorColors.textDark,
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: Text(
-              avg,
-              style: const TextStyle(
-                fontSize: 13,
-                color: DirectorColors.textDark,
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Row(
-              children: [
-                Expanded(child: DirectorProgressBar(progress: att)),
-                const SizedBox(width: 10),
-                Text(
-                  '${(att * 100).round()}%',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: DirectorColors.textDark,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+          ],
+        );
+      }),
     );
   }
 }

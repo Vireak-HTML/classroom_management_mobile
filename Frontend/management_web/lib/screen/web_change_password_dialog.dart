@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
 
 Future<bool?> showWebChangePasswordDialog(BuildContext context) {
   return showDialog<bool>(
@@ -20,6 +21,8 @@ class _WebChangePasswordDialogState extends State<WebChangePasswordDialog> {
   final TextEditingController _currentController = TextEditingController();
   final TextEditingController _newController = TextEditingController();
   final TextEditingController _confirmController = TextEditingController();
+  bool _submitting = false;
+  String? _error;
 
   static const Color _primaryBlue = Color(0xFF0052CC);
   static const Color _lightBlueBg = Color(0xFFD6E4FF);
@@ -33,6 +36,43 @@ class _WebChangePasswordDialogState extends State<WebChangePasswordDialog> {
     _newController.dispose();
     _confirmController.dispose();
     super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final current = _currentController.text;
+    final next = _newController.text;
+    final confirm = _confirmController.text;
+    if (current.isEmpty || next.length < 8 || next != confirm) {
+      setState(() {
+        if (current.isEmpty) {
+          _error = 'Enter your current password.';
+        } else if (next.length < 8) {
+          _error = 'New password must be at least 8 characters.';
+        } else {
+          _error = 'New passwords do not match.';
+        }
+      });
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await ApiService.instance.changePassword(
+        currentPassword: current,
+        newPassword: next,
+        confirmPassword: confirm,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override
@@ -66,7 +106,7 @@ class _WebChangePasswordDialogState extends State<WebChangePasswordDialog> {
               const SizedBox(height: 14),
               _buildPasswordField(
                 label: 'New password',
-                hint: 'Enter new password',
+                hint: 'At least 8 characters',
                 controller: _newController,
               ),
               const SizedBox(height: 14),
@@ -75,12 +115,19 @@ class _WebChangePasswordDialogState extends State<WebChangePasswordDialog> {
                 hint: 'Re-enter new password',
                 controller: _confirmController,
               ),
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _error!,
+                  style: const TextStyle(fontSize: 12.5, color: Color(0xFFB91C1C)),
+                ),
+              ],
               const SizedBox(height: 20),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   ElevatedButton(
-                    onPressed: () => Navigator.of(context).pop(false),
+                    onPressed: _submitting ? null : () => Navigator.of(context).pop(false),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _lightBlueBg,
                       foregroundColor: _primaryBlue,
@@ -103,7 +150,7 @@ class _WebChangePasswordDialogState extends State<WebChangePasswordDialog> {
                   ),
                   const SizedBox(width: 10),
                   ElevatedButton(
-                    onPressed: () => Navigator.of(context).pop(true),
+                    onPressed: _submitting ? null : _submit,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _primaryBlue,
                       foregroundColor: Colors.white,
@@ -116,9 +163,9 @@ class _WebChangePasswordDialogState extends State<WebChangePasswordDialog> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                    child: const Text(
-                      'Update password',
-                      style: TextStyle(
+                    child: Text(
+                      _submitting ? 'Updating...' : 'Update password',
+                      style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),

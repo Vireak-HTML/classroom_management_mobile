@@ -71,6 +71,7 @@ class _DirectorAskInfoDialogState extends State<DirectorAskInfoDialog> {
                 ),
                 child: TextField(
                   controller: _questionController,
+                  onChanged: (_) => setState(() {}),
                   maxLines: null,
                   expands: true,
                   textAlignVertical: TextAlignVertical.top,
@@ -111,8 +112,10 @@ class _DirectorAskInfoDialogState extends State<DirectorAskInfoDialog> {
                   ),
                   const SizedBox(width: 10),
                   ElevatedButton(
-                    onPressed: () => Navigator.of(context)
-                        .pop(_questionController.text.trim()),
+                    onPressed: _questionController.text.trim().isEmpty
+                        ? null
+                        : () => Navigator.of(context)
+                            .pop(_questionController.text.trim()),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _primaryBlue,
                       foregroundColor: Colors.white,
