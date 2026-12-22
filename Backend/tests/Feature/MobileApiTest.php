@@ -75,7 +75,7 @@ class MobileApiTest extends TestCase
     public function test_everything_except_auth_and_health_requires_a_token(): void
     {
         $this->get('/api/v1/staff')->assertUnauthorized(); // also without an Accept: application/json header
-        $public = ['api/health', 'api/v1/auth/register', 'api/v1/auth/login', 'api/v1/auth/two-factor', 'api/v1/auth/forgot-password', 'api/v1/auth/reset-password'];
+        $public = ['api/health', 'api/v1', 'api/v1/auth/register', 'api/v1/auth/login', 'api/v1/auth/two-factor', 'api/v1/auth/forgot-password', 'api/v1/auth/reset-password'];
         foreach (app('router')->getRoutes() as $route) {
             if (str_starts_with($route->uri(), 'api/') && ! in_array($route->uri(), $public, true)) {
                 $this->assertContains('auth:sanctum', $route->gatherMiddleware(), $route->uri());

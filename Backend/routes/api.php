@@ -35,6 +35,9 @@ Route::get('/health', function () {
 
 // Versioned API routes (resolves to: /api/v1/...)
 Route::prefix('v1')->group(function () {
+    // For someone who opens the address itself in a browser
+    Route::get('/', fn () => response()->json(['name' => 'ClassMaster API', 'version' => 'v1', 'status' => 'ok']));
+
     // Public Auth (rate limited to protect against brute-force / spam, see AppServiceProvider)
     Route::middleware('throttle:auth')->group(function () {
         Route::post('/auth/register', [AuthController::class, 'register']);
