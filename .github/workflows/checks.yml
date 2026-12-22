@@ -84,7 +84,8 @@ jobs:
         if: matrix.app == 'mobile_app'
         with:
           distribution: temurin
-          java-version: '17'
+          # Android's lint needs 21 or newer. This is the version Android Studio brings along.
+          java-version: '25'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
