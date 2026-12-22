@@ -7,24 +7,14 @@ use App\Models\AttendanceRecord;
 use App\Models\SchoolClass;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class AttendanceController extends Controller
 {
     private function authorizeAttendanceView(Request $request, SchoolClass $schoolClass): void
     {
-        $user = $request->user();
-        $allowed = match ($user->role) {
-            'school_director' => true,
-            'branch_manager' => (int) $schoolClass->branch_id === (int) $user->branch_id,
-            'teacher' => (int) $schoolClass->teacher_id === (int) $user->id,
-            'student' => $schoolClass->students()->where('users.id', $user->id)->exists(),
-            default => false,
-        };
-
-        if (! $allowed) {
-            abort(403, 'Forbidden for this class.');
-        }
+        abort_unless($schoolClass->isVisibleTo($request->user()), 403, 'Forbidden for this class.');
     }
 
     public function index(Request $request, SchoolClass $schoolClass): JsonResponse
@@ -71,13 +61,14 @@ class AttendanceController extends Controller
             return response()->json(['message' => 'One or more students are not enrolled in this class.'], 422);
         }
 
-        DB::transaction(function () use ($data, $schoolClass, $request) {
+        $date = Carbon::parse($data['attendance_date'])->startOfDay();
+        DB::transaction(function () use ($data, $date, $schoolClass, $request) {
             foreach ($data['records'] as $row) {
                 AttendanceRecord::updateOrCreate(
                     [
                         'school_class_id' => $schoolClass->id,
                         'student_id' => $row['student_id'],
-                        'attendance_date' => $data['attendance_date'],
+                        'attendance_date' => $date,
                     ],
                     [
                         'marked_by' => $request->user()->id,

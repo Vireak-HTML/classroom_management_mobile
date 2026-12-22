@@ -14,33 +14,12 @@ class SchoolClassController extends Controller
 {
     private function authorizeView(Request $request, SchoolClass $schoolClass): void
     {
-        $user = $request->user();
-        $allowed = match ($user->role) {
-            'school_director' => true,
-            'branch_manager' => (int) $schoolClass->branch_id === (int) $user->branch_id,
-            'teacher' => (int) $schoolClass->teacher_id === (int) $user->id,
-            'student' => $schoolClass->students()->where('users.id', $user->id)->exists(),
-            default => false,
-        };
-
-        if (! $allowed) {
-            abort(403, 'Forbidden for this class.');
-        }
+        abort_unless($schoolClass->isVisibleTo($request->user()), 403, 'Forbidden for this class.');
     }
 
     private function authorizeManage(Request $request, SchoolClass $schoolClass): void
     {
-        $user = $request->user();
-        $allowed = match ($user->role) {
-            'school_director' => true,
-            'branch_manager' => (int) $schoolClass->branch_id === (int) $user->branch_id,
-            'teacher' => (int) $schoolClass->teacher_id === (int) $user->id,
-            default => false,
-        };
-
-        if (! $allowed) {
-            abort(403, 'You do not have permission to manage this class.');
-        }
+        abort_unless($schoolClass->isManagedBy($request->user()), 403, 'You do not have permission to manage this class.');
     }
 
     private function generateUniqueClassCode(): string
@@ -57,7 +36,8 @@ class SchoolClassController extends Controller
         $user = $request->user();
         $classes = match ($user->role) {
             'teacher' => $user->teachingClasses()->with('teacher')->withCount('students')->get(),
-            'student' => $user->enrolledClasses()->with('teacher')->withCount('students')->get(),
+            'student' => $user->enrolledClasses()->with('teacher:id,name,avatar_url')->withCount('students')->get(),
+            'staff' => [],
             default => SchoolClass::with('teacher')
                 ->when($user->role === 'branch_manager', fn ($q) => $q->where('branch_id', $user->branch_id))
                 ->withCount('students')
@@ -101,23 +81,25 @@ class SchoolClassController extends Controller
             'class_code' => $this->generateUniqueClassCode(),
         ]);
 
-        return response()->json($schoolClass->load('teacher'), 201);
+        return response()->json($schoolClass->refresh()->load('teacher'), 201);
     }
 
     public function show(Request $request, SchoolClass $schoolClass): JsonResponse
     {
         $this->authorizeView($request, $schoolClass);
 
-        $relations = ['teacher', 'students', 'materials'];
         $user = $request->user();
         if ($user->role === 'student') {
             return response()->json($schoolClass->load([
-                ...$relations,
+                // Classmates and teachers: no contact or guardian details.
+                'teacher:id,name,avatar_url',
+                'students:users.id,name,avatar_url',
+                'materials',
                 'assignments' => fn ($q) => $q->where('status', 'published'),
             ]));
         }
 
-        return response()->json($schoolClass->load([...$relations, 'assignments']));
+        return response()->json($schoolClass->load(['teacher', 'students', 'materials', 'assignments']));
     }
 
     public function update(Request $request, SchoolClass $schoolClass): JsonResponse
@@ -134,6 +116,9 @@ class SchoolClassController extends Controller
             'repeat_days.*' => ['string', 'max:10'],
             'color' => ['nullable', 'string', 'max:20'],
             'is_archived' => ['sometimes', 'boolean'],
+            'allow_late_submissions' => ['sometimes', 'boolean'],
+            'notify_on_assignments' => ['sometimes', 'boolean'],
+            'show_grades_to_students' => ['sometimes', 'boolean'],
         ]);
 
         $schoolClass->update($data);

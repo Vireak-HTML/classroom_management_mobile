@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\SchoolMetrics;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -28,7 +29,7 @@ class StaffController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $staff = User::with('branch')
+        $staff = User::with('branch')->withCount('teachingClasses as classes_count')->withOnLeave()
             ->whereIn('role', self::STAFF_ROLES)
             ->when($user->role === 'branch_manager', fn ($q) => $q->where('branch_id', $user->branch_id))
             ->when($request->query('branch_id'), fn ($q, $b) => $q->where('branch_id', $b))
@@ -67,11 +68,20 @@ class StaffController extends Controller
         return response()->json($staff->load('branch'), 201);
     }
 
-    public function show(Request $request, User $staff): JsonResponse
+    public function show(Request $request, User $staff, SchoolMetrics $metrics): JsonResponse
     {
         $this->authorizeStaffAccess($request, $staff);
 
-        return response()->json($staff->load(['branch', 'teachingClasses']));
+        $staff = User::with([
+            'branch',
+            'teachingClasses' => fn ($q) => $q->withCount('students'),
+            'leaveRequests' => fn ($q) => $q->with('requester:id,name')->latest(),
+        ])->withOnLeave()->findOrFail($staff->id);
+
+        $stats = $metrics->forClasses($staff->teachingClasses->pluck('id'));
+        $staff->teachingClasses->each(fn ($class) => $class->forceFill($stats[$class->id]));
+
+        return response()->json($staff);
     }
 
     public function update(Request $request, User $staff): JsonResponse

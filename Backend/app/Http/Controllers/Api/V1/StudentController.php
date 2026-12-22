@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Term;
 use App\Models\User;
+use App\Services\SchoolMetrics;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -31,7 +33,7 @@ class StudentController extends Controller
         return $code;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, SchoolMetrics $metrics): JsonResponse
     {
         $user = $request->user();
         $students = User::with('branch')
@@ -41,7 +43,30 @@ class StudentController extends Controller
             ->when($request->query('grade_level'), fn ($q, $g) => $q->where('grade_level', $g))
             ->get();
 
-        return response()->json($students);
+        $stats = $metrics->forStudents($students->pluck('id'));
+
+        return response()->json($students->map(fn (User $s) => [...$s->toArray(), ...$stats[$s->id]]));
+    }
+
+    /** KPI tiles on the Students screen. */
+    public function summary(Request $request, SchoolMetrics $metrics): JsonResponse
+    {
+        $user = $request->user();
+        $branchId = $user->role === 'branch_manager' ? $user->branch_id : $request->query('branch_id');
+        $students = User::where('role', 'student')->when($branchId, fn ($q) => $q->where('branch_id', $branchId))->get(['id', 'created_at']);
+
+        $today = now()->toDateString();
+        $term = Term::whereDate('starts_at', '<=', $today)->whereDate('ends_at', '>=', $today)->first()
+            ?? Term::where('status', 'active')->first();
+        $stats = collect($metrics->forStudents($students->pluck('id')));
+        $grades = $stats->pluck('average_grade')->filter(fn ($grade) => $grade !== null);
+
+        return response()->json([
+            'enrolled' => $students->count(),
+            'new_this_term' => $term ? $students->filter(fn ($s) => $s->created_at?->gte($term->starts_at))->count() : 0,
+            'attendance_concerns' => $stats->filter(fn ($s) => $s['attendance_rate'] !== null && $s['attendance_rate'] < SchoolMetrics::ATTENDANCE_CONCERN)->count(),
+            'average_grade' => $grades->isNotEmpty() ? round($grades->avg(), 1) : null,
+        ]);
     }
 
     public function store(Request $request): JsonResponse
@@ -83,11 +108,16 @@ class StudentController extends Controller
         return response()->json($student->load('branch'), 201);
     }
 
-    public function show(Request $request, User $student): JsonResponse
+    public function show(Request $request, User $student, SchoolMetrics $metrics): JsonResponse
     {
         $this->authorizeStudentAccess($request, $student);
 
-        return response()->json($student->load(['branch', 'enrolledClasses', 'submissions', 'attendanceRecords']));
+        return response()->json([
+            ...$student->load(['branch', 'enrolledClasses', 'submissions', 'attendanceRecords'])->toArray(),
+            ...$metrics->forStudents([$student->id])[$student->id],
+            'grades_by_subject' => $metrics->subjectAverages(studentId: $student->id)
+                ->map(fn ($row) => ['subject' => $row->subject, 'average' => $row->average]),
+        ]);
     }
 
     public function update(Request $request, User $student): JsonResponse

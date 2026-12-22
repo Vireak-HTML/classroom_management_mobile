@@ -1,0 +1,357 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AppNotification;
+use App\Models\Assignment;
+use App\Models\AttendanceRecord;
+use App\Models\HelpArticle;
+use App\Models\SchoolClass;
+use App\Models\Submission;
+use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class MobileApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $teacher;
+
+    private User $student;
+
+    private User $classmate;
+
+    private SchoolClass $class;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo('2026-11-11 09:00:00'); // a Wednesday
+
+        $this->teacher = User::factory()->create(['role' => 'teacher', 'name' => 'Ms. Frizzle']);
+        $this->student = User::factory()->create(['role' => 'student', 'name' => 'Avery Anderson', 'guardian_phone' => '012345678']);
+        $this->classmate = User::factory()->create(['role' => 'student', 'name' => 'Chloe Kim', 'guardian_phone' => '098765432']);
+        $this->class = $this->makeClass($this->teacher);
+        $this->class->students()->attach([$this->student->id, $this->classmate->id]);
+    }
+
+    private function makeClass(User $teacher, array $attributes = []): SchoolClass
+    {
+        return SchoolClass::create([
+            'teacher_id' => $teacher->id, 'name' => 'AP Biology', 'subject' => 'Biology', 'class_code' => fake()->unique()->bothify('???###'),
+            'repeat_days' => ['Mon', 'Wed'], 'starts_at' => '10:00 AM', ...$attributes,
+        ])->refresh();
+    }
+
+    private function assignment(array $attributes = []): Assignment
+    {
+        return Assignment::create([
+            'school_class_id' => $this->class->id, 'created_by' => $this->teacher->id,
+            'title' => 'Photosynthesis Essay', 'points' => 50, 'due_at' => now()->addDay(), 'status' => 'published', ...$attributes,
+        ])->refresh();
+    }
+
+    private function graded(User $student, float $score, array $attributes = []): Submission
+    {
+        return Submission::create([
+            'assignment_id' => $this->assignment($attributes)->id, 'student_id' => $student->id,
+            'status' => 'graded', 'score' => $score, 'feedback' => 'Nice', 'submitted_at' => now(), 'graded_at' => now(),
+        ]);
+    }
+
+    private function as(User $user): static
+    {
+        return $this->actingAs($user, 'sanctum');
+    }
+
+    public function test_everything_except_auth_and_health_requires_a_token(): void
+    {
+        $public = ['api/health', 'api/v1/auth/register', 'api/v1/auth/login', 'api/v1/auth/forgot-password', 'api/v1/auth/reset-password'];
+        foreach (app('router')->getRoutes() as $route) {
+            if (str_starts_with($route->uri(), 'api/') && ! in_array($route->uri(), $public, true)) {
+                $this->assertContains('auth:sanctum', $route->gatherMiddleware(), $route->uri());
+            }
+        }
+    }
+
+    public function test_password_reset_flow(): void
+    {
+        Notification::fake();
+        $this->student->createToken('old phone');
+        $this->postJson('/api/v1/auth/forgot-password', ['email' => $this->student->email])->assertOk();
+
+        $token = null;
+        Notification::assertSentTo($this->student, ResetPassword::class, function ($mail) use (&$token) {
+            $token = $mail->token;
+
+            return str_starts_with($mail->toMail($this->student)->actionUrl, config('app.frontend_url').'/reset-password?token=');
+        });
+
+        $body = ['email' => $this->student->email, 'password' => 'new-password-1', 'password_confirmation' => 'new-password-1'];
+        $this->postJson('/api/v1/auth/reset-password', [...$body, 'token' => 'wrong'])->assertStatus(422);
+        $this->postJson('/api/v1/auth/reset-password', [...$body, 'token' => $token])->assertOk();
+        $this->assertSame(0, $this->student->tokens()->count());
+        $this->postJson('/api/v1/auth/login', ['email' => $this->student->email, 'password' => 'new-password-1'])->assertOk();
+    }
+
+    public function test_sessions_list_marks_the_current_device(): void
+    {
+        $login = ['email' => $this->teacher->email, 'password' => 'password'];
+        $this->postJson('/api/v1/auth/login', [...$login, 'device_name' => 'Pixel 9'])->assertOk();
+        $token = $this->postJson('/api/v1/auth/login', [...$login, 'device_name' => 'Chrome on Mac'])->json('token');
+
+        $sessions = collect($this->withToken($token)->getJson('/api/v1/account/sessions')->assertOk()->assertJsonCount(2)->json());
+        $this->assertSame('Chrome on Mac', $sessions->firstWhere('is_current', true)['device']);
+        $this->assertCount(1, $sessions->where('is_current', true));
+    }
+
+    public function test_uploads_and_avatar(): void
+    {
+        Storage::fake('public');
+        $this->as($this->student);
+        $this->post('/api/v1/uploads', ['file' => UploadedFile::fake()->create('guide.pdf', 100, 'application/pdf')], ['Accept' => 'application/json'])
+            ->assertCreated()->assertJsonPath('name', 'guide.pdf');
+        $this->assertCount(1, Storage::disk('public')->files("uploads/{$this->student->id}"));
+
+        $this->post('/api/v1/uploads', ['file' => UploadedFile::fake()->createWithContent('page.html', '<script>1</script>')], ['Accept' => 'application/json'])
+            ->assertStatus(422);
+
+        $png = UploadedFile::fake()->createWithContent('me.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
+        $this->assertNotNull($this->post('/api/v1/account/avatar', ['photo' => $png], ['Accept' => 'application/json'])->assertOk()->json('avatar_url'));
+        $this->deleteJson('/api/v1/account/avatar')->assertOk()->assertJsonPath('avatar_url', null);
+    }
+
+    public function test_class_lists_and_details_work_for_both_roles_without_leaking_guardian_details(): void
+    {
+        $this->as($this->teacher)->getJson('/api/v1/classes')->assertOk()->assertJsonCount(1)->assertJsonPath('0.students_count', 2);
+        $this->as($this->student)->getJson('/api/v1/classes')->assertOk()->assertJsonCount(1);
+
+        foreach (['', '/students'] as $path) {
+            $body = $this->as($this->student)->getJson("/api/v1/classes/{$this->class->id}{$path}")->assertOk()->getContent();
+            $this->assertStringContainsString('Chloe Kim', $body);
+            $this->assertStringNotContainsString('098765432', $body);
+            $this->assertStringNotContainsString($this->classmate->email, $body);
+        }
+    }
+
+    public function test_teacher_roster_sorts_and_summarises(): void
+    {
+        $this->graded($this->student, 48);
+        $this->graded($this->classmate, 30);
+        $this->assignment(['due_at' => now()->subDay()]); // missing for both
+
+        $url = "/api/v1/classes/{$this->class->id}/students";
+        $this->as($this->teacher)->getJson("$url?sort=grade_desc")->assertOk()
+            ->assertJsonPath('total', 2)
+            ->assertJsonPath('summary.class_average', 78)
+            ->assertJsonPath('students.0.name', 'Avery Anderson')
+            ->assertJsonPath('students.0.letter', 'A+')
+            ->assertJsonPath('students.0.missing_work', 1);
+        $this->getJson("$url?sort=attention")->assertJsonPath('students.0.name', 'Chloe Kim')->assertJsonPath('students.0.status', 'at_risk');
+        $this->getJson("$url?q=chloe")->assertJsonCount(1, 'students')->assertJsonPath('total', 2);
+        $this->getJson("$url/{$this->student->id}")->assertOk()
+            ->assertJsonPath('average_grade', 96)
+            ->assertJsonFragment(['status' => 'missing'])
+            ->assertJsonMissingPath('guardian_phone');
+    }
+
+    public function test_other_teachers_and_unenrolled_students_are_kept_out(): void
+    {
+        $assignment = $this->assignment();
+        $outsiders = [User::factory()->create(['role' => 'teacher']), User::factory()->create(['role' => 'student'])];
+        foreach ($outsiders as $outsider) {
+            foreach (['', '/students', '/overview', '/study-groups', '/attendance'] as $path) {
+                $this->as($outsider)->getJson("/api/v1/classes/{$this->class->id}{$path}")->assertForbidden();
+            }
+            $this->getJson("/api/v1/assignments/{$assignment->id}")->assertForbidden();
+        }
+
+        $this->as($this->student)->getJson("/api/v1/classes/{$this->class->id}/students/{$this->classmate->id}")->assertForbidden();
+        $this->as($outsiders[0])->patchJson("/api/v1/assignments/{$assignment->id}", ['title' => 'x'])->assertForbidden();
+        $this->as($outsiders[0])->postJson("/api/v1/classes/{$this->class->id}/invites", ['emails' => ['a@b.co']])->assertForbidden();
+    }
+
+    public function test_join_with_a_formatted_code(): void
+    {
+        $this->class->update(['class_code' => 'ABC123']);
+        $new = User::factory()->create(['role' => 'student']);
+
+        $this->as($new)->postJson('/api/v1/classes/join', ['class_code' => 'abc-123'])->assertOk()->assertJsonPath('students_count', 3);
+        $this->postJson('/api/v1/classes/join', ['class_code' => 'NOPE99'])->assertNotFound();
+        $this->class->update(['is_archived' => true]);
+        $this->postJson('/api/v1/classes/join', ['class_code' => 'ABC123'])->assertNotFound();
+        $this->as($this->teacher)->postJson('/api/v1/classes/join', ['class_code' => 'ABC123'])->assertForbidden();
+    }
+
+    public function test_invite_and_csv_import(): void
+    {
+        Mail::fake();
+        $known = User::factory()->create(['role' => 'student', 'email' => 'Known@School.edu']);
+        $this->as($this->teacher)->postJson("/api/v1/classes/{$this->class->id}/invites", [
+            'emails' => ['known@school.edu', 'new@school.edu', $this->teacher->email],
+        ])->assertOk()
+            ->assertJsonPath('enrolled.0.id', $known->id)
+            ->assertJsonPath('invited', ['new@school.edu'])
+            ->assertJsonPath('skipped', [mb_strtolower($this->teacher->email)]);
+        $this->assertSame(1, AppNotification::where('user_id', $known->id)->count());
+
+        $other = User::factory()->create(['role' => 'student', 'email' => 'other@school.edu']);
+        $csv = UploadedFile::fake()->createWithContent('students.csv', "\xEF\xBB\xBFName,Email\nOther,other@school.edu\nGhost,ghost@school.edu\n");
+        $this->post("/api/v1/classes/{$this->class->id}/students/import", ['file' => $csv], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('enrolled.0.id', $other->id)
+            ->assertJsonPath('not_registered', ['ghost@school.edu']);
+        $this->assertSame(4, $this->class->students()->count());
+    }
+
+    public function test_overview_for_teacher_and_student(): void
+    {
+        $this->assignment();
+        AttendanceRecord::create(['school_class_id' => $this->class->id, 'student_id' => $this->student->id, 'marked_by' => $this->teacher->id, 'attendance_date' => today(), 'status' => 'late']);
+        AttendanceRecord::create(['school_class_id' => $this->class->id, 'student_id' => $this->classmate->id, 'marked_by' => $this->teacher->id, 'attendance_date' => today(), 'status' => 'absent']);
+
+        $url = "/api/v1/classes/{$this->class->id}/overview";
+        $this->as($this->teacher)->getJson($url)->assertOk()
+            ->assertJsonPath('attendance_today', ['submitted' => true, 'present' => 1, 'total' => 2])
+            ->assertJsonPath('due_this_week', 1);
+        $this->as($this->classmate)->getJson($url)->assertOk()
+            ->assertJsonPath('absences', 1)->assertJsonPath('attendance_rate', 0)
+            ->assertJsonCount(1, 'up_next')->assertJsonMissingPath('class_average');
+    }
+
+    public function test_my_grades_and_the_hide_grades_setting(): void
+    {
+        $submission = $this->graded($this->student, 48);
+        $this->graded($this->classmate, 30);
+        $url = "/api/v1/classes/{$this->class->id}/my-grades";
+
+        $this->as($this->student)->getJson($url)->assertOk()
+            ->assertJsonPath('average_grade', 96)->assertJsonPath('completed', 1)->assertJsonPath('total', 2)
+            ->assertJsonPath('top_percent', 50)->assertJsonPath('term_progress.0.month', '2026-11');
+
+        $this->as($this->teacher)->patchJson("/api/v1/classes/{$this->class->id}", ['show_grades_to_students' => false])->assertOk();
+        $this->postJson("/api/v1/submissions/{$submission->id}/grade", ['score' => 47])->assertOk();
+
+        $this->as($this->student)->getJson($url)->assertJsonPath('average_grade', null)->assertJsonPath('recent', []);
+        $this->getJson("/api/v1/classes/{$this->class->id}/overview")->assertJsonPath('average_grade', null);
+        $this->getJson("/api/v1/assignments/{$submission->assignment_id}")->assertOk()->assertJsonMissingPath('submissions.0.score');
+        $this->assertStringNotContainsString('"score"', $this->getJson('/api/v1/assignments')->assertOk()->getContent());
+        $this->assertStringNotContainsString('47', AppNotification::where('user_id', $this->student->id)->where('type', 'grade')->value('body'));
+    }
+
+    public function test_draft_is_hidden_until_published_and_uses_class_defaults(): void
+    {
+        $this->class->update(['allow_late_submissions' => false]);
+        $id = $this->as($this->teacher)->postJson('/api/v1/assignments', [
+            'school_class_id' => $this->class->id, 'title' => 'Quiz', 'points' => 10, 'status' => 'draft',
+        ])->assertCreated()->assertJsonPath('allow_late_submissions', false)->json('id');
+
+        $this->as($this->student)->getJson("/api/v1/assignments/$id")->assertNotFound();
+        $this->assertSame(0, AppNotification::count());
+
+        $this->as($this->teacher)->patchJson("/api/v1/assignments/$id", ['title' => 'Quiz 4'])->assertOk();
+        $this->assertSame(0, AppNotification::count());
+        $this->patchJson("/api/v1/assignments/$id", ['status' => 'published'])->assertOk();
+        $this->patchJson("/api/v1/assignments/$id", ['title' => 'Quiz 5'])->assertOk();
+        $this->assertSame(2, AppNotification::count()); // once per student, not on later edits
+
+        $this->as($this->student)->postJson("/api/v1/assignments/$id/submit", ['file_url' => 'https://x.test/a.pdf'])->assertOk();
+        $this->as($this->teacher)->patchJson("/api/v1/assignments/$id", ['status' => 'draft'])->assertStatus(422);
+        $this->getJson('/api/v1/assignments')->assertJsonPath('0.turned_in_count', 1)->assertJsonPath('0.school_class.students_count', 2);
+        $this->getJson('/api/v1/assignments/summary')->assertOk()->assertJsonPath('to_grade', 1)->assertJsonPath('drafts', 0);
+    }
+
+    public function test_grade_report_and_csv_export(): void
+    {
+        $this->student->update(['name' => '=HYPERLINK("x")']);
+        $this->graded($this->student, 48);
+        $url = "/api/v1/classes/{$this->class->id}/grade-report";
+
+        $this->as($this->teacher)->getJson($url)->assertOk()->assertJsonCount(2)->assertJsonFragment(['grade_percent' => 96]);
+        $csv = $this->get("$url/export?format=csv&include_attendance=0")->assertOk()->streamedContent();
+        $this->assertStringContainsString("'=HYPERLINK", $csv);
+        $this->assertStringNotContainsString('attendance_percent', $csv);
+        $this->getJson("$url/export?format=pdf")->assertStatus(422);
+    }
+
+    public function test_calendar_feed(): void
+    {
+        $this->assignment(['due_at' => '2026-11-12 23:59:00']);
+        $this->as($this->student)->postJson('/api/v1/calendar-events', [
+            'title' => 'Club', 'type' => 'other', 'event_date' => '2026-11-04', 'starts_at' => '08:00 AM', 'repeat_rule' => 'weekly',
+        ])->assertCreated();
+        $this->postJson('/api/v1/calendar-events', ['title' => 'x', 'type' => 'other', 'event_date' => '2026-11-04', 'repeat_rule' => 'Every week'])->assertStatus(422);
+
+        $items = $this->getJson('/api/v1/calendar?start=2026-11-09&end=2026-11-15')->assertOk()->json('items');
+        $this->assertSame(
+            [['class', '2026-11-09'], ['event', '2026-11-11'], ['class', '2026-11-11'], ['assignment', '2026-11-12']],
+            array_map(fn ($i) => [$i['kind'], $i['date']], $items),
+        );
+        $this->getJson('/api/v1/calendar?start=2026-01-01&end=2026-12-31')->assertStatus(422);
+    }
+
+    public function test_study_groups(): void
+    {
+        $id = $this->as($this->student)->postJson("/api/v1/classes/{$this->class->id}/study-groups", ['name' => 'Lab Partners', 'meets_on' => 'Thursday'])
+            ->assertCreated()->assertJsonPath('members_count', 1)->json('id');
+        $this->as($this->classmate)->getJson("/api/v1/classes/{$this->class->id}/study-groups")->assertJsonPath('0.joined', false);
+        $this->postJson("/api/v1/study-groups/$id/join")->assertOk()->assertJsonPath('members_count', 2);
+        $this->deleteJson("/api/v1/study-groups/$id/join")->assertOk()->assertJsonPath('members_count', 1);
+        $this->as(User::factory()->create(['role' => 'student']))->postJson("/api/v1/study-groups/$id/join")->assertForbidden();
+    }
+
+    public function test_messaging_contacts_class_groups_and_unread_counts(): void
+    {
+        $contacts = $this->as($this->teacher)->getJson('/api/v1/contacts')->assertOk()->assertJsonCount(2, 'people')->assertJsonCount(1, 'classes');
+        $this->assertStringNotContainsString($this->student->email, $contacts->getContent());
+        $this->as($this->student)->getJson('/api/v1/contacts?q=friz')->assertJsonCount(1, 'people')->assertJsonPath('people.0.name', 'Ms. Frizzle');
+
+        $post = ['school_class_id' => $this->class->id, 'body' => 'Essay due today'];
+        $this->postJson('/api/v1/conversations', $post)->assertForbidden();
+        $id = $this->as($this->teacher)->postJson('/api/v1/conversations', $post)->assertCreated()->assertJsonCount(3, 'participants')->json('id');
+        $this->postJson('/api/v1/conversations', $post)->assertCreated()->assertJsonPath('id', $id);
+
+        $body = $this->as($this->student)->getJson('/api/v1/conversations')->assertJsonPath('0.unread_count', 2)->getContent();
+        $this->assertStringNotContainsString('098765432', $body);
+        $this->postJson("/api/v1/conversations/$id/read")->assertOk();
+        $this->getJson('/api/v1/conversations')->assertJsonPath('0.unread_count', 0);
+        $this->travel(1)->minutes();
+        $this->as($this->teacher)->postJson("/api/v1/conversations/$id/messages", ['body' => 'One more thing'])->assertCreated();
+        $this->getJson('/api/v1/conversations')->assertJsonPath('0.unread_count', 0); // own messages are not unread
+        $this->as($this->student)->getJson('/api/v1/conversations')->assertJsonPath('0.unread_count', 1);
+        $this->postJson('/api/v1/conversations', ['recipient_id' => $this->teacher->id, 'body' => 'Can I resubmit?'])->assertCreated();
+        $this->postJson('/api/v1/conversations', ['body' => 'nobody'])->assertStatus(422);
+    }
+
+    public function test_notifications_read_all_only_touches_own(): void
+    {
+        foreach ([$this->student, $this->student, $this->classmate] as $user) {
+            AppNotification::create(['user_id' => $user->id, 'title' => 't', 'body' => 'b']);
+        }
+        $this->as($this->student)->postJson('/api/v1/notifications/read-all')->assertOk()->assertJsonPath('marked_read', 2);
+        $this->assertSame(1, AppNotification::whereNull('read_at')->count());
+    }
+
+    public function test_help_articles(): void
+    {
+        $article = HelpArticle::create(['category' => 'Attendance', 'title' => 'How do I take attendance?', 'content' => 'Open your class.']);
+        HelpArticle::create(['category' => 'Classes', 'title' => 'Invite students', 'content' => 'Share the code.']);
+        $this->as($this->teacher)->getJson('/api/v1/support/help-articles?q=ATTEND')->assertJsonCount(1);
+        $this->postJson("/api/v1/support/help-articles/{$article->id}/feedback", ['helpful' => true])->assertOk();
+        $this->getJson("/api/v1/support/help-articles/{$article->id}")->assertJsonPath('helpful_count', 1);
+    }
+
+    public function test_attendance_can_be_edited_the_same_day(): void
+    {
+        $url = "/api/v1/classes/{$this->class->id}/attendance";
+        foreach (['present', 'absent'] as $status) {
+            $this->as($this->teacher)->postJson($url, ['attendance_date' => '2026-11-11', 'records' => [['student_id' => $this->student->id, 'status' => $status]]])->assertOk();
+        }
+        $this->getJson("$url?date=2026-11-11")->assertJsonPath('summary.absent', 1)->assertJsonPath('summary.present', 0);
+    }
+}

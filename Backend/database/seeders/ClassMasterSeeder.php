@@ -112,6 +112,7 @@ class ClassMasterSeeder extends Seeder
             ['view_finance', 'View finance', true, 'view_only'],
             ['edit_fee_structure', 'Edit fee structure', false, 'none'],
             ['send_announcements', 'Send announcements', true, 'own_branch'],
+            ['export_reports', 'Export reports', false, 'none'],
             ['manage_roles_permissions', 'Manage roles and permissions', false, 'none'],
         ];
 

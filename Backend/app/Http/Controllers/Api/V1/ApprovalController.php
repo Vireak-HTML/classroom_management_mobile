@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppNotification;
 use App\Models\Approval;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,6 +34,9 @@ class ApprovalController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'position_or_subject' => ['nullable', 'string', 'max:255'],
             'needed_from' => ['nullable', 'date'],
+            'needed_until' => ['nullable', 'date', 'after_or_equal:needed_from'],
+            // The teacher a leave request is about
+            'staff_id' => ['nullable', Rule::exists('users', 'id')->where('branch_id', $request->input('branch_id'))->whereIn('role', ['teacher', 'branch_manager', 'staff'])],
             'reason' => ['nullable', 'string'],
             'classes_affected' => ['nullable', 'integer', 'min:0'],
             'amount' => ['nullable', 'numeric', 'min:0'],
@@ -51,6 +55,23 @@ class ApprovalController extends Controller
         return response()->json($approval->load(['branch', 'requester']), 201);
     }
 
+    private function notifyRequester(Approval $approval): void
+    {
+        $outcome = match ($approval->status) {
+            'approved' => 'Approved',
+            'rejected' => 'Rejected',
+            default => 'More information needed',
+        };
+
+        AppNotification::create([
+            'user_id' => $approval->requested_by,
+            'type' => 'approval',
+            'title' => "{$outcome}: {$approval->title}",
+            'body' => $approval->director_note ?? 'The School Director reviewed your request.',
+            'data' => ['approval_id' => $approval->id],
+        ]);
+    }
+
     public function approve(Request $request, Approval $approval): JsonResponse
     {
         if (! in_array($approval->status, ['pending', 'needs_info'], true)) {
@@ -64,6 +85,8 @@ class ApprovalController extends Controller
             'director_note' => $data['director_note'] ?? null,
             'reviewed_at' => now(),
         ]);
+
+        $this->notifyRequester($approval);
 
         return response()->json($approval->load(['branch', 'requester']));
     }
@@ -82,6 +105,8 @@ class ApprovalController extends Controller
             'reviewed_at' => now(),
         ]);
 
+        $this->notifyRequester($approval);
+
         return response()->json($approval->load(['branch', 'requester']));
     }
 
@@ -98,6 +123,8 @@ class ApprovalController extends Controller
             'director_note' => $data['director_note'],
             'reviewed_at' => now(),
         ]);
+
+        $this->notifyRequester($approval);
 
         return response()->json($approval->load(['branch', 'requester']));
     }

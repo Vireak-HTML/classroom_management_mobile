@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Services\SchoolMetrics;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -87,17 +88,32 @@ class BranchController extends Controller
         return response()->json(['message' => 'Branch deleted.']);
     }
 
-    public function teachers(Request $request, Branch $branch): JsonResponse
+    public function teachers(Request $request, Branch $branch, SchoolMetrics $metrics): JsonResponse
     {
         $this->authorizeBranchAccess($request, $branch);
 
-        return response()->json($branch->users()->where('role', 'teacher')->get());
+        $teachers = $branch->users()->where('role', 'teacher')
+            ->with('teachingClasses:id,teacher_id')->withOnLeave()->orderBy('name')->get();
+        $classes = $metrics->forClasses($teachers->flatMap->teachingClasses->pluck('id'));
+
+        return response()->json($teachers->map(function ($teacher) use ($classes) {
+            $rates = $teacher->teachingClasses->map(fn ($c) => $classes[$c->id]['attendance_rate'])->filter(fn ($r) => $r !== null);
+
+            return [
+                ...$teacher->withoutRelations()->toArray(),
+                'classes_count' => $teacher->teachingClasses->count(),
+                'attendance_rate' => $rates->isNotEmpty() ? round($rates->avg(), 1) : null,
+            ];
+        }));
     }
 
-    public function students(Request $request, Branch $branch): JsonResponse
+    public function students(Request $request, Branch $branch, SchoolMetrics $metrics): JsonResponse
     {
         $this->authorizeBranchAccess($request, $branch);
 
-        return response()->json($branch->users()->where('role', 'student')->get());
+        $students = $branch->users()->where('role', 'student')->orderBy('name')->get();
+        $stats = $metrics->forStudents($students->pluck('id'));
+
+        return response()->json($students->map(fn ($student) => [...$student->toArray(), ...$stats[$student->id]]));
     }
 }

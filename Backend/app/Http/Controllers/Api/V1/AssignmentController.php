@@ -7,8 +7,13 @@ use App\Models\AppNotification;
 use App\Models\Assignment;
 use App\Models\SchoolClass;
 use App\Models\Submission;
+use App\Services\SchoolMetrics;
+use App\Support\Csv;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AssignmentController extends Controller
 {
@@ -34,10 +39,91 @@ class AssignmentController extends Controller
                 ->whereHas('schoolClass.students', fn ($q) => $q->where('users.id', $user->id))
                 ->with(['submissions' => fn ($q) => $q->where('student_id', $user->id)]),
             'branch_manager' => $query->whereHas('schoolClass', fn ($q) => $q->where('branch_id', $user->branch_id)),
+            'staff' => $query->whereRaw('1 = 0'),
             default => null,
         };
 
-        return response()->json($query->latest()->get());
+        if ($user->role === 'student') {
+            $assignments = $query->latest()->get();
+            $assignments->where('schoolClass.show_grades_to_students', false)
+                ->each(fn ($assignment) => $assignment->submissions->each(fn ($s) => $this->hideGrades($s)));
+
+            return response()->json($assignments);
+        }
+
+        // "18/24 turned in" on the assignment cards
+        return response()->json($query
+            ->with(['schoolClass' => fn ($q) => $q->withCount('students')])
+            ->withCount([
+                'submissions as turned_in_count' => fn ($q) => $q->whereIn('status', ['turned_in', 'late', 'graded']),
+                'submissions as to_grade_count' => fn ($q) => $q->whereIn('status', ['turned_in', 'late']),
+            ])
+            ->latest()->get());
+    }
+
+    /** Counters on the teacher's Assignments and Account screens. */
+    public function summary(Request $request): JsonResponse
+    {
+        $own = fn ($q) => $q->where('teacher_id', $request->user()->id);
+        $assignments = fn () => Assignment::whereHas('schoolClass', $own);
+        $submissions = fn () => Submission::whereHas('assignment.schoolClass', $own);
+
+        return response()->json([
+            'to_grade' => $submissions()->whereIn('status', ['turned_in', 'late'])->count(),
+            'graded' => $submissions()->where('status', 'graded')->count(),
+            'graded_this_week' => $submissions()->where('status', 'graded')->where('graded_at', '>=', now()->startOfWeek())->count(),
+            'due_today' => $assignments()->where('status', 'published')->whereDate('due_at', now()->toDateString())->count(),
+            'drafts' => $assignments()->where('status', 'draft')->count(),
+        ]);
+    }
+
+    public function show(Request $request, Assignment $assignment): JsonResponse
+    {
+        $user = $request->user();
+        $schoolClass = $assignment->schoolClass;
+        abort_unless($schoolClass->isVisibleTo($user), 403, 'Forbidden for this assignment.');
+
+        if ($user->role === 'student') {
+            abort_if($assignment->status !== 'published', 404, 'Assignment not found.');
+            $assignment->load(['submissions' => fn ($q) => $q->where('student_id', $user->id)]);
+            if (! $schoolClass->show_grades_to_students) {
+                $assignment->submissions->each(fn ($s) => $this->hideGrades($s));
+            }
+        }
+
+        return response()->json($assignment);
+    }
+
+    /** Edits an assignment or publishes a draft. */
+    public function update(Request $request, Assignment $assignment): JsonResponse
+    {
+        $this->authorizeClassTeacher($request, $assignment->schoolClass);
+        $data = $request->validate([
+            'title' => ['sometimes', 'string', 'max:255'],
+            'instructions' => ['nullable', 'string'],
+            'points' => ['sometimes', 'integer', 'min:1'],
+            'due_at' => ['nullable', 'date'],
+            'attachment_url' => ['nullable', 'string', 'max:500'],
+            'google_doc_url' => ['nullable', 'url:http,https', 'max:500'],
+            'allow_late_submissions' => ['sometimes', 'boolean'],
+            'notify_students' => ['sometimes', 'boolean'],
+            'status' => ['sometimes', 'in:draft,published'],
+        ]);
+
+        $wasDraft = $assignment->status === 'draft';
+        if (! $wasDraft && ($data['status'] ?? null) === 'draft' && $assignment->submissions()->exists()) {
+            return response()->json(['message' => 'Students have already submitted work, so this cannot go back to a draft.'], 422);
+        }
+        if (isset($data['points']) && $assignment->submissions()->where('score', '>', $data['points'])->exists()) {
+            return response()->json(['message' => 'Points cannot be lower than a score already given.'], 422);
+        }
+
+        $assignment->update($data);
+        if ($wasDraft) {
+            $this->notifyPublished($assignment, $assignment->schoolClass);
+        }
+
+        return response()->json($assignment);
     }
 
     public function store(Request $request): JsonResponse
@@ -58,20 +144,17 @@ class AssignmentController extends Controller
         $schoolClass = SchoolClass::findOrFail($data['school_class_id']);
         $this->authorizeClassTeacher($request, $schoolClass);
 
-        $assignment = Assignment::create([...$data, 'created_by' => $request->user()->id]);
+        // Unset switches fall back to the class settings.
+        $assignment = Assignment::create([
+            'allow_late_submissions' => $schoolClass->allow_late_submissions,
+            'notify_students' => $schoolClass->notify_on_assignments,
+            'status' => 'published',
+            ...$data,
+            'created_by' => $request->user()->id,
+        ]);
 
-        if (($assignment->status ?? 'published') === 'published' && ($assignment->notify_students ?? true)) {
-            $students = $schoolClass->students()->get(['users.id']);
-            foreach ($students as $student) {
-                AppNotification::create([
-                    'user_id' => $student->id,
-                    'type' => 'assignment',
-                    'title' => "New assignment: {$assignment->title}",
-                    'body' => "Posted in {$schoolClass->name}.",
-                    'data' => ['assignment_id' => $assignment->id, 'school_class_id' => $schoolClass->id],
-                ]);
-            }
-        }
+        $this->notifyPublished($assignment, $schoolClass);
+
 
         return response()->json($assignment, 201);
     }
@@ -131,7 +214,7 @@ class AssignmentController extends Controller
             ]
         );
 
-        return response()->json($submission);
+        return response()->json($assignment->schoolClass->show_grades_to_students ? $submission : $this->hideGrades($submission));
     }
 
     public function unsubmitWork(Request $request, Assignment $assignment): JsonResponse
@@ -174,7 +257,9 @@ class AssignmentController extends Controller
             'user_id' => $submission->student_id,
             'type' => 'grade',
             'title' => "Graded: {$assignment->title}",
-            'body' => "Score: {$data['score']} / {$assignment->points}",
+            'body' => $assignment->schoolClass->show_grades_to_students
+                ? "Score: {$data['score']} / {$assignment->points}"
+                : 'Your work has been graded.',
             'data' => ['assignment_id' => $assignment->id, 'submission_id' => $submission->id],
         ]);
 
@@ -203,34 +288,67 @@ class AssignmentController extends Controller
         return response()->json(['reminded_count' => $missingStudents->count()]);
     }
 
-    public function gradeReport(Request $request, SchoolClass $schoolClass): JsonResponse
+    public function gradeReport(Request $request, SchoolClass $schoolClass, SchoolMetrics $metrics): JsonResponse
     {
         $this->authorizeClassTeacher($request, $schoolClass);
 
-        $students = $schoolClass->students()->get()->map(function ($student) use ($schoolClass) {
-            $submissions = Submission::with('assignment:id,points,school_class_id')
-                ->where('student_id', $student->id)
-                ->whereHas('assignment', fn ($q) => $q->where('school_class_id', $schoolClass->id))
-                ->whereNotNull('score')
-                ->get();
+        return response()->json($this->gradeReportRows($schoolClass, $metrics));
+    }
 
-            $totalEarned = (float) $submissions->sum('score');
-            $totalPossible = (float) $submissions->sum(fn ($s) => $s->assignment?->points ?? 0);
-            $gradePercent = $totalPossible > 0 ? round(($totalEarned / $totalPossible) * 100, 1) : null;
+    /** Export Grades sheet. */
+    public function exportGradeReport(Request $request, SchoolClass $schoolClass, SchoolMetrics $metrics): JsonResponse|StreamedResponse
+    {
+        $this->authorizeClassTeacher($request, $schoolClass);
+        $data = $request->validate([
+            'format' => ['required', 'in:pdf,xlsx,csv'],
+            'include_attendance' => ['nullable', 'boolean'],
+        ]);
 
-            $records = $student->attendanceRecords()->where('school_class_id', $schoolClass->id)->get();
-            $attRate = $records->count() > 0
-                ? round(($records->whereIn('status', ['present', 'late'])->count() / $records->count()) * 100)
-                : 100;
+        if ($data['format'] !== 'csv') {
+            return response()->json(['message' => 'Only CSV export is available right now.'], 422);
+        }
 
-            return [
-                'student_id' => $student->id,
-                'name' => $student->name,
-                'grade_percent' => $gradePercent,
-                'attendance_percent' => $attRate,
-            ];
-        });
+        $columns = ['student_id', 'name', 'grade_percent'];
+        if ($request->boolean('include_attendance', true)) {
+            $columns[] = 'attendance_percent';
+        }
 
-        return response()->json($students);
+        return Csv::download(Str::slug($schoolClass->name).'-grades.csv', $columns, $this->gradeReportRows($schoolClass, $metrics));
+    }
+
+    private function gradeReportRows(SchoolClass $schoolClass, SchoolMetrics $metrics): Collection
+    {
+        $students = $schoolClass->students()->orderBy('name')->get(['users.id', 'users.name']);
+        $stats = $metrics->forStudents($students->pluck('id'), $schoolClass->id);
+
+        return $students->map(fn ($student) => [
+            'student_id' => $student->id,
+            'name' => $student->name,
+            'grade_percent' => $stats[$student->id]['average_grade'],
+            'attendance_percent' => $stats[$student->id]['attendance_rate'] ?? 100,
+        ]);
+    }
+
+    private function notifyPublished(Assignment $assignment, SchoolClass $schoolClass): void
+    {
+        if ($assignment->status !== 'published' || ! $assignment->notify_students) {
+            return;
+        }
+
+        foreach ($schoolClass->students()->pluck('users.id') as $studentId) {
+            AppNotification::create([
+                'user_id' => $studentId,
+                'type' => 'assignment',
+                'title' => "New assignment: {$assignment->title}",
+                'body' => "Posted in {$schoolClass->name}.",
+                'data' => ['assignment_id' => $assignment->id, 'school_class_id' => $schoolClass->id],
+            ]);
+        }
+    }
+
+    /** Respects the "Show grades to students" class setting. */
+    private function hideGrades(Submission $submission): Submission
+    {
+        return $submission->makeHidden(['score', 'feedback']);
     }
 }

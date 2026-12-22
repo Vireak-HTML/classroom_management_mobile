@@ -8,6 +8,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
@@ -30,7 +32,7 @@ class AuthController extends Controller
             'branch_id' => $data['branch_id'] ?? null,
         ]);
 
-        $token = $user->createToken('classmaster-app')->plainTextToken;
+        $token = $user->createToken($this->deviceName($request))->plainTextToken;
 
         return response()->json(['user' => $user->load('branch'), 'token' => $token], 201);
     }
@@ -49,7 +51,7 @@ class AuthController extends Controller
         }
 
         // TODO: Enforce 2FA challenge here once your OTP/TOTP provider is configured.
-        $token = $user->createToken('classmaster-app')->plainTextToken;
+        $token = $user->createToken($this->deviceName($request))->plainTextToken;
 
         return response()->json(['user' => $user, 'token' => $token]);
     }
@@ -79,6 +81,69 @@ class AuthController extends Controller
         Password::sendResetLink($request->only('email'));
 
         return response()->json(['message' => 'If that email exists, a reset link has been sent.']);
+    }
+
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $credentials = $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'email'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $status = Password::reset($credentials, function (User $user, string $password) {
+            $user->update(['password' => $password]);
+            $user->tokens()->delete();
+        });
+
+        if ($status !== Password::PASSWORD_RESET) {
+            return response()->json(['message' => 'This reset link is invalid or has expired.'], 422);
+        }
+
+        return response()->json(['message' => 'Password reset. You can sign in now.']);
+    }
+
+    /** Active sessions list on the Security settings screen. */
+    public function sessions(Request $request): JsonResponse
+    {
+        $currentId = data_get($request->user()->currentAccessToken(), 'id');
+
+        return response()->json(
+            $request->user()->tokens()
+                ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                ->latest('last_used_at')->get()
+                ->map(fn ($token) => [
+                    'id' => $token->id,
+                    'device' => $token->name,
+                    'last_active_at' => $token->last_used_at ?? $token->created_at,
+                    'is_current' => $token->id === $currentId,
+                ])
+        );
+    }
+
+    public function updateAvatar(Request $request): JsonResponse
+    {
+        $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
+
+        $user = $request->user();
+        $disk = config('filesystems.uploads');
+        $path = $request->file('photo')->store("avatars/{$user->id}", $disk);
+        abort_if($path === false, 500, 'The photo could not be stored.');
+        $user->update(['avatar_url' => Storage::disk($disk)->url($path)]);
+
+        return response()->json($user->load('branch'));
+    }
+
+    public function removeAvatar(Request $request): JsonResponse
+    {
+        $request->user()->update(['avatar_url' => null]);
+
+        return response()->json($request->user()->load('branch'));
+    }
+
+    private function deviceName(Request $request): string
+    {
+        return Str::limit($request->string('device_name')->toString() ?: ($request->userAgent() ?? 'Unknown device'), 150);
     }
 
     public function changePassword(Request $request): JsonResponse

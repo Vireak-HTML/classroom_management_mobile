@@ -8,12 +8,66 @@ use App\Models\SchoolSetting;
 use App\Models\Term;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class SettingsController extends Controller
 {
     public function academicYears(): JsonResponse
     {
         return response()->json(AcademicYear::with('terms')->get());
+    }
+
+    public function storeAcademicYear(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'label' => ['required', 'string', 'max:50', 'unique:academic_years,label'],
+            'is_current' => ['sometimes', 'boolean'],
+        ]);
+
+        return response()->json($this->saveYear(new AcademicYear, $data), 201);
+    }
+
+    public function updateAcademicYear(Request $request, AcademicYear $academicYear): JsonResponse
+    {
+        $data = $request->validate([
+            'label' => ['sometimes', 'string', 'max:50', Rule::unique('academic_years', 'label')->ignore($academicYear->id)],
+            // The current year is changed by picking another one, not by clearing this.
+            'is_current' => ['sometimes', 'accepted'],
+        ]);
+
+        return response()->json($this->saveYear($academicYear, $data));
+    }
+
+    /** Keeps exactly one year marked as current. */
+    private function saveYear(AcademicYear $year, array $data): AcademicYear
+    {
+        return DB::transaction(function () use ($year, $data) {
+            $year->fill($data)->save();
+            if ($data['is_current'] ?? false) {
+                AcademicYear::whereKeyNot($year->id)->update(['is_current' => false]);
+            }
+
+            return $year->refresh()->load('terms');
+        });
+    }
+
+    public function updateTerm(Request $request, Term $term): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['sometimes', 'string', 'max:100'],
+            'starts_at' => ['sometimes', 'date'],
+            'ends_at' => ['sometimes', 'date'],
+            'status' => ['sometimes', 'in:active,upcoming,completed'],
+        ]);
+
+        $term->fill($data);
+        if ($term->ends_at->lte($term->starts_at)) {
+            return response()->json(['message' => 'The term must end after it starts.'], 422);
+        }
+        $term->save();
+
+        return response()->json($term);
     }
 
     public function storeTerm(Request $request): JsonResponse
