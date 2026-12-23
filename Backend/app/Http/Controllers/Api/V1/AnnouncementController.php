@@ -145,6 +145,9 @@ class AnnouncementController extends Controller
             if ($user->role === 'student' && (! in_array($announcement->audience, ['all_branches', 'students'], true) || $announcement->status !== 'sent')) {
                 abort(403, 'Forbidden for this announcement.');
             }
+            if ($user->role === 'student' && $announcement->school_class_id && ! $user->enrolledClasses()->whereKey($announcement->school_class_id)->exists()) {
+                abort(403, 'Forbidden for this announcement.');
+            }
         }
     }
 }
