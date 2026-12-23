@@ -130,6 +130,18 @@ class SchoolFlowsTest extends TestCase
         $this->patchJson("/api/v1/students/{$young->id}", ['email' => 'taken-over@example.test'])->assertStatus(422);
     }
 
+    public function test_a_teacher_who_has_not_signed_in_yet_can_be_invited_again(): void
+    {
+        $new = User::factory()->unverified()->create(['role' => 'teacher', 'branch_id' => $this->branch->id]);
+        $elsewhere = User::factory()->unverified()->create(['role' => 'teacher', 'branch_id' => $this->otherBranch->id]);
+        $this->as($this->manager)->postJson("/api/v1/staff/{$new->id}/invite")->assertOk();
+        $this->assertArrayHasKey('token', $this->inviteLink($new));
+        $this->postJson("/api/v1/staff/{$new->id}/invite")->assertStatus(429); // just sent
+        $this->postJson("/api/v1/staff/{$this->teacher->id}/invite")->assertStatus(422); // already signed up
+        $this->postJson("/api/v1/staff/{$elsewhere->id}/invite")->assertForbidden();
+        Notification::assertNotSentTo($elsewhere, AccountInvite::class);
+    }
+
     public function test_only_students_can_sign_up_and_joining_a_class_sets_their_branch(): void
     {
         $class = $this->makeClass();

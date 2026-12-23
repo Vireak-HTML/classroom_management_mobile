@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\FeeInvoice;
 use App\Models\Term;
 use App\Models\User;
 use App\Services\Invites;
@@ -152,6 +153,8 @@ class StudentController extends Controller
     public function destroy(Request $request, User $student): JsonResponse
     {
         $this->authorizeStudentAccess($request, $student);
+        // Removing the student would also delete their invoices and payments, and change the school's income.
+        abort_if(FeeInvoice::where('student_id', $student->id)->exists(), 422, 'This student has invoices, so they cannot be removed.');
         $student->delete();
 
         return response()->json(['message' => 'Student removed.']);

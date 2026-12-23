@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\AppNotification;
 use App\Models\Assignment;
 use App\Models\AttendanceRecord;
+use App\Models\Branch;
+use App\Models\CourseMaterial;
 use App\Models\HelpArticle;
 use App\Models\SchoolClass;
 use App\Models\Submission;
@@ -17,6 +19,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class MobileApiTest extends TestCase
@@ -391,5 +394,158 @@ class MobileApiTest extends TestCase
             $this->as($this->teacher)->postJson($url, ['attendance_date' => '2026-11-11', 'records' => [['student_id' => $this->student->id, 'status' => $status]]])->assertOk();
         }
         $this->getJson("$url?date=2026-11-11")->assertJsonPath('summary.absent', 1)->assertJsonPath('summary.present', 0);
+    }
+
+    // ── Account ──────────────────────────────────────────────────────────────
+
+    /** A request from one signed-in device. */
+    private function device(string $token, string $method, string $path, array $body = []): TestResponse
+    {
+        $this->app['auth']->forgetGuards(); // or the person of the previous request would still count
+
+        return $this->json($method, "/api/v1/$path", $body, ['Authorization' => "Bearer $token"]);
+    }
+
+    public function test_changing_the_password_signs_out_the_other_devices(): void
+    {
+        $phone = $this->student->createToken('phone')->plainTextToken;
+        $tablet = $this->student->createToken('tablet')->plainTextToken;
+        $body = ['current_password' => 'password', 'password' => 'new-password-1', 'password_confirmation' => 'new-password-1'];
+
+        $this->device($phone, 'POST', 'account/password', [...$body, 'current_password' => 'wrong'])->assertStatus(422);
+        $this->device($phone, 'POST', 'account/password', [...$body, 'password_confirmation' => 'typo'])->assertStatus(422);
+        $this->device($tablet, 'GET', 'auth/me')->assertOk();
+
+        $this->device($phone, 'POST', 'account/password', $body)->assertOk();
+        $this->device($tablet, 'GET', 'auth/me')->assertUnauthorized();
+        $this->device($phone, 'GET', 'auth/me')->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => $this->student->email, 'password' => 'password'])->assertUnauthorized();
+        $this->postJson('/api/v1/auth/login', ['email' => $this->student->email, 'password' => 'new-password-1'])->assertOk();
+    }
+
+    public function test_signing_out_of_one_device_or_all_of_them(): void
+    {
+        [$phone, $tablet, $laptop] = array_map(fn ($name) => $this->student->createToken($name)->plainTextToken, ['phone', 'tablet', 'laptop']);
+        $other = $this->teacher->createToken('phone')->plainTextToken;
+
+        $this->device($phone, 'POST', 'auth/logout')->assertOk();
+        $this->device($phone, 'GET', 'auth/me')->assertUnauthorized();
+        $this->device($tablet, 'GET', 'auth/me')->assertOk();
+
+        $this->device($tablet, 'POST', 'auth/logout-all')->assertOk();
+        $this->device($tablet, 'GET', 'auth/me')->assertUnauthorized();
+        $this->device($laptop, 'GET', 'auth/me')->assertUnauthorized();
+        $this->device($other, 'GET', 'auth/me')->assertOk();
+    }
+
+    public function test_preferences_are_kept(): void
+    {
+        $choices = ['appearance' => 'dark', 'language' => 'km', 'notification_preferences' => ['attendance_alerts' => false]];
+        $this->as($this->student)->patchJson('/api/v1/account/preferences', $choices)->assertOk();
+        $this->patchJson('/api/v1/account/preferences', ['appearance' => 'pink'])->assertStatus(422);
+        $this->as($this->student->fresh())->getJson('/api/v1/auth/me')->assertJson($choices);
+    }
+
+    // ── Classwork ────────────────────────────────────────────────────────────
+
+    public function test_work_can_be_replaced_or_taken_back_until_it_is_graded(): void
+    {
+        $url = "/api/v1/assignments/{$this->assignment()->id}/submit";
+        $this->as($this->student)->deleteJson($url)->assertNotFound();
+        $this->postJson($url, ['file_url' => 'https://x.test/a.pdf'])->assertOk();
+        $this->deleteJson($url)->assertOk();
+        $this->assertSame(0, Submission::count());
+
+        $this->postJson($url, ['file_url' => 'https://x.test/b.pdf'])->assertOk();
+        $this->postJson($url, ['file_url' => 'https://x.test/c.pdf'])->assertOk();
+        $id = Submission::sole()->id;
+        $this->as($this->teacher)->postJson("/api/v1/submissions/$id/grade", ['score' => 5, 'feedback' => 'Too short'])->assertOk();
+
+        // Sending it again would clear the "graded" mark, and with it the protection against taking it back.
+        $this->as($this->student)->postJson($url, ['file_url' => 'https://x.test/d.pdf'])->assertStatus(422);
+        $this->deleteJson($url)->assertStatus(422);
+        $this->assertDatabaseHas('submissions', ['id' => $id, 'status' => 'graded', 'score' => 5, 'feedback' => 'Too short', 'file_url' => 'https://x.test/c.pdf']);
+    }
+
+    public function test_the_teacher_sees_who_has_not_turned_in_and_reminds_only_them(): void
+    {
+        $url = "/api/v1/assignments/{$this->assignment()->id}";
+        $this->as($this->student)->postJson("$url/submit", ['google_doc_url' => 'https://docs.test/1'])->assertOk();
+
+        $list = $this->as($this->teacher)->getJson("$url/submissions")->assertOk()->assertJsonCount(2)->json();
+        $this->assertEquals([$this->student->id => 'turned_in', $this->classmate->id => 'missing'], array_column($list, 'status', 'student_id'));
+        $this->postJson("$url/remind-missing")->assertOk()->assertJsonPath('reminded_count', 1);
+        $this->assertSame([$this->classmate->id], AppNotification::where('type', 'assignment_missing')->pluck('user_id')->all());
+
+        $this->as(User::factory()->create(['role' => 'teacher']))->getJson("$url/submissions")->assertForbidden();
+        $this->postJson("$url/remind-missing")->assertForbidden();
+    }
+
+    public function test_the_teacher_adds_students_of_the_branch(): void
+    {
+        $new = User::factory()->create(['role' => 'student']);
+        $elsewhere = User::factory()->create(['role' => 'student', 'branch_id' => Branch::create(['name' => 'Kep', 'city' => 'Kep', 'address' => 'Beach Rd'])->id]);
+        $url = "/api/v1/classes/{$this->class->id}/students";
+
+        foreach ([$this->teacher, $elsewhere] as $wrong) { // nobody is added when one of them is wrong
+            $this->as($this->teacher)->postJson($url, ['student_ids' => [$new->id, $wrong->id]])->assertStatus(422);
+        }
+        $this->as(User::factory()->create(['role' => 'teacher']))->postJson($url, ['student_ids' => [$new->id]])->assertForbidden();
+        $this->assertSame(2, $this->class->students()->count());
+
+        $this->as($this->teacher)->postJson($url, ['student_ids' => [$new->id]])->assertOk()->assertJsonCount(3, 'students');
+    }
+
+    public function test_materials_are_listed_for_the_class_only(): void
+    {
+        CourseMaterial::create(['school_class_id' => $this->class->id, 'unit_name' => 'Unit 1', 'title' => 'Cells', 'type' => 'slides', 'file_url' => 'https://x.test/a.pdf']);
+        $url = "/api/v1/classes/{$this->class->id}/materials";
+        $this->as($this->student)->getJson($url)->assertOk()->assertJsonCount(1)->assertJsonPath('0.title', 'Cells');
+        $this->as(User::factory()->create(['role' => 'student']))->getJson($url)->assertForbidden();
+    }
+
+    public function test_only_its_own_teacher_can_delete_a_class(): void
+    {
+        $url = "/api/v1/classes/{$this->class->id}";
+        $this->as($this->student)->deleteJson($url)->assertForbidden();
+        $this->as(User::factory()->create(['role' => 'teacher']))->deleteJson($url)->assertForbidden();
+        $this->assertModelExists($this->class);
+        $this->as($this->teacher)->deleteJson($url)->assertOk();
+        $this->assertModelMissing($this->class);
+    }
+
+    // ── Private to one person ────────────────────────────────────────────────
+
+    public function test_calendar_events_belong_to_the_person_who_made_them(): void
+    {
+        $event = ['title' => 'Dentist', 'type' => 'other', 'event_date' => '2026-11-12'];
+        $id = $this->as($this->student)->postJson('/api/v1/calendar-events', $event)->assertCreated()->json('id');
+        $this->as($this->classmate)->getJson('/api/v1/calendar-events')->assertOk()->assertJsonCount(0);
+        $this->deleteJson("/api/v1/calendar-events/$id")->assertForbidden();
+        $this->as($this->student)->getJson('/api/v1/calendar-events')->assertJsonPath('0.id', $id);
+        $this->deleteJson("/api/v1/calendar-events/$id")->assertOk();
+        $this->getJson('/api/v1/calendar-events')->assertJsonCount(0);
+    }
+
+    public function test_only_the_people_in_a_conversation_can_open_it(): void
+    {
+        $id = $this->as($this->teacher)->postJson('/api/v1/conversations', ['recipient_id' => $this->student->id, 'body' => 'See me after class'])->assertCreated()->json('id');
+        $url = "/api/v1/conversations/$id";
+        $this->as($this->student)->getJson("$url/messages")->assertOk()->assertJsonCount(1)
+            ->assertJsonPath('0.body', 'See me after class')->assertJsonPath('0.sender.name', 'Ms. Frizzle')->assertJsonMissingPath('0.sender.email');
+
+        $this->as($this->classmate)->getJson("$url/messages")->assertForbidden();
+        $this->postJson("$url/messages", ['body' => 'Hi'])->assertForbidden();
+        $this->postJson("$url/read")->assertForbidden();
+    }
+
+    public function test_notifications_are_private(): void
+    {
+        [$own, $other] = array_map(fn (User $user) => AppNotification::create(['user_id' => $user->id, 'title' => 't', 'body' => 'b']), [$this->student, $this->classmate]);
+        $this->as($this->student)->getJson('/api/v1/notifications')->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $own->id);
+        $this->postJson("/api/v1/notifications/{$own->id}/read")->assertOk();
+        $this->postJson("/api/v1/notifications/{$other->id}/read")->assertForbidden();
+        $this->assertNotNull($own->fresh()->read_at);
+        $this->assertNull($other->fresh()->read_at);
     }
 }

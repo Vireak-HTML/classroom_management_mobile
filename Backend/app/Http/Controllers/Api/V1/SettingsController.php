@@ -99,7 +99,10 @@ class SettingsController extends Controller
         ]);
 
         foreach ($data as $key => $value) {
-            SchoolSetting::updateOrCreate(['key' => $key], ['value' => $value]);
+            $setting = SchoolSetting::firstOrNew(['key' => $key]);
+            // Settings left out of the request stay as they are. The grading scale is one list, so it is replaced.
+            $setting->value = $key === 'grading_scale' ? $value : [...($setting->value ?? []), ...$value];
+            $setting->save();
         }
 
         return response()->json(SchoolSetting::all()->pluck('value', 'key'));

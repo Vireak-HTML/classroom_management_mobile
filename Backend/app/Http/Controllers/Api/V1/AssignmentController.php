@@ -196,6 +196,11 @@ class AssignmentController extends Controller
             return response()->json(['message' => 'You are not enrolled in this class.'], 403);
         }
 
+        // Would undo the grade, and then the work could be withdrawn together with its score.
+        if ($assignment->submissions()->where('student_id', $user->id)->where('status', 'graded')->exists()) {
+            return response()->json(['message' => 'This work has already been graded.'], 422);
+        }
+
         $isLate = $assignment->due_at && now()->greaterThan($assignment->due_at);
         if ($isLate && ! $assignment->allow_late_submissions) {
             return response()->json(['message' => 'Late submissions are not allowed for this assignment.'], 422);
