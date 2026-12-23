@@ -10,6 +10,9 @@
       Blueprint from it and fill in the values it asks for. For `APP_KEY`
       paste the one from the `Backend/.env` that already uses the live database, and keep a copy. With
       another key, everyone who uses two-step verification is locked out.
+- [ ] **Vercel:** import the repository with `Frontend/management_web` as the **Root Directory**. `vercel.json` in that
+      folder does the rest. With another address than `https://classmaster-managementweb.vercel.app`, change
+      `FRONTEND_URL` and `CORS_ALLOWED_ORIGINS` in `render.yaml`. With another API address, set `API_BASE_URL` in Vercel.
 - [ ] **First account:** in `Backend/.env`, with the live database, set `SEED_DIRECTOR_EMAIL` and
       `SEED_DEFAULT_PASSWORD`. Run `php artisan db:seed --force`, sign in, change the password and clear
       `SEED_DEFAULT_PASSWORD`. The Director invites everyone else from the portal.
@@ -46,7 +49,7 @@ The app ID is `com.yourschool.classmaster`. It can't be changed once the app is 
 1. Open a pull request and wait for the checks.
 2. Save the database. Supabase's free plan makes no backups you can restore:
    `pg_dump "<session pooler connection string>" -Fc -n classmaster -f before-release.dump`
-3. Merge into `main`. Render deploys the API and the portal once the checks pass. The API updates the
+3. Merge into `main`. Render deploys the API once the checks pass, and Vercel the portal. The API updates the
    database tables when it starts (`RUN_MIGRATIONS`).
 4. Check, in this order:
    - [ ] `https://<api>/api/health` answers `"status": "ok"`
@@ -73,7 +76,8 @@ not been built or tried on an iPhone yet.
 
 ## Undo a release
 
-- **API or portal:** in Render open the service › Events › the last good deploy › Rollback. Migrations so
+- **Portal:** in Vercel open the project › Deployments › the last good one › Instant Rollback.
+- **API:** in Render open the service › Events › the last good deploy › Rollback. Migrations so
   far only add tables and columns, so the older version keeps working with the newer database.
 - **Database:** only when data is damaged. Stop the API first, because everything saved since the backup
   is lost: `pg_restore --clean --if-exists -n classmaster -d "<connection string>" before-release.dump`

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the management portal for a static host. Used by render.yaml.
+# Builds the management portal for a static host. Used by Frontend/management_web/vercel.json.
 # API_BASE_URL must be set, e.g. https://class-master-api.onrender.com/api
 set -euo pipefail
 

@@ -52,7 +52,7 @@ flutter run
 
 ## Checks
 
-GitHub runs these on every pull request and on `main`, and Render only deploys when they pass:
+GitHub runs these on every pull request and on `main`, and Render only deploys the API when they pass:
 
 ```bash
 cd Backend && vendor/bin/pint --test && php artisan test
