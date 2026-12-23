@@ -200,6 +200,7 @@ class PortalApiTest extends TestCase
         $this->assertSame('Phnom Penh Central', $attendance['data']['summary']['best_branch']['branch']);
         $this->assertSame('Siem Reap', $attendance['data']['summary']['lowest_branch']['branch']);
         $this->assertSame('2026-11-09', $attendance['data']['trend'][0]['week_of']);
+        $this->getJson("/api/v1/reports/{$attendance['id']}")->assertOk()->assertJsonPath('data.trend.0.week_of', '2026-11-09');
 
         $this->postJson('/api/v1/reports/export', ['report_type' => 'finance', 'format' => 'pdf'])->assertStatus(422);
         $this->postJson('/api/v1/reports/export', ['report_type' => 'finance', 'format' => 'csv'])->assertCreated()->assertJsonStructure(['download_path']);
@@ -229,10 +230,106 @@ class PortalApiTest extends TestCase
         $years = collect($this->getJson('/api/v1/settings/academic-years')->json());
         $this->assertSame([$id], $years->where('is_current', true)->pluck('id')->values()->all());
         $this->patchJson("/api/v1/settings/academic-years/$id", ['is_current' => false])->assertStatus(422);
+        $this->patchJson("/api/v1/settings/academic-years/$id", ['label' => '2027/28'])->assertOk()->assertJsonPath('label', '2027/28')->assertJsonPath('is_current', true);
+
+        $summer = ['academic_year_id' => $id, 'name' => 'Summer', 'starts_at' => '2028-07-03', 'ends_at' => '2028-07-28', 'status' => 'upcoming'];
+        $this->postJson('/api/v1/settings/terms', [...$summer, 'ends_at' => '2028-07-01'])->assertStatus(422);
+        $this->postJson('/api/v1/settings/terms', $summer)->assertCreated();
+        $this->assertDatabaseHas('terms', ['academic_year_id' => $id, 'name' => 'Summer']);
 
         $term = Term::where('name', 'Term 1')->first();
         $this->patchJson("/api/v1/settings/terms/{$term->id}", ['ends_at' => '2026-01-01'])->assertStatus(422);
         $this->patchJson("/api/v1/settings/terms/{$term->id}", ['ends_at' => '2026-12-20'])->assertOk();
         $this->as($this->manager)->patchJson("/api/v1/settings/terms/{$term->id}", ['name' => 'x'])->assertForbidden();
+        $this->postJson('/api/v1/settings/terms', $summer)->assertForbidden();
+        $this->patchJson("/api/v1/settings/academic-years/$id", ['label' => 'x'])->assertForbidden();
+    }
+
+    public function test_a_class_announcement_is_only_for_that_class(): void
+    {
+        $class = SchoolClass::where('branch_id', $this->branch->id)->first();
+        $schoolmate = User::factory()->create(['role' => 'student', 'branch_id' => $this->branch->id]);
+        $body = ['audience' => 'students', 'school_class_id' => $class->id, 'title' => 'Lab moved', 'message' => 'Room 4'];
+        $id = $this->as($this->director)->postJson('/api/v1/announcements', $body)->assertCreated()->json('id');
+
+        $this->as($schoolmate)->getJson('/api/v1/announcements')->assertOk()->assertJsonCount(0);
+        $this->getJson("/api/v1/announcements/$id")->assertForbidden();
+        $this->postJson("/api/v1/announcements/$id/read")->assertForbidden();
+
+        $this->as($this->student)->getJson("/api/v1/announcements/$id")->assertOk();
+        $this->postJson("/api/v1/announcements/$id/read")->assertOk();
+        $this->as($this->director)->getJson("/api/v1/announcements/$id")->assertJsonPath('delivery', ['delivered' => 1, 'read' => 1, 'not_read' => 0]);
+    }
+
+    private function invoice(): int
+    {
+        return $this->as($this->director)->postJson('/api/v1/finance/invoices', [
+            'branch_id' => $this->branch->id, 'student_id' => $this->student->id, 'title' => 'Term 1', 'amount' => 100, 'due_date' => '2026-12-01',
+        ])->assertCreated()->json('id');
+    }
+
+    public function test_a_paid_invoice_keeps_the_date_it_was_paid(): void
+    {
+        $url = "/api/v1/finance/invoices/{$this->invoice()}/pay";
+        $this->postJson($url, ['paid_amount' => 40])->assertJsonPath('paid_at', null);
+        $paidAt = $this->postJson($url, ['paid_amount' => 60])->assertJsonPath('status', 'paid')->json('paid_at');
+        $this->assertNotNull($paidAt);
+        $this->travel(10)->days();
+        $this->postJson($url, ['paid_amount' => 5])->assertOk()->assertJsonPath('paid_at', $paidAt);
+        $this->assertEquals(100, FeePayment::sum('amount'));
+    }
+
+    public function test_students_and_branches_with_invoices_cannot_be_deleted(): void
+    {
+        $this->postJson("/api/v1/finance/invoices/{$this->invoice()}/pay", ['paid_amount' => 100])->assertOk();
+        $this->deleteJson("/api/v1/branches/{$this->branch->id}")->assertStatus(422);
+        $this->as($this->manager)->deleteJson("/api/v1/students/{$this->student->id}")->assertStatus(422);
+        $this->assertModelExists($this->student);
+        $this->as($this->director)->getJson('/api/v1/finance/summary')->assertJsonPath('fees_collected', 100);
+
+        $new = User::factory()->create(['role' => 'student', 'branch_id' => $this->branch->id]);
+        $this->as($this->manager)->deleteJson("/api/v1/students/{$this->otherStudent->id}")->assertForbidden();
+        $this->deleteJson("/api/v1/students/{$this->teacher->id}")->assertNotFound();
+        $this->deleteJson("/api/v1/students/{$new->id}")->assertOk();
+        $this->assertModelMissing($new);
+    }
+
+    public function test_saving_one_school_setting_keeps_the_others(): void
+    {
+        $url = '/api/v1/settings/school';
+        $this->as($this->director)->putJson($url, ['security' => ['auto_sign_out_minutes' => 15]])->assertOk()
+            ->assertJsonPath('security', ['require_two_factor_for_branch_managers' => true, 'auto_sign_out_minutes' => 15]);
+        $this->putJson($url, ['security' => []])->assertJsonPath('security.require_two_factor_for_branch_managers', true);
+        $this->putJson($url, ['school_profile' => ['phone' => '012 345 678']])
+            ->assertJsonPath('school_profile.phone', '012 345 678')->assertJsonPath('school_profile.school_name', 'ClassMaster School');
+        // The grading scale is a list, so a shorter one replaces the old one.
+        $scale = [['grade' => 'Pass', 'min' => 50, 'max' => 100, 'meaning' => 'Passed'], ['grade' => 'Fail', 'min' => 0, 'max' => 49, 'meaning' => 'Failed']];
+        $this->putJson($url, ['grading_scale' => $scale])->assertJsonPath('grading_scale', $scale);
+
+        $this->as($this->manager)->putJson($url, ['security' => ['require_two_factor_for_branch_managers' => false]])->assertForbidden();
+    }
+
+    public function test_rejecting_a_request_needs_a_reason_and_is_final(): void
+    {
+        $id = $this->as($this->manager)->postJson('/api/v1/approvals', ['branch_id' => $this->branch->id, 'type' => 'budget', 'title' => 'New lab', 'amount' => 900])->assertCreated()->json('id');
+        $url = "/api/v1/approvals/$id";
+        $this->postJson("$url/reject", ['director_note' => 'x'])->assertForbidden();
+        $this->as($this->director)->postJson("$url/reject")->assertStatus(422);
+        $this->postJson("$url/reject", ['director_note' => 'Not this year'])->assertOk()->assertJsonPath('status', 'rejected');
+        $this->assertDatabaseHas('app_notifications', ['user_id' => $this->manager->id, 'title' => 'Rejected: New lab', 'body' => 'Not this year']);
+        $this->postJson("$url/approve")->assertStatus(422);
+    }
+
+    public function test_the_role_defaults_apply_to_every_manager(): void
+    {
+        $url = '/api/v1/roles-permissions';
+        $change = fn (string $key) => ['permissions' => [['permission_key' => $key, 'branch_manager_allowed' => false, 'branch_manager_scope' => 'none']]];
+        $this->as($this->manager)->putJson($url, $change('view_finance'))->assertForbidden();
+        $this->getJson('/api/v1/finance/summary')->assertOk();
+
+        $this->as($this->director)->putJson($url, $change('no_such_permission'))->assertStatus(422);
+        $row = collect($this->putJson($url, $change('view_finance'))->assertOk()->json())->firstWhere('permission_key', 'view_finance');
+        $this->assertFalse($row['branch_manager_allowed']);
+        $this->as($this->manager)->getJson('/api/v1/finance/summary')->assertForbidden();
     }
 }

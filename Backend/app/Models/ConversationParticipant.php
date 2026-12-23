@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ConversationParticipant extends Model
 {
-  protected $table = 'conversation_participants';
+    protected $table = 'conversation_participants';
 
     protected $fillable = [
         'conversation_id',

@@ -138,6 +138,8 @@ class BranchController extends Controller
 
     public function destroy(Branch $branch): JsonResponse
     {
+        // Deleting the branch would also delete its invoices and payments.
+        abort_if($branch->feeInvoices()->exists(), 422, 'This branch has invoices, so it cannot be deleted.');
         $branch->delete();
 
         return response()->json(['message' => 'Branch deleted.']);

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the management portal for a static host. Used by render.yaml.
-# API_BASE_URL must be set, e.g. https://class-master-api.onrender.com/api
+# API_BASE_URL must be set, e.g. https://classroom-management-mobile.onrender.com/api
 set -euo pipefail
 
 : "${API_BASE_URL:?Set API_BASE_URL to the API address, ending in /api}"

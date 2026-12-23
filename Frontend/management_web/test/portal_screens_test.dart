@@ -167,6 +167,44 @@ void main() {
     );
   });
 
+  testWidgets('changing the password sends it and says that it worked', (tester) async {
+    await openPortal(
+      tester,
+      role: 'branch_manager',
+      route: '/director/settings/security',
+      routes: {
+        'GET /settings/school': {'security': <String, Object?>{}},
+        'GET /account/sessions': <Object>[],
+        'POST /account/password': <String, Object?>{},
+      },
+      body: (requests) async {
+        Iterable<http.Request> sent() => requests.where((r) => r.url.path.endsWith('/account/password'));
+        Future<void> fillIn(List<String> values) async {
+          final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
+          for (var i = 0; i < values.length; i++) {
+            await tester.enterText(fields.at(i), values[i]);
+          }
+          await tester.tap(find.text('Update password'));
+          await tester.pumpAndSettle();
+        }
+
+        await tester.tap(find.text('Change password'));
+        await tester.pumpAndSettle();
+        await fillIn(['old-secret', 'new-secret-1', 'something-else']);
+        expect(find.text('New passwords do not match.'), findsOneWidget);
+        expect(sent(), isEmpty);
+
+        await fillIn(['old-secret', 'new-secret-1', 'new-secret-1']);
+        expect(jsonDecode(sent().single.body), {
+          'current_password': 'old-secret',
+          'password': 'new-secret-1',
+          'password_confirmation': 'new-secret-1',
+        });
+        expect(find.text('Your password was changed.'), findsOneWidget);
+      },
+    );
+  });
+
   testWidgets('security settings for a branch manager hide the school-wide switches', (tester) async {
     await openPortal(
       tester,

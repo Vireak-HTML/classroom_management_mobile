@@ -51,6 +51,11 @@ class _DirectorSettingsSecurityScreenState extends State<DirectorSettingsSecurit
     if (mounted) load(quiet: true); // the other sessions have ended
   }
 
+  Future<void> _changePassword() async {
+    final changed = await showWebChangePasswordDialog(context);
+    if (changed == true && mounted) showMessage(context, 'Your password was changed.');
+  }
+
   Future<String?> _askForCode(String title, String action) => askForText(
         context,
         title: title,
@@ -135,7 +140,7 @@ class _DirectorSettingsSecurityScreenState extends State<DirectorSettingsSecurit
                     ),
                     const SizedBox(height: 16),
                   ],
-                  DirectorButton.soft('Change password', onPressed: () => showWebChangePasswordDialog(context)),
+                  DirectorButton.soft('Change password', onPressed: _changePassword),
                 ],
               ),
             ),

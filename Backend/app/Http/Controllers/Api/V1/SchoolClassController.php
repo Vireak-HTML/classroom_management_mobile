@@ -202,55 +202,6 @@ class SchoolClassController extends Controller
 
         return response()->json($material, 201);
     }
-    public function updateMaterial(
-    Request $request,
-    SchoolClass $schoolClass,
-    CourseMaterial $material
-): JsonResponse {
-    if ((int) $schoolClass->teacher_id !== (int) $request->user()->id) {
-        abort(403, 'Only the class teacher can update materials.');
-    }
-
-    abort_unless(
-        (int) $material->school_class_id === (int) $schoolClass->id,
-        404,
-        'Material not found in this class.'
-    );
-
-    $data = $request->validate([
-        'unit_name' => ['sometimes', 'required', 'string', 'max:120'],
-        'title' => ['sometimes', 'required', 'string', 'max:255'],
-        'description' => ['sometimes', 'nullable', 'string'],
-        'type' => ['sometimes', 'required', 'in:reading,slides,video,handout,syllabus'],
-        'file_url' => ['sometimes', 'required', 'string', 'max:500'],
-    ]);
-
-    $material->update($data);
-
-    return response()->json($material->fresh());
-}
-
-public function destroyMaterial(
-    Request $request,
-    SchoolClass $schoolClass,
-    CourseMaterial $material
-): JsonResponse {
-    if ((int) $schoolClass->teacher_id !== (int) $request->user()->id) {
-        abort(403, 'Only the class teacher can delete materials.');
-    }
-
-    abort_unless(
-        (int) $material->school_class_id === (int) $schoolClass->id,
-        404,
-        'Material not found in this class.'
-    );
-
-    $material->delete();
-
-    return response()->json([
-        'message' => 'Course material deleted successfully.',
-    ]);
-}
 
     public function updateMaterial(Request $request, SchoolClass $schoolClass, CourseMaterial $material): JsonResponse
     {

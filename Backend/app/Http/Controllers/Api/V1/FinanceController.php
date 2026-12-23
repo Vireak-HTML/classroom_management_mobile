@@ -163,7 +163,7 @@ class FinanceController extends Controller
             $locked->update([
                 'paid_amount' => $newPaid,
                 'status' => $status,
-                'paid_at' => $status === 'paid' ? now() : $locked->paid_at,
+                'paid_at' => $locked->paid_at ?? ($status === 'paid' ? now() : null),
             ]);
 
             return $locked->fresh();
