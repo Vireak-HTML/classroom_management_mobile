@@ -126,7 +126,8 @@ class AuthController extends Controller
     public function forgotPassword(Request $request): JsonResponse
     {
         $request->validate(['email' => ['required', 'email']]);
-        Password::sendResetLink($request->only('email'));
+        // An error here would show which addresses have an account
+        rescue(fn () => Password::sendResetLink($request->only('email')));
 
         return response()->json(['message' => 'If that email exists, a reset link has been sent.']);
     }

@@ -72,6 +72,15 @@ class MobileApiTest extends TestCase
         return $this->actingAs($user, 'sanctum');
     }
 
+    public function test_a_password_reset_answers_the_same_for_everyone_while_email_is_down(): void
+    {
+        config(['mail.default' => 'brevo', 'services.brevo.key' => null]);
+        $known = $this->postJson('/api/v1/auth/forgot-password', ['email' => $this->student->email])->assertOk()->json();
+        $unknown = $this->postJson('/api/v1/auth/forgot-password', ['email' => 'nobody@school.test'])->assertOk()->json();
+
+        $this->assertSame($unknown, $known);
+    }
+
     public function test_everything_except_auth_and_health_requires_a_token(): void
     {
         $this->get('/api/v1/staff')->assertUnauthorized(); // also without an Accept: application/json header
