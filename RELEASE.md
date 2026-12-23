@@ -10,9 +10,11 @@
       Blueprint from it and fill in the values it asks for. For `APP_KEY`
       paste the one from the `Backend/.env` that already uses the live database, and keep a copy. With
       another key, everyone who uses two-step verification is locked out.
-- [ ] **Vercel:** import the repository with `Frontend/management_web` as the **Root Directory**. `vercel.json` in that
-      folder does the rest. With another address than `https://classmaster-managementweb.vercel.app`, change
-      `FRONTEND_URL` and `CORS_ALLOWED_ORIGINS` in `render.yaml`. With another API address, set `API_BASE_URL` in Vercel.
+      The two services in use were made by hand instead: the API `classroom_management_mobile`
+      (https://classroom-management-mobile.onrender.com) and the portal `classmaster-management-web`
+      (https://classmaster-management-web.onrender.com). They don't read `render.yaml`, so make every change to
+      it in Render's dashboard as well. Both need Auto-Deploy set to "After CI Checks Pass", and the portal needs
+      the `headers` from `render.yaml`.
 - [ ] **First account:** in `Backend/.env`, with the live database, set `SEED_DIRECTOR_EMAIL` and
       `SEED_DEFAULT_PASSWORD`. Run `php artisan db:seed --force`, sign in, change the password and clear
       `SEED_DEFAULT_PASSWORD`. The Director invites everyone else from the portal.
@@ -49,10 +51,10 @@ The app ID is `com.yourschool.classmaster`. It can't be changed once the app is 
 1. Open a pull request and wait for the checks.
 2. Save the database. Supabase's free plan makes no backups you can restore:
    `pg_dump "<session pooler connection string>" -Fc -n classmaster -f before-release.dump`
-3. Merge into `main`. Render deploys the API once the checks pass, and Vercel the portal. The API updates the
+3. Merge into `main`. Render deploys the API and the portal once the checks pass. The API updates the
    database tables when it starts (`RUN_MIGRATIONS`).
 4. Check, in this order:
-   - [ ] `https://<api>/api/health` answers `"status": "ok"`
+   - [ ] https://classroom-management-mobile.onrender.com/api/health answers `"status": "ok"`
    - [ ] The Director signs in on the portal and the dashboard shows data
    - [ ] An invite to your own address arrives, and its link opens the portal
    - [ ] A teacher signs in on a phone, opens a class and submits attendance
@@ -61,8 +63,8 @@ The app ID is `com.yourschool.classmaster`. It can't be changed once the app is 
 ### Android app
 
 1. In `Frontend/mobile_app/pubspec.yaml` raise the version. The number after `+` must always go up.
-2. In `Frontend/mobile_app/.env` set `API_BASE_URL` to the `https://` address of the API. A signed build
-   stops when it isn't one.
+2. In `Frontend/mobile_app/.env` set `API_BASE_URL=https://classroom-management-mobile.onrender.com`. A signed
+   build stops when it isn't an `https://` address.
 3. `flutter build appbundle --release`, then upload `build/app/outputs/bundle/release/app-release.aab`.
    Start with internal testing.
 
@@ -76,8 +78,7 @@ not been built or tried on an iPhone yet.
 
 ## Undo a release
 
-- **Portal:** in Vercel open the project › Deployments › the last good one › Instant Rollback.
-- **API:** in Render open the service › Events › the last good deploy › Rollback. Migrations so
+- **API or portal:** in Render open the service › Events › the last good deploy › Rollback. Migrations so
   far only add tables and columns, so the older version keeps working with the newer database.
 - **Database:** only when data is damaged. Stop the API first, because everything saved since the backup
   is lost: `pg_restore --clean --if-exists -n classmaster -d "<connection string>" before-release.dump`
