@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../widgets/ui.dart';
 
-const _updated = 'Last updated December 22, 2026';
+const _updated = 'Last updated December 23, 2026';
 
 const _terms = [
   (
@@ -28,12 +28,13 @@ const _privacy = [
   (
     'What is stored',
     'Your name, email address, phone number, student number and photo, and your classes, attendance, assignments, grades, '
-        'messages and uploaded files. For students, the school may add a guardian phone number.',
+        'messages and uploaded files. For students, the school may add school fees and a guardian email address and phone '
+        'number. The app also remembers the devices you sign in with, so you can sign them out.',
   ),
   (
     'Who can see it',
     'Teachers see the students in their own classes. Classmates see only names and photos. School Directors and Branch '
-        'Managers see school records such as attendance and grades. Messages are shown to the people in the conversation.',
+        'Managers see school records such as attendance, grades and fees. Messages are shown to the people in the conversation.',
   ),
   (
     'How it is kept',
