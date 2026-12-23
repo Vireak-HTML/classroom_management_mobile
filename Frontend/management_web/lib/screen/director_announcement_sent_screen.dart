@@ -1,11 +1,17 @@
 import 'package:material_ui/material_ui.dart';
+import 'director_announcements_screen.dart';
 import 'director_shell.dart';
+import 'director_widgets.dart';
 
 class DirectorAnnouncementSentScreen extends StatelessWidget {
   const DirectorAnnouncementSentScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final announcement = asMap(ModalRoute.of(context)?.settings.arguments);
+    final scheduled = announcement['status'] == 'scheduled';
+    final audience = announcementAudience(announcement);
+
     return DirectorShell(
       activeNav: 'Announcements',
       title: 'Announcements',
@@ -33,19 +39,22 @@ class DirectorAnnouncementSentScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 18),
-                const Text(
-                  'Announcement sent',
-                  style: TextStyle(
+                Text(
+                  scheduled ? 'Announcement saved' : 'Announcement sent',
+                  style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
                     color: DirectorColors.textDark,
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'Sent to all branches. You can see who has read it.',
+                Text(
+                  scheduled
+                      ? 'Planned for ${announcementTime(announcement)}. It does not go out by itself yet, '
+                          'so open it and choose "Send now" when it is time.'
+                      : 'Sent to: $audience. You can see how many people have read it.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 13,
                     color: DirectorColors.textMuted,
                   ),
@@ -55,7 +64,12 @@ class DirectorAnnouncementSentScreen extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     ElevatedButton(
-                      onPressed: () {},
+                      onPressed: announcement['id'] == null
+                          ? null
+                          : () => Navigator.of(context).pushReplacementNamed(
+                                '/director/announcements/detail',
+                                arguments: announcement['id'],
+                              ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: DirectorColors.primaryBlue,
                         foregroundColor: Colors.white,
@@ -78,7 +92,8 @@ class DirectorAnnouncementSentScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     ElevatedButton(
-                      onPressed: () {},
+                      onPressed: () => Navigator.of(context)
+                          .pushReplacementNamed('/director/announcements'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: DirectorColors.chipBlueBg,
                         foregroundColor: DirectorColors.primaryBlue,

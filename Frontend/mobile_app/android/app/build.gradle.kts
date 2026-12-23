@@ -1,11 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+fun properties(file: File) = Properties().apply { if (file.exists()) file.inputStream().use { load(it) } }
+
+// The key that signs store releases. It isn't in Git: see RELEASE.md.
+val signing = properties(rootProject.file("key.properties"))
+
 android {
-    namespace = "com.example.mobile_app"
+    namespace = "com.yourschool.classmaster"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,10 +22,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.mobile_app"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        // Can't be changed once the app is in a store.
+        applicationId = "com.yourschool.classmaster"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -29,13 +34,29 @@ android {
         versionName = flutter.versionName
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+    signingConfigs {
+        if (!signing.isEmpty) {
+            create("release") {
+                storeFile = rootProject.file(signing.getProperty("storeFile"))
+                storePassword = signing.getProperty("storePassword")
+                keyAlias = signing.getProperty("keyAlias")
+                keyPassword = signing.getProperty("keyPassword")
+            }
         }
     }
+
+    buildTypes {
+        release {
+            // Without the key a release build still runs on your own phone, but stores refuse it.
+            signingConfig = signingConfigs.getByName(if (signing.isEmpty) "debug" else "release")
+        }
+    }
+}
+
+// A build signed for the store must not point at a computer on the desk.
+if (!signing.isEmpty && gradle.startParameter.taskNames.any { it.contains("Release") }) {
+    val address = properties(rootProject.file("../.env")).getProperty("API_BASE_URL", "")
+    require(address.startsWith("https://")) { "Set API_BASE_URL in .env to the https:// address of the API before a release. It is '$address'." }
 }
 
 kotlin {

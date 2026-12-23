@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
 import 'director_shell.dart';
+import 'director_widgets.dart';
 
+/// School profile and grading scale.
 class DirectorSettingsScreen extends StatefulWidget {
   const DirectorSettingsScreen({super.key});
 
@@ -8,358 +11,147 @@ class DirectorSettingsScreen extends StatefulWidget {
   State<DirectorSettingsScreen> createState() => _DirectorSettingsScreenState();
 }
 
-class _DirectorSettingsScreenState extends State<DirectorSettingsScreen> {
-  String _selectedSection = 'School profile';
-  String _academicYear = '2026 to 2027';
+class _DirectorSettingsScreenState extends State<DirectorSettingsScreen> with ApiScreen {
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _phone = TextEditingController();
+  final _address = TextEditingController();
+  Map<String, dynamic> _profile = {};
+  List<Map<String, dynamic>> _gradingScale = [];
+  List<Map<String, dynamic>> _years = [];
+  int? _yearId;
 
-  static const _sections = [
-    'School profile',
-    'Academic year',
-    'Grading scale',
-    'Notifications',
-    'Security',
-  ];
+  @override
+  Future<VoidCallback> fetch() async {
+    final api = ApiService.instance;
+    final results = await Future.wait<Object>([api.getSchoolSettings(), api.getAcademicYears()]);
+    return () {
+      final settings = asMap(results[0]);
+      _profile = asMap(settings['school_profile']);
+      _gradingScale = asMaps(settings['grading_scale']);
+      _years = asMaps(results[1]);
+      _yearId = _currentYearId;
+      _name.text = textOr(_profile['school_name'], '');
+      _email.text = textOr(_profile['contact_email'], '');
+      _phone.text = textOr(_profile['phone'], '');
+      _address.text = textOr(_profile['address'], '');
+    };
+  }
 
-  static const _gradingScale = [
-    (grade: 'A', range: '90 to 100', meaning: 'Excellent'),
-    (grade: 'B', range: '80 to 89', meaning: 'Good'),
-    (grade: 'C', range: '70 to 79', meaning: 'Satisfactory'),
-    (grade: 'D', range: '60 to 69', meaning: 'Needs improvement'),
-    (grade: 'F', range: 'Below 60', meaning: 'Failing'),
-  ];
+  int? get _currentYearId => asInt(_years.where((y) => asBool(y['is_current'])).firstOrNull?['id']);
+
+  @override
+  void dispose() {
+    for (final c in [_name, _email, _phone, _address]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final api = ApiService.instance;
+    final year = _years.where((y) => asInt(y['id']) == _yearId).firstOrNull;
+    final saved = await submit(() async {
+      if (year != null && _yearId != _currentYearId) await api.setCurrentAcademicYear(_yearId!);
+      // The API replaces the whole profile, so keep any keys this form does not show.
+      await api.updateSchoolSettings({
+        'school_profile': {
+          ..._profile,
+          'school_name': _name.text.trim(),
+          'contact_email': _email.text.trim(),
+          'phone': _phone.text.trim(),
+          'address': _address.text.trim(),
+          if (year != null) 'academic_year': year['label'],
+        },
+      });
+    }, success: 'Settings saved.');
+    if (saved && mounted) load(quiet: true);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return DirectorShell(
-      activeNav: 'Settings',
-      title: 'Settings',
-      subtitle: 'School-wide preferences',
-      headerAction: ElevatedButton(
-        onPressed: () {},
-        style: ElevatedButton.styleFrom(
-          backgroundColor: DirectorColors.primaryBlue,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        child: const Text(
-          'Save changes',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 1,
-            child: DirectorCard(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.only(left: 8, bottom: 12),
-                    child: Text(
-                      'Settings',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: DirectorColors.textDark,
-                      ),
-                    ),
-                  ),
-                  ..._sections.map((section) {
-                    final selected = _selectedSection == section;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: InkWell(
-                        onTap: () => setState(() => _selectedSection = section),
-                        borderRadius: BorderRadius.circular(20),
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: selected
-                                ? DirectorColors.primaryBlue
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            section,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight:
-                                  selected ? FontWeight.w600 : FontWeight.w500,
-                              color: selected
-                                  ? Colors.white
-                                  : DirectorColors.textDark,
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 18),
-          Expanded(
-            flex: 3,
-            child: Column(
-              children: [
-                DirectorCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'School profile',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildTextField('School name', 'School name'),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: _buildTextField(
-                              'Contact email',
-                              'contact@school.edu',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildTextField('Phone', 'Add phone number'),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Academic year',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: DirectorColors.textDark,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Container(
-                                  height: 42,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: DirectorColors.inputBorder,
-                                    ),
-                                  ),
-                                  child: DropdownButtonHideUnderline(
-                                    child: DropdownButton<String>(
-                                      value: _academicYear,
-                                      isExpanded: true,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: DirectorColors.textDark,
-                                      ),
-                                      items: const [
-                                        DropdownMenuItem(
-                                          value: '2026 to 2027',
-                                          child: Text('2026 to 2027'),
-                                        ),
-                                        DropdownMenuItem(
-                                          value: '2025 to 2026',
-                                          child: Text('2025 to 2026'),
-                                        ),
-                                      ],
-                                      onChanged: (v) {
-                                        if (v != null) {
-                                          setState(() => _academicYear = v);
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      _buildTextField('Address', 'School address'),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-                DirectorCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Grading scale',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      const Row(
-                        children: [
-                          Expanded(
-                            flex: 1,
-                            child: Text(
-                              'GRADE',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              'RANGE',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              'MEANING',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: DirectorColors.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Divider(height: 18, color: DirectorColors.divider),
-                      ..._gradingScale.map((g) {
-                        return Column(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    flex: 1,
-                                    child: Text(
-                                      g.grade,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: DirectorColors.textDark,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      g.range,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: DirectorColors.textDark,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      g.meaning,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: DirectorColors.textDark,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Divider(
-                              height: 8,
-                              color: DirectorColors.divider,
-                            ),
-                          ],
-                        );
-                      }),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    final canEdit = ApiService.instance.isDirector;
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    return DirectorSettingsPage(
+      section: arg == 'Grading scale' ? 'Grading scale' : 'School profile',
+      onSave: canEdit && !busy && !loading && error == null ? _save : null,
+      child: content(() {
+        final profile = _profileCard(canEdit);
+        final grading = _gradingCard();
+        // Both cards share this page; the chosen section comes first.
+        return Column(
+          children: arg == 'Grading scale'
+              ? [grading, const SizedBox(height: 18), profile]
+              : [profile, const SizedBox(height: 18), grading],
+        );
+      }),
     );
   }
 
-  Widget _buildTextField(String label, String hint) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: DirectorColors.textDark,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          height: 42,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: DirectorColors.inputBorder),
-          ),
-          child: TextField(
-            style: const TextStyle(
-              fontSize: 13.5,
-              color: DirectorColors.textDark,
+  Widget _profileCard(bool canEdit) => DirectorCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const DirectorHeading('School profile'),
+            const SizedBox(height: 16),
+            DirectorCardRow(
+              children: [
+                DirectorTextField(label: 'School name', hint: 'School name', controller: _name, enabled: canEdit),
+                DirectorTextField(
+                  label: 'Contact email',
+                  hint: 'contact@school.edu',
+                  controller: _email,
+                  enabled: canEdit,
+                ),
+              ],
             ),
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: const TextStyle(
-                fontSize: 13,
-                color: DirectorColors.textMuted,
-              ),
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
+            const SizedBox(height: 14),
+            DirectorCardRow(
+              children: [
+                DirectorTextField(label: 'Phone', hint: 'Add phone number', controller: _phone, enabled: canEdit),
+                DirectorDropdown<int>(
+                  label: 'Academic year',
+                  hint: _years.isEmpty ? 'Add one under Academic year' : 'Choose',
+                  value: _yearId,
+                  items: [for (final y in _years) (value: asInt(y['id'])!, label: textOr(y['label']))],
+                  onChanged: canEdit ? (v) => setState(() => _yearId = v) : null,
+                ),
+              ],
             ),
-          ),
+            const SizedBox(height: 14),
+            DirectorTextField(label: 'Address', hint: 'School address', controller: _address, enabled: canEdit),
+          ],
         ),
-      ],
-    );
-  }
+      );
+
+  Widget _gradingCard() => DirectorCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const DirectorHeading('Grading scale'),
+            const SizedBox(height: 16),
+            DirectorTable(
+              columns: const [
+                (label: 'Grade', flex: 1),
+                (label: 'Range', flex: 2),
+                (label: 'Meaning', flex: 2),
+              ],
+              emptyMessage: 'No grading scale saved.',
+              rows: [
+                for (final g in _gradingScale)
+                  DirectorTableRow([
+                    Text(textOr(g['grade']), style: kCellBoldStyle),
+                    Text(
+                      (asNum(g['min']) ?? 0) == 0
+                          ? 'Below ${(asInt(g['max']) ?? 0) + 1}'
+                          : '${g['min']} to ${g['max']}',
+                      style: kCellStyle,
+                    ),
+                    Text(textOr(g['meaning']), style: kCellStyle),
+                  ]),
+              ],
+            ),
+          ],
+        ),
+      );
 }

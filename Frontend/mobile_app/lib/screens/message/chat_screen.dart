@@ -1,304 +1,256 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
-class ChatMessage {
-  final String text;
-  final String time;
-  final bool isMe;
+import '../../services/api.dart';
+import '../../services/data.dart';
+import '../../widgets/loads.dart';
+import '../../widgets/ui.dart';
+import 'inbox_screen.dart';
 
-  const ChatMessage({
-    required this.text,
-    required this.time,
-    required this.isMe,
-  });
-}
-
+/// Messages with one person or a class. Opened from the inbox with a [conversation], or from
+/// elsewhere with a [person] or, for its teacher, a [schoolClass].
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key});
+  const ChatScreen({this.conversation, this.person, this.schoolClass, super.key});
+
+  final Json? conversation;
+  final Json? person;
+  final Json? schoolClass;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
-  final TextEditingController _messageController = TextEditingController();
-  final ScrollController _scrollController = ScrollController();
+class _ChatScreenState extends State<ChatScreen> with Loads, Busy {
+  final _text = TextEditingController();
+  late Json? _conversation = widget.conversation;
+  List<Json> _messages = [];
+  Timer? _timer;
+  late final AppLifecycleListener _lifecycle;
 
-  final List<ChatMessage> _messages = [
-    const ChatMessage(
-      text: 'Can I resubmit my lab?',
-      time: '9:12 AM',
-      isMe: false,
-    ),
-    const ChatMessage(
-      text: 'Yes, you can resubmit until Friday.',
-      time: '9:20 AM',
-      isMe: true,
-    ),
-    const ChatMessage(
-      text: 'Thank you!',
-      time: '9:21 AM',
-      isMe: false,
-    ),
-  ];
-
-  static const Color _bgColor = Color(0xFFF6F8FC);
-  static const Color _primaryBlue = Color(0xFF0052CC);
-  static const Color _avatarBg = Color(0xFFD6E4FF);
-  static const Color _textDark = Color(0xFF0F172A);
-  static const Color _textMuted = Color(0xFF64748B);
-  static const Color _borderGray = Color(0xFFCBD5E1);
+  @override
+  void initState() {
+    super.initState();
+    _startChecking();
+    _lifecycle = AppLifecycleListener(onHide: () => _timer?.cancel(), onShow: _startChecking);
+  }
 
   @override
   void dispose() {
-    _messageController.dispose();
-    _scrollController.dispose();
+    _timer?.cancel();
+    _lifecycle.dispose();
+    _text.dispose();
     super.dispose();
   }
 
-  void _sendMessage() {
-    final text = _messageController.text.trim();
-    if (text.isEmpty) return;
-
-    setState(() {
-      _messages.add(
-        ChatMessage(
-          text: text,
-          time: 'Now',
-          isMe: true,
-        ),
-      );
-      _messageController.clear();
+  /// Messages aren't pushed to the phone, so an open chat looks for new ones.
+  void _startChecking() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (loaded && _conversation != null && !busy) reload(quiet: true);
     });
+  }
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
+  @override
+  Future<VoidCallback> fetch() async {
+    final conversation = _conversation ?? await _find();
+    if (conversation == null) return () {};
+    final path = '/conversations/${conversation['id']}';
+    final messages = asMaps(await Api.instance.get('$path/messages'));
+    if (messages.length > _messages.length) await Api.instance.post('$path/read');
+    return () {
+      _conversation = conversation;
+      _messages = messages;
+    };
+  }
+
+  /// The earlier conversation with this person or class, if there is one.
+  Future<Json?> _find() async {
+    final all = asMaps(await Api.instance.get('/conversations'));
+    return all.where((c) {
+      if (widget.schoolClass != null) return c['school_class_id'] == widget.schoolClass!['id'];
+      return c['school_class_id'] == null && asMaps(c['participants']).length == 2 && otherPerson(c)['id'] == widget.person?['id'];
+    }).firstOrNull;
+  }
+
+  Future<void> _send() async {
+    final text = _text.text.trim();
+    if (text.isEmpty) return;
+    final classId = widget.schoolClass?['id'] ?? _conversation?['school_class_id'];
+    final sent = await run(() async {
+      if (classId != null && Api.instance.isTeacher) {
+        // This way the group also includes students who joined since the last message.
+        _conversation = asMap(await Api.instance.post('/conversations', {'school_class_id': classId, 'body': text}));
+      } else if (_conversation == null) {
+        _conversation = asMap(await Api.instance.post('/conversations', {'recipient_id': widget.person!['id'], 'body': text}));
+      } else {
+        await Api.instance.post('/conversations/${_conversation!['id']}/messages', {'body': text});
       }
     });
+    if (!sent || !mounted) return;
+    _text.clear();
+    await reload(quiet: true);
+  }
+
+  String get _title {
+    if (_conversation != null) return conversationTitle(_conversation!);
+    return widget.schoolClass == null ? textOr(widget.person?['name']) : '${widget.schoolClass!['name']} · Class group';
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final isClass = widget.schoolClass != null || _conversation?['school_class_id'] != null;
+    final person = widget.person ?? (_conversation == null ? const <String, dynamic>{} : otherPerson(_conversation!));
+    final role = textOr(person['role']).replaceAll('_', ' ');
     return Scaffold(
-      backgroundColor: _bgColor,
-      body: SafeArea(
-        child: Column(
+      bottomNavigationBar: BottomArea(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            _buildHeader(context),
             Expanded(
-              child: ListView(
-                controller: _scrollController,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 4, bottom: 16),
-                    child: Center(
-                      child: Text(
-                        'Today',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                          color: _textMuted,
-                        ),
-                      ),
-                    ),
-                  ),
-                  ..._messages.map(_buildMessageBubble),
-                ],
+              child: AppField(
+                controller: _text,
+                hint: 'Message',
+                capitals: TextCapitalization.sentences,
+                action: TextInputAction.send,
+                onSubmitted: _send,
               ),
             ),
-            _buildInputBar(),
+            const SizedBox(width: 10),
+            IconButton.filled(
+              tooltip: 'Send',
+              onPressed: busy ? null : _send, // also while messages load: the API finds the conversation
+              style: IconButton.styleFrom(fixedSize: const Size(48, 48), backgroundColor: c.primary, foregroundColor: Colors.white),
+              icon: busy
+                  ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.arrow_upward),
+            ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => Navigator.maybePop(context),
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.chevron_left_rounded,
-                color: _textDark,
-                size: 24,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(
-            width: 40,
-            height: 40,
-            decoration: const BoxDecoration(
-              color: _avatarBg,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: const Text(
-              'LV',
-              style: TextStyle(
-                color: _primaryBlue,
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          const Expanded(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Ly Vothana',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: _textDark,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                  child: Row(
+                    children: [
+                      const AppBackButton(),
+                      const SizedBox(width: 12),
+                      Avatar(name: _title, url: isClass ? null : person['avatar_url']),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: c.onSurface),
+                            ),
+                            if (!isClass && role.isNotEmpty) Note(role[0].toUpperCase() + role.substring(1)),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                SizedBox(height: 1),
-                Text(
-                  'Student · AP Biology',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: _textMuted,
-                  ),
-                ),
+                Expanded(child: _list(isClass)),
               ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMessageBubble(ChatMessage message) {
-    final bool isMe = message.isMe;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width * 0.72,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: isMe ? _primaryBlue : Colors.white,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(16),
-              topRight: Radius.circular(16),
-              bottomRight: Radius.circular(16),
-              bottomLeft: Radius.circular(4),
-            ),
-            boxShadow: isMe
-                ? null
-                : [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                message.text,
-                style: TextStyle(
-                  fontSize: 15,
-                  height: 1.35,
-                  color: isMe ? Colors.white : _textDark,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                message.time,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: isMe
-                      ? Colors.white.withValues(alpha: 0.78)
-                      : _textMuted,
-                ),
-              ),
-            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _buildInputBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              height: 48,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: _borderGray),
+  Widget _list(bool isClass) {
+    if (!loaded || _messages.isEmpty) {
+      return ListView(
+        children: content(() => [
+              EmptyNote(
+                isClass ? 'Everyone in the class gets your message.' : 'Say hello.',
+                title: 'No messages yet',
+                icon: Icons.chat_bubble_outline,
               ),
-              child: TextField(
-                controller: _messageController,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => _sendMessage(),
-                style: const TextStyle(fontSize: 15, color: _textDark),
-                decoration: const InputDecoration(
-                  hintText: 'Message',
-                  hintStyle: TextStyle(color: _textMuted, fontSize: 15),
-                  border: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 12,
-                  ),
-                ),
+            ]),
+      );
+    }
+    // Starts at the newest message and stays there while new ones arrive.
+    return ListView.builder(
+      reverse: true,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      itemCount: _messages.length,
+      itemBuilder: (context, i) {
+        final index = _messages.length - 1 - i;
+        final message = _messages[index];
+        final at = parseTime(message['created_at']) ?? DateTime.now();
+        final before = index == 0 ? null : parseTime(_messages[index - 1]['created_at']);
+        return Column(
+          children: [
+            if (before == null || !isSameDay(before, at))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Note(isSameDay(at, DateTime.now()) ? 'Today' : dayText(at)),
               ),
-            ),
+            _Bubble(message: message, at: at, showSender: isClass),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.message, required this.at, required this.showSender});
+
+  final Json message;
+  final DateTime at;
+  final bool showSender;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final mine = asInt(message['sender_id']) == Api.instance.userId;
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width.clamp(0, 480) * 0.76),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        decoration: BoxDecoration(
+          color: mine ? c.primary : c.card,
+          borderRadius: BorderRadius.circular(16).copyWith(
+            bottomRight: mine ? const Radius.circular(4) : null,
+            bottomLeft: mine ? null : const Radius.circular(4),
           ),
-          const SizedBox(width: 10),
-          GestureDetector(
-            onTap: _sendMessage,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: const BoxDecoration(
-                color: _primaryBlue,
-                shape: BoxShape.circle,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (showSender && !mine) ...[
+              Text(
+                textOr(asMap(message['sender'])['name']),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.primaryText),
               ),
-              child: const Icon(
-                Icons.arrow_upward_rounded,
-                color: Colors.white,
-                size: 22,
-              ),
+              const SizedBox(height: 3),
+            ],
+            SelectableText(
+              textOr(message['body']),
+              style: TextStyle(fontSize: 15, height: 1.35, color: mine ? Colors.white : c.onSurface),
             ),
-          ),
-        ],
+            const SizedBox(height: 4),
+            Text(
+              clockText(at.hour, at.minute),
+              style: TextStyle(fontSize: 11, color: mine ? Colors.white70 : c.onSurfaceVariant),
+            ),
+          ],
+        ),
       ),
     );
   }

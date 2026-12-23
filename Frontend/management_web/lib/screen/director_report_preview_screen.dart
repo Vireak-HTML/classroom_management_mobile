@@ -1,336 +1,230 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
+import 'director_academics_screen.dart';
 import 'director_shell.dart';
+import 'director_widgets.dart';
+import 'web_export_report_dialog.dart';
 
-class DirectorReportPreviewScreen extends StatelessWidget {
+class DirectorReportPreviewScreen extends StatefulWidget {
   const DirectorReportPreviewScreen({super.key});
 
-  static const _branchRows = [
-    (
-      branch: 'Phnom Penh Central',
-      att: 0.96,
-      attLabel: '96%',
-      late: '2.4%',
-      absent: '1.6%',
-      low: false,
-    ),
-    (
-      branch: 'Siem Reap',
-      att: 0.88,
-      attLabel: '88%',
-      late: '2.4%',
-      absent: '1.6%',
-      low: true,
-    ),
-    (
-      branch: 'Battambang',
-      att: 0.94,
-      attLabel: '94%',
-      late: '2.4%',
-      absent: '1.6%',
-      low: false,
-    ),
-    (
-      branch: 'Sihanoukville',
-      att: 0.95,
-      attLabel: '95%',
-      late: '2.4%',
-      absent: '1.6%',
-      low: false,
-    ),
-  ];
+  @override
+  State<DirectorReportPreviewScreen> createState() => _DirectorReportPreviewScreenState();
+}
+
+class _DirectorReportPreviewScreenState extends State<DirectorReportPreviewScreen> with ApiScreen {
+  Map<String, dynamic> _report = {};
+
+  static const _percentKeys = {
+    'attendance',
+    'average_attendance',
+    'late',
+    'absent',
+    'target',
+    'average',
+    'average_grade',
+    'collection_rate',
+  };
+  static const _moneyKeys = {'billed', 'collected', 'outstanding'};
+
+  @override
+  Future<VoidCallback> fetch() async {
+    final id = routeId(context);
+    if (id == null) throw const ApiException(404, 'Open a report from the Reports page first.');
+    final report = await ApiService.instance.getReport(id);
+    return () => _report = report;
+  }
+
+  /// "average_grade" becomes "Average grade".
+  static String _label(String key) {
+    final words = key.replaceAll('_', ' ');
+    return words[0].toUpperCase() + words.substring(1);
+  }
+
+  static String _format(String key, dynamic value) {
+    if (_percentKeys.contains(key)) return percentText(value);
+    if (_moneyKeys.contains(key)) return moneyText(value);
+    if (key == 'role') return humanizeRole(value as String?);
+    return textOr(value);
+  }
+
+  String get _period {
+    final from = _report['from_date'];
+    final to = _report['to_date'];
+    if (from == null && to == null) return 'All dates';
+    return '${dateText(from)} to ${dateText(to)}';
+  }
 
   @override
   Widget build(BuildContext context) {
+    final ready = _report.isNotEmpty;
     return DirectorShell(
       activeNav: 'Reports',
-      title: 'Attendance summary',
-      subtitle: 'Fall 2026 · All branches',
-      headerAction: Row(
-        children: [
-          ElevatedButton(
-            onPressed: () {},
-            style: ElevatedButton.styleFrom(
-              backgroundColor: DirectorColors.primaryBlue,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            child: const Text(
-              'Download PDF',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-          ),
-          const SizedBox(width: 8),
-          ElevatedButton(
-            onPressed: () {},
-            style: ElevatedButton.styleFrom(
-              backgroundColor: DirectorColors.chipBlueBg,
-              foregroundColor: DirectorColors.primaryBlue,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            child: const Text(
-              'Download Excel',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          const Row(
-            children: [
-              Expanded(
-                child: DirectorKpiCard(
-                  label: 'Average attendance',
-                  value: '94.4%',
-                  delta: '-0.6 pts',
-                  deltaContext: 'vs target 95%',
-                  deltaBg: DirectorColors.redBg,
-                  deltaText: DirectorColors.redText,
-                ),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: DirectorCard(
-                  padding: EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Best branch',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                      SizedBox(height: 6),
-                      Text(
-                        '96%',
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w800,
-                          color: DirectorColors.textDark,
-                        ),
-                      ),
-                      SizedBox(height: 8),
-                      DirectorPill(
-                        text: 'Phnom Penh Central',
-                        bgColor: DirectorColors.greenBg,
-                        textColor: DirectorColors.greenText,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: DirectorCard(
-                  padding: EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Lowest branch',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                      SizedBox(height: 6),
-                      Text(
-                        '88%',
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w800,
-                          color: DirectorColors.textDark,
-                        ),
-                      ),
-                      SizedBox(height: 8),
-                      DirectorPill(
-                        text: 'Siem Reap',
-                        bgColor: DirectorColors.redBg,
-                        textColor: DirectorColors.redText,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: DirectorKpiCard(
-                  label: 'Days below target',
-                  value: '7',
-                  delta: '+2',
-                  deltaContext: 'this term',
-                  deltaBg: DirectorColors.redBg,
-                  deltaText: DirectorColors.redText,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          DirectorCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Attendance trend',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: DirectorColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  height: 180,
-                  width: double.infinity,
-                  child: CustomPaint(painter: _ReportTrendPainter()),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          DirectorCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'By branch',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: DirectorColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Row(
+      title: ready ? textOr(_report['title']) : 'Report',
+      subtitle: ready ? '$_period · ${relationName(_report['branch'], 'All branches')}' : 'Reports / Preview',
+      headerAction: ready && ApiService.instance.can('export_reports')
+          ? DirectorButton(
+              busy ? 'Downloading...' : 'Download CSV',
+              onPressed: busy ? null : () => submit(() => downloadReportCsv(_report), success: 'Report downloaded.'),
+            )
+          : null,
+      child: content(() {
+        final data = asMap(_report['data']);
+        final summary = asMap(data['summary']);
+        final isAttendance = _report['type'] == 'attendance';
+        return Column(
+          children: [
+            DirectorCardRow(children: isAttendance ? _attendanceTiles(summary) : _tiles(summary)),
+            const SizedBox(height: 18),
+            if (isAttendance) ...[
+              DirectorCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        'BRANCH',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        'ATTENDANCE',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        'LATE',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        'ABSENT',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
+                    const DirectorHeading('Attendance trend'),
+                    const SizedBox(height: 20),
+                    AttendanceTrendChart(trend: asMaps(data['trend']), target: asNum(summary['target']) ?? 95),
                   ],
                 ),
-                const Divider(height: 18, color: DirectorColors.divider),
-                ..._branchRows.map((r) {
-                  return Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                r.branch,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 3,
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: DirectorProgressBar(
-                                      progress: r.att,
-                                      color: r.low
-                                          ? DirectorColors.redText
-                                          : DirectorColors.primaryBlue,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    r.attLabel,
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      color: DirectorColors.textDark,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 18),
-                                ],
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                r.late,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                r.absent,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Divider(height: 8, color: DirectorColors.divider),
-                    ],
-                  );
-                }),
-              ],
+              ),
+              const SizedBox(height: 18),
+            ],
+            if (summary['grade_distribution'] is Map) ...[
+              GradeDistributionCard(distribution: asMap(summary['grade_distribution'])),
+              const SizedBox(height: 18),
+            ],
+            DirectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DirectorHeading(isAttendance ? 'By branch' : 'Details'),
+                  const SizedBox(height: 16),
+                  _table(data),
+                ],
+              ),
             ),
+          ],
+        );
+      }),
+    );
+  }
+
+  List<Widget> _tiles(Map<String, dynamic> summary) => [
+        for (final e in summary.entries)
+          if (e.value is! Map && e.value is! List)
+            DirectorStatCard(label: _label(e.key), value: _format(e.key, e.value)),
+      ];
+
+  List<Widget> _attendanceTiles(Map<String, dynamic> summary) {
+    final average = asNum(summary['average_attendance']);
+    final target = asNum(summary['target']);
+    final best = asMap(summary['best_branch']);
+    final lowest = asMap(summary['lowest_branch']);
+    final onTarget = average != null && target != null && average >= target;
+    return [
+      DirectorStatCard(
+        label: 'Average attendance',
+        value: percentText(average),
+        note: 'no attendance recorded',
+        pill: average == null
+            ? null
+            : DirectorPill(
+                text: 'Target ${percentText(target)}',
+                bgColor: onTarget ? DirectorColors.greenBg : DirectorColors.redBg,
+                textColor: onTarget ? DirectorColors.greenText : DirectorColors.redText,
+              ),
+      ),
+      DirectorStatCard(
+        label: 'Best branch',
+        value: percentText(best['attendance']),
+        pill: best.isEmpty
+            ? null
+            : DirectorPill(
+                text: textOr(best['branch']),
+                bgColor: DirectorColors.greenBg,
+                textColor: DirectorColors.greenText,
+              ),
+      ),
+      DirectorStatCard(
+        label: 'Lowest branch',
+        value: percentText(lowest['attendance']),
+        pill: lowest.isEmpty
+            ? null
+            : DirectorPill(
+                text: textOr(lowest['branch']),
+                bgColor: DirectorColors.redBg,
+                textColor: DirectorColors.redText,
+              ),
+      ),
+      DirectorStatCard(
+        label: 'Days below target',
+        value: '${asInt(summary['days_below_target']) ?? 0}',
+        note: 'in this period',
+      ),
+    ];
+  }
+
+  Widget _table(Map<String, dynamic> data) {
+    final columns = [for (final c in (data['columns'] as List? ?? const [])) '$c'];
+    return DirectorTable(
+      columns: [
+        for (var i = 0; i < columns.length; i++) (label: _label(columns[i]), flex: i == 0 ? 3 : 2),
+      ],
+      emptyMessage: 'Nothing to show for this period.',
+      rows: [
+        for (final row in asMaps(data['rows']))
+          DirectorTableRow([
+            for (var i = 0; i < columns.length; i++) _cell(columns[i], row, isFirst: i == 0),
+          ]),
+      ],
+    );
+  }
+
+  Widget _cell(String column, Map<String, dynamic> row, {required bool isFirst}) {
+    final value = row[column];
+    if (column == 'status') return statusPillFor(value as String?);
+    if (column == 'attendance') {
+      final target = asNum(row['target']);
+      return DirectorPercentCell(value, low: target != null && (asNum(value) ?? target) < target);
+    }
+    return Text(_format(column, value), style: isFirst ? kCellBoldStyle : kCellStyle);
+  }
+}
+
+/// Weekly attendance as a line, with the target as a dashed line.
+class AttendanceTrendChart extends StatelessWidget {
+  final List<Map<String, dynamic>> trend;
+  final num target;
+
+  const AttendanceTrendChart({super.key, required this.trend, required this.target});
+
+  @override
+  Widget build(BuildContext context) {
+    final points = [
+      for (final t in trend)
+        if (asNum(t['attendance']) case final num value)
+          (label: dateText(t['week_of']).split(',').first, value: value.toDouble()),
+    ];
+    if (points.isEmpty) {
+      return const SizedBox(
+        height: 80,
+        width: double.infinity,
+        child: Center(child: Text('No attendance recorded in this period.', style: kMutedStyle)),
+      );
+    }
+    return Semantics(
+      label: 'Weekly attendance: ${points.map((p) => '${p.label} ${percentText(p.value)}').join(', ')}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(
+            '- - -  Target ${percentText(target)}',
+            style: const TextStyle(fontSize: 11, color: _TrendPainter.targetColor),
+          ),
+          SizedBox(
+            height: 180,
+            width: double.infinity,
+            child: CustomPaint(painter: _TrendPainter(points, target.toDouble(), DefaultTextStyle.of(context).style)),
           ),
         ],
       ),
@@ -338,93 +232,72 @@ class DirectorReportPreviewScreen extends StatelessWidget {
   }
 }
 
-class _ReportTrendPainter extends CustomPainter {
+class _TrendPainter extends CustomPainter {
+  static const targetColor = Color(0xFFB45309);
+
+  final List<({String label, double value})> points;
+  final double target;
+  final TextStyle baseStyle;
+
+  _TrendPainter(this.points, this.target, this.baseStyle);
+
+  TextPainter _text(String text, Color color) => TextPainter(
+        text: TextSpan(text: text, style: baseStyle.copyWith(fontSize: 10.5, color: color)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+
   @override
   void paint(Canvas canvas, Size size) {
-    const double leftPad = 36;
-    const double bottomPad = 24;
-    final double chartW = size.width - leftPad - 12;
-    final double chartH = size.height - bottomPad - 10;
+    const left = 40.0, top = 10.0, bottom = 24.0;
+    final width = size.width - left - 12;
+    final height = size.height - top - bottom;
 
-    final gridPaint = Paint()
-      ..color = const Color(0xFFE2E8F0)
+    // The scale covers every point and the target, in round steps.
+    final values = [target, for (final p in points) p.value];
+    const maxY = 100.0;
+    final lowest = values.reduce((a, b) => a < b ? a : b);
+    final gridStep = lowest > 80 ? 5.0 : (lowest > 50 ? 10.0 : 25.0);
+    final minY = lowest <= 0 ? 0.0 : ((lowest - 0.1) / gridStep).floor() * gridStep;
+    double yFor(double v) => top + height * (maxY - v) / (maxY - minY);
+
+    final grid = Paint()
+      ..color = DirectorColors.borderGray
       ..strokeWidth = 1;
-
-    final labels = ['98%', '96%', '94%', '92%', '90%'];
-    for (int i = 0; i < labels.length; i++) {
-      final y = 10 + (chartH / 4) * i;
-      canvas.drawLine(
-        Offset(leftPad, y),
-        Offset(leftPad + chartW * 0.65, y),
-        gridPaint,
-      );
-      final tp = TextPainter(
-        text: TextSpan(
-          text: labels[i],
-          style: const TextStyle(fontSize: 10.5, color: DirectorColors.textMuted),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, Offset(0, y - 6));
+    for (var v = maxY; v >= minY; v -= gridStep) {
+      canvas.drawLine(Offset(left, yFor(v)), Offset(left + width, yFor(v)), grid);
+      final label = _text(percentText(v), DirectorColors.textMuted);
+      label.paint(canvas, Offset(left - 6 - label.width, yFor(v) - 6));
     }
 
-    final targetY = 10 + chartH * (3 / 8);
-    final dashPaint = Paint()
-      ..color = const Color(0xFFB45309)
+    final dash = Paint()
+      ..color = targetColor
       ..strokeWidth = 1.4;
-    for (double x = leftPad; x < leftPad + chartW * 0.65; x += 8) {
-      canvas.drawLine(Offset(x, targetY), Offset(x + 4, targetY), dashPaint);
+    for (var x = left; x < left + width; x += 8) {
+      canvas.drawLine(Offset(x, yFor(target)), Offset(x + 4, yFor(target)), dash);
     }
 
-    final targetTp = TextPainter(
-      text: const TextSpan(
-        text: 'Target 95%',
-        style: TextStyle(fontSize: 10.5, color: Color(0xFFB45309)),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    targetTp.paint(
-      canvas,
-      Offset(leftPad + chartW * 0.65 - targetTp.width, targetY - 14),
-    );
-
-    const values = [93.1, 93.8, 93.0, 94.1, 94.3, 94.5];
-    const weeks = ['W1', 'W2', 'W3', 'W4', 'W5', 'W6'];
-    final points = <Offset>[];
-
-    for (int i = 0; i < values.length; i++) {
-      final x = leftPad + (chartW * 0.6 / (values.length - 1)) * i + 10;
-      final normalized = (98.0 - values[i]) / 8.0;
-      final y = 10 + chartH * normalized;
-      points.add(Offset(x, y));
-
-      final wTp = TextPainter(
-        text: TextSpan(
-          text: weeks[i],
-          style: const TextStyle(fontSize: 10.5, color: DirectorColors.textMuted),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      wTp.paint(canvas, Offset(x - wTp.width / 2, size.height - 16));
-    }
-
-    final linePaint = Paint()
+    final step = points.length > 1 ? (width - 40) / (points.length - 1) : 0.0;
+    final offsets = [
+      for (var i = 0; i < points.length; i++) Offset(left + 20 + step * i, yFor(points[i].value)),
+    ];
+    final line = Paint()
       ..color = DirectorColors.primaryBlue
       ..strokeWidth = 2.4
       ..style = PaintingStyle.stroke;
+    canvas.drawPath(Path()..addPolygon(offsets, false), line);
 
-    final path = Path()..moveTo(points.first.dx, points.first.dy);
-    for (int i = 1; i < points.length; i++) {
-      path.lineTo(points[i].dx, points[i].dy);
-    }
-    canvas.drawPath(path, linePaint);
-
-    final dotPaint = Paint()..color = DirectorColors.primaryBlue;
-    for (final pt in points) {
-      canvas.drawCircle(pt, 4, dotPaint);
+    // With many weeks, only every few get a label so they do not overlap.
+    final every = (points.length / (width / 60)).ceil();
+    final dot = Paint()..color = DirectorColors.primaryBlue;
+    for (var i = 0; i < offsets.length; i++) {
+      canvas.drawCircle(offsets[i], 4, dot);
+      if (i % every == 0) {
+        final label = _text(points[i].label, DirectorColors.textMuted);
+        label.paint(canvas, Offset(offsets[i].dx - label.width / 2, size.height - 16));
+      }
     }
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_TrendPainter old) => old.points != points || old.target != target;
 }

@@ -7,9 +7,15 @@ use App\Models\AppNotification;
 use App\Models\Conversation;
 use App\Models\HelpArticle;
 use App\Models\Message;
+use App\Models\SchoolClass;
 use App\Models\SupportTicket;
+use App\Models\User;
+use App\Notifications\SupportRequest;
+use App\Services\Notifier;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class ChatAndNotificationController extends Controller
 {
@@ -24,7 +30,13 @@ class ChatAndNotificationController extends Controller
     {
         $userId = $request->user()->id;
         $conversations = Conversation::whereHas('participants', fn ($q) => $q->where('users.id', $userId))
-            ->with(['participants', 'messages' => fn ($q) => $q->latest()->limit(1)])
+            ->with(['participants:users.id,name,avatar_url,role', 'messages' => fn ($q) => $q->latest()->limit(1)])
+            ->withCount(['messages as unread_count' => fn ($q) => $q
+                ->where('sender_id', '!=', $userId)
+                ->whereNotExists(fn ($read) => $read->from('conversation_participants')
+                    ->whereColumn('conversation_participants.conversation_id', 'messages.conversation_id')
+                    ->where('conversation_participants.user_id', $userId)
+                    ->whereColumn('conversation_participants.last_read_at', '>=', 'messages.created_at'))])
             ->latest('updated_at')
             ->get();
 
@@ -34,13 +46,38 @@ class ChatAndNotificationController extends Controller
     public function createConversation(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'recipient_id' => ['required', 'exists:users,id'],
+            'recipient_id' => ['required_without:school_class_id', 'prohibits:school_class_id', 'exists:users,id'],
+            'school_class_id' => ['required_without:recipient_id', 'exists:school_classes,id'],
             'subject' => ['nullable', 'string', 'max:255'],
             'body' => ['required', 'string'],
         ]);
 
-        $conversation = Conversation::create(['subject' => $data['subject'] ?? null]);
-        $conversation->participants()->sync(array_unique([$request->user()->id, (int) $data['recipient_id']]));
+        if (isset($data['school_class_id'])) {
+            // Class group: one conversation per class, kept in step with the roster.
+            $schoolClass = SchoolClass::findOrFail($data['school_class_id']);
+            abort_unless($schoolClass->isManagedBy($request->user()), 403, 'Only the class teacher can message the whole class.');
+            $conversation = Conversation::firstOrCreate(
+                ['school_class_id' => $schoolClass->id],
+                ['subject' => $data['subject'] ?? $schoolClass->name],
+            );
+            $conversation->participants()->sync(
+                $schoolClass->students()->pluck('users.id')->push($schoolClass->teacher_id, $request->user()->id)->unique()->all()
+            );
+        } else {
+            // One conversation per pair of people, however often they write to each other.
+            $user = $request->user();
+            $recipientId = (int) $data['recipient_id'];
+            $conversation = Conversation::whereNull('school_class_id')
+                ->has('participants', 2)
+                ->whereHas('participants', fn ($q) => $q->where('users.id', $user->id))
+                ->whereHas('participants', fn ($q) => $q->where('users.id', $recipientId))
+                ->first();
+            if (! $conversation) {
+                abort_unless($this->contactsOf($user)->whereKey($recipientId)->exists(), 403, 'You can only write to people in your classes or branch.');
+                $conversation = Conversation::create(['subject' => $data['subject'] ?? null]);
+                $conversation->participants()->sync([$user->id, $recipientId]);
+            }
+        }
 
         Message::create([
             'conversation_id' => $conversation->id,
@@ -48,14 +85,54 @@ class ChatAndNotificationController extends Controller
             'body' => $data['body'],
         ]);
 
-        return response()->json($conversation->load(['participants', 'messages']), 201);
+        $conversation->touch();
+
+        return response()->json($conversation->load(['participants:users.id,name,avatar_url,role', 'messages']), 201);
+    }
+
+    /** The people someone may start a conversation with. */
+    private function contactsOf(User $user): Builder
+    {
+        $people = User::whereKeyNot($user->id);
+
+        return match ($user->role) {
+            'teacher' => $people->whereHas('enrolledClasses', fn ($c) => $c->where('teacher_id', $user->id)),
+            'student' => $people->where(fn ($p) => $p
+                ->whereHas('teachingClasses.students', fn ($s) => $s->where('users.id', $user->id))
+                ->orWhereHas('enrolledClasses.students', fn ($s) => $s->where('users.id', $user->id))),
+            'school_director' => $people->whereIn('role', ['branch_manager', 'teacher', 'staff']),
+            default => $people->where('branch_id', $user->branch_id ?? 0)->whereIn('role', ['branch_manager', 'teacher', 'staff']),
+        };
+    }
+
+    /** People and classes offered on the New Message screen. */
+    public function contacts(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $q = mb_strtolower(trim((string) $request->query('q', '')));
+        $matches = fn ($query) => $query->when($q !== '', fn ($sub) => $sub->whereRaw('LOWER(name) LIKE ?', ["%{$q}%"]));
+
+        return response()->json([
+            'classes' => $user->role === 'teacher'
+                ? $matches($user->teachingClasses())->withCount('students')->orderBy('name')->get(['id', 'name', 'teacher_id'])
+                : [],
+            'people' => $matches($this->contactsOf($user))->orderBy('name')->take(50)->get(['id', 'name', 'avatar_url', 'role']),
+        ]);
+    }
+
+    public function markConversationRead(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorizeParticipant($request, $conversation);
+        $conversation->participants()->updateExistingPivot($request->user()->id, ['last_read_at' => now()]);
+
+        return response()->json(['message' => 'Conversation marked as read.']);
     }
 
     public function messages(Request $request, Conversation $conversation): JsonResponse
     {
         $this->authorizeParticipant($request, $conversation);
 
-        return response()->json($conversation->messages()->with('sender')->orderBy('created_at')->get());
+        return response()->json($conversation->messages()->with('sender:id,name,avatar_url,role')->orderBy('created_at')->get());
     }
 
     public function sendMessage(Request $request, Conversation $conversation): JsonResponse
@@ -64,7 +141,7 @@ class ChatAndNotificationController extends Controller
 
         $data = $request->validate([
             'body' => ['required', 'string'],
-            'attachment_url' => ['nullable', 'url:http,https', 'max:500'],
+            'attachment_url' => ['nullable', 'url:http,https', 'max:255'],
         ]);
 
         $message = Message::create([
@@ -76,7 +153,7 @@ class ChatAndNotificationController extends Controller
 
         $conversation->touch();
 
-        return response()->json($message->load('sender'), 201);
+        return response()->json($message->load('sender:id,name,avatar_url,role'), 201);
     }
 
     public function notifications(Request $request): JsonResponse
@@ -97,12 +174,37 @@ class ChatAndNotificationController extends Controller
         return response()->json($notification);
     }
 
-    public function helpArticles(): JsonResponse
+    public function markAllNotificationsRead(Request $request): JsonResponse
     {
-        return response()->json(HelpArticle::all());
+        $updated = AppNotification::where('user_id', $request->user()->id)->whereNull('read_at')->update(['read_at' => now()]);
+
+        return response()->json(['marked_read' => $updated]);
     }
 
-    public function submitTicket(Request $request): JsonResponse
+    public function helpArticles(Request $request): JsonResponse
+    {
+        $q = mb_strtolower(trim((string) $request->query('q', '')));
+
+        return response()->json(HelpArticle::when($q !== '', fn ($query) => $query->where(fn ($match) => $match
+            ->whereRaw('LOWER(title) LIKE ?', ["%{$q}%"])
+            ->orWhereRaw('LOWER(content) LIKE ?', ["%{$q}%"])))->orderByDesc('helpful_count')->orderBy('id')->get());
+    }
+
+    public function helpArticle(HelpArticle $helpArticle): JsonResponse
+    {
+        return response()->json($helpArticle);
+    }
+
+    public function helpArticleFeedback(Request $request, HelpArticle $helpArticle): JsonResponse
+    {
+        $data = $request->validate(['helpful' => ['required', 'boolean']]);
+        $helpArticle->increment($data['helpful'] ? 'helpful_count' : 'not_helpful_count');
+
+        return response()->json(['message' => 'Thanks for your feedback.']);
+    }
+
+    /** Kept, and passed on to every School Director so that somebody can answer it. */
+    public function submitTicket(Request $request, Notifier $notifier): JsonResponse
     {
         $data = $request->validate([
             'topic' => ['required', 'string', 'max:120'],
@@ -110,7 +212,14 @@ class ChatAndNotificationController extends Controller
             'message' => ['required', 'string'],
         ]);
 
-        $ticket = SupportTicket::create([...$data, 'user_id' => $request->user()->id]);
+        $user = $request->user();
+        $ticket = SupportTicket::create([...$data, 'user_id' => $user->id]);
+
+        $directors = User::where('role', 'school_director')->get();
+        $notifier->send($directors->pluck('id'), 'support', "Help request: {$ticket->subject}", Str::limit("{$user->name} ({$ticket->topic}): {$ticket->message}", 500), ['ticket_id' => $ticket->id]);
+        foreach ($directors as $director) {
+            $notifier->email($director, new SupportRequest($ticket, $user));
+        }
 
         return response()->json($ticket, 201);
     }

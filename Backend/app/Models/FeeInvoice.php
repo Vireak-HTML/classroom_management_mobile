@@ -20,6 +20,11 @@ class FeeInvoice extends Model
         return $this->belongsTo(Branch::class);
     }
 
+    public function payments()
+    {
+        return $this->hasMany(FeePayment::class);
+    }
+
     public function student()
     {
         return $this->belongsTo(User::class, 'student_id');

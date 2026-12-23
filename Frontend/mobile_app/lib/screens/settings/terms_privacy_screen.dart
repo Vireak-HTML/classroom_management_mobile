@@ -1,14 +1,52 @@
 import 'package:material_ui/material_ui.dart';
 
-class LegalSection {
-  final String title;
-  final String body;
+import '../../widgets/ui.dart';
 
-  const LegalSection({
-    required this.title,
-    required this.body,
-  });
-}
+const _updated = 'Last updated December 23, 2026';
+
+const _terms = [
+  (
+    'Using ClassMaster',
+    'Your school offers ClassMaster for classes, attendance, assignments, grades and messages. Use it for school work only.',
+  ),
+  (
+    'Your account',
+    'Keep your password to yourself and tell your school if you think someone else is using your account. '
+        'Your school can change or close accounts.',
+  ),
+  (
+    'Your responsibilities',
+    'Be respectful in messages, hand in your own work, and only upload files that you are allowed to share.',
+  ),
+  (
+    'Grades and records',
+    'Teachers and the school are responsible for the grades and attendance they enter. Ask them first if something looks wrong.',
+  ),
+];
+
+const _privacy = [
+  (
+    'What is stored',
+    'Your name, email address, phone number, student number and photo, and your classes, attendance, assignments, grades, '
+        'messages and uploaded files. For students, the school may add school fees and a guardian email address and phone '
+        'number. The app also remembers the devices you sign in with, so you can sign them out.',
+  ),
+  (
+    'Who can see it',
+    'Teachers see the students in their own classes. Classmates see only names and photos. School Directors and Branch '
+        'Managers see school records such as attendance, grades and fees. Messages are shown to the people in the conversation.',
+  ),
+  (
+    'How it is kept',
+    'Data is stored on the servers your school uses for ClassMaster and is sent over an encrypted connection. An uploaded '
+        'file opens for anyone who has its link, so be careful where you share links.',
+  ),
+  (
+    'Your choices',
+    'You can change your profile and photo in the app. To correct other records, or to have your account and data deleted, '
+        'ask your school office.',
+  ),
+];
 
 class TermsPrivacyScreen extends StatefulWidget {
   const TermsPrivacyScreen({super.key});
@@ -18,229 +56,38 @@ class TermsPrivacyScreen extends StatefulWidget {
 }
 
 class _TermsPrivacyScreenState extends State<TermsPrivacyScreen> {
-  int _selectedTab = 0;
-
-  static const Color _bgColor = Color(0xFFF6F8FC);
-  static const Color _primaryBlue = Color(0xFF0052CC);
-  static const Color _avatarBg = Color(0xFFD6E4FF);
-  static const Color _textDark = Color(0xFF0F172A);
-  static const Color _textMuted = Color(0xFF64748B);
-  static const Color _borderGray = Color(0xFFCBD5E1);
-  static const Color _dividerColor = Color(0xFFF1F5F9);
-
-  final List<LegalSection> _termsSections = const [
-    LegalSection(
-      title: '1. Using ClassMaster',
-      body: 'Your terms of service text goes here.',
-    ),
-    LegalSection(
-      title: '2. Student data',
-      body: 'Explain how student information is stored and protected.',
-    ),
-    LegalSection(
-      title: '3. Your responsibilities',
-      body: 'Describe acceptable use for teachers and students.',
-    ),
-  ];
-
-  final List<LegalSection> _privacySections = const [
-    LegalSection(
-      title: '1. Information we collect',
-      body: 'Describe account, class, and attendance data collected.',
-    ),
-    LegalSection(
-      title: '2. How we use data',
-      body: 'Explain how data supports classroom management and messaging.',
-    ),
-    LegalSection(
-      title: '3. Data security & retention',
-      body: 'Outline encryption, access controls, and deletion policies.',
-    ),
-  ];
+  bool _showPrivacy = false;
 
   @override
-  Widget build(BuildContext context) {
-    final sections = _selectedTab == 0 ? _termsSections : _privacySections;
-
-    return Scaffold(
-      backgroundColor: _bgColor,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildHeader(context),
-            _buildTabs(),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.04),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      children: List.generate(sections.length, (index) {
-                        final section = sections[index];
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.all(18),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    section.title,
-                                    style: const TextStyle(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: _textDark,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    section.body,
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      color: _textMuted,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (index < sections.length - 1)
-                              const Divider(
-                                height: 1,
-                                thickness: 1,
-                                color: _dividerColor,
-                              ),
-                          ],
-                        );
-                      }),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 2),
-                    child: Text(
-                      'Last updated: add date',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: _textMuted,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget build(BuildContext context) => AppPage(
+        title: 'Terms & Privacy',
+        trailing: const SizedBox(width: 40),
         children: [
-          GestureDetector(
-            onTap: () => Navigator.maybePop(context),
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
+          FilterPills(
+            options: const {false: 'Terms of Service', true: 'Privacy Policy'},
+            value: _showPrivacy,
+            onChanged: (v) => setState(() => _showPrivacy = v),
+          ),
+          ListCard(
+            children: [
+              for (final (i, (title, text)) in (_showPrivacy ? _privacy : _terms).indexed)
+                Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${i + 1}. $title',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: context.colors.onSurface),
+                      ),
+                      const SizedBox(height: 6),
+                      SizedBox(width: double.infinity, child: Note(text)),
+                    ],
                   ),
-                ],
-              ),
-              child: const Icon(
-                Icons.chevron_left_rounded,
-                color: _textDark,
-                size: 24,
-              ),
-            ),
+                ),
+            ],
           ),
-          const Text(
-            'Terms & Privacy',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: _textDark,
-            ),
-          ),
-          Container(
-            width: 38,
-            height: 38,
-            decoration: const BoxDecoration(
-              color: _avatarBg,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: const Text(
-              'MF',
-              style: TextStyle(
-                color: _primaryBlue,
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-              ),
-            ),
-          ),
+          const Note(_updated),
         ],
-      ),
-    );
-  }
-
-  Widget _buildTabs() {
-    const labels = ['Terms of Service', 'Privacy Policy'];
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: List.generate(labels.length, (index) {
-          final isSelected = _selectedTab == index;
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: GestureDetector(
-              onTap: () => setState(() => _selectedTab = index),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: isSelected ? _primaryBlue : Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: isSelected ? null : Border.all(color: _borderGray),
-                ),
-                child: Text(
-                  labels[index],
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: isSelected ? Colors.white : _textDark,
-                  ),
-                ),
-              ),
-            ),
-          );
-        }),
-      ),
-    );
-  }
+      );
 }

@@ -1,174 +1,79 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
+import 'director_finance_screen.dart';
 import 'director_shell.dart';
+import 'director_widgets.dart';
 
-class DirectorBranchFinanceScreen extends StatelessWidget {
+class DirectorBranchFinanceScreen extends StatefulWidget {
   const DirectorBranchFinanceScreen({super.key});
 
-  static const _tabs = [
-    'Overview',
-    'Teachers',
-    'Students',
-    'Finance',
-    'Permissions',
-  ];
+  @override
+  State<DirectorBranchFinanceScreen> createState() => _DirectorBranchFinanceScreenState();
+}
 
-  static const _grades = [
-    (label: 'Grade 7', pct: 0.95, text: '95%', low: false),
-    (label: 'Grade 8', pct: 0.94, text: '94%', low: false),
-    (label: 'Grade 9', pct: 0.92, text: '92%', low: false),
-    (label: 'Grade 10', pct: 0.93, text: '93%', low: false),
-    (label: 'Grade 11', pct: 0.91, text: '91%', low: false),
-    (label: 'Grade 12', pct: 0.88, text: '88%', low: true),
-  ];
+class _DirectorBranchFinanceScreenState extends State<DirectorBranchFinanceScreen>
+    with ApiScreen, BranchTabScreen {
+  Map<String, dynamic> _finance = {};
 
   @override
-  Widget build(BuildContext context) {
-    return DirectorShell(
-      activeNav: 'Branches',
-      title: 'Phnom Penh Central',
-      subtitle: 'Branches / Phnom Penh Central',
-      headerAction: ElevatedButton(
-        onPressed: () {},
-        style: ElevatedButton.styleFrom(
-          backgroundColor: DirectorColors.primaryBlue,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        child: const Text(
-          'View as Branch Manager',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            children: _tabs.map((tab) {
-              final selected = tab == 'Finance';
-              return Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: selected ? DirectorColors.primaryBlue : Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: selected
-                      ? null
-                      : Border.all(color: DirectorColors.inputBorder),
-                ),
-                child: Text(
-                  tab,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: selected ? Colors.white : DirectorColors.textDark,
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 18),
-          const Row(
+  Future<VoidCallback> fetchTab(int id) async {
+    final finance = await ApiService.instance.getBranchFinance(id);
+    return () => _finance = finance;
+  }
+
+  @override
+  Widget build(BuildContext context) => DirectorBranchPage(
+        tab: 'Finance',
+        branchId: branchId,
+        branchName: branchName,
+        child: content(() {
+          final grades = asMaps(_finance['by_grade_level']);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: DirectorKpiCard(
-                  label: 'Fees collected',
-                  value: '\$66,200',
-                  delta: '+3.8%',
-                  deltaContext: 'this month',
-                  deltaBg: DirectorColors.greenBg,
-                  deltaText: DirectorColors.greenText,
-                ),
+              DirectorCardRow(
+                children: [
+                  DirectorStatCard(
+                    label: 'Fees collected',
+                    value: moneyText(_finance['collected']),
+                    note: 'all invoices',
+                  ),
+                  DirectorStatCard(
+                    label: 'Outstanding',
+                    value: moneyText(_finance['outstanding']),
+                    note: 'still to be paid',
+                  ),
+                  DirectorStatCard(
+                    label: 'Collection rate',
+                    value: percentText(_finance['collection_rate']),
+                    note: 'collected out of billed',
+                  ),
+                ],
               ),
-              SizedBox(width: 16),
-              Expanded(
-                child: DirectorKpiCard(
-                  label: 'Outstanding',
-                  value: '\$5,100',
-                  delta: '-\$600',
-                  deltaContext: 'vs last month',
-                  deltaBg: DirectorColors.greenBg,
-                  deltaText: DirectorColors.greenText,
-                ),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: DirectorKpiCard(
-                  label: 'Collection rate',
-                  value: '93%',
-                  delta: '+1 pt',
-                  deltaContext: 'this month',
-                  deltaBg: DirectorColors.greenBg,
-                  deltaText: DirectorColors.greenText,
+              const SizedBox(height: 18),
+              MonthlyFeesCard(months: asMaps(_finance['monthly_collected'])),
+              const SizedBox(height: 18),
+              DirectorCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const DirectorHeading('Fees by grade level'),
+                    const SizedBox(height: 16),
+                    if (grades.isEmpty) const Text('No invoices for this branch yet.', style: kMutedStyle),
+                    for (final g in grades)
+                      DirectorBarRow(
+                        label: textOr(g['grade_level'], 'Not set'),
+                        progress: (asNum(g['collection_rate']) ?? 0) / 100,
+                        value: percentText(g['collection_rate']),
+                        color: isLowCollection(g['collection_rate'])
+                            ? DirectorColors.redText
+                            : DirectorColors.primaryBlue,
+                      ),
+                  ],
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 18),
-          DirectorCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Fees by grade level',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: DirectorColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ..._grades.map((g) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 100,
-                          child: Text(
-                            g.label,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: DirectorColors.textDark,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: DirectorProgressBar(
-                            progress: g.pct,
-                            color: g.low
-                                ? DirectorColors.redText
-                                : DirectorColors.primaryBlue,
-                          ),
-                        ),
-                        const SizedBox(width: 24),
-                        SizedBox(
-                          width: 36,
-                          child: Text(
-                            g.text,
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: DirectorColors.textDark,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+          );
+        }),
+      );
 }

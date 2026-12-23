@@ -2,6 +2,5 @@
 
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+// This server only has the API. Someone who opens its address wants the portal.
+Route::get('/', fn () => redirect(config('app.frontend_url')));

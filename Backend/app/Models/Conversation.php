@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Conversation extends Model
 {
-    protected $fillable = ['subject'];
+    protected $fillable = ['subject', 'school_class_id'];
 
     public function participants()
     {

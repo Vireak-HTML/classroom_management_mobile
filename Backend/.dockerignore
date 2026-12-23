@@ -10,3 +10,8 @@
 /storage/framework/sessions/*
 /storage/framework/views/*
 /tests
+
+/bootstrap/cache/*.php
+/storage/app/*
+/.phpunit.result.cache
+*.md

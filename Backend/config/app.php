@@ -54,6 +54,9 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    // Web portal address, used for links in emails (password reset)
+    'frontend_url' => rtrim(env('FRONTEND_URL', 'http://localhost:3000'), '/'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone
@@ -66,6 +69,9 @@ return [
     */
 
     'timezone' => 'UTC',
+
+    // The school's own clock: decides what "today" means and when scheduled work is sent
+    'school_timezone' => env('SCHOOL_TIMEZONE', 'Asia/Phnom_Penh'),
 
     /*
     |--------------------------------------------------------------------------
