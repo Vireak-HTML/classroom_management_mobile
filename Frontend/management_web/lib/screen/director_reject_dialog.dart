@@ -12,7 +12,7 @@ class RejectDecision {
 
 Future<RejectDecision?> showDirectorRejectDialog(
   BuildContext context, {
-  String recipientName = 'Branch Manager A',
+  required String recipientName,
 }) {
   return showDialog<RejectDecision>(
     context: context,
@@ -24,10 +24,7 @@ Future<RejectDecision?> showDirectorRejectDialog(
 class DirectorRejectDialog extends StatefulWidget {
   final String recipientName;
 
-  const DirectorRejectDialog({
-    super.key,
-    this.recipientName = 'Branch Manager A',
-  });
+  const DirectorRejectDialog({super.key, required this.recipientName});
 
   @override
   State<DirectorRejectDialog> createState() => _DirectorRejectDialogState();

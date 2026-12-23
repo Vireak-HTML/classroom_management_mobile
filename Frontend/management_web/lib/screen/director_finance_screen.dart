@@ -1,402 +1,215 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
 import 'director_shell.dart';
+import 'director_widgets.dart';
+import 'web_export_report_dialog.dart';
 
-class DirectorFinanceScreen extends StatelessWidget {
+/// Fee collection under 90% is shown in red.
+bool isLowCollection(dynamic rate) => (asNum(rate) ?? 100) < 90;
+
+class DirectorFinanceScreen extends StatefulWidget {
   const DirectorFinanceScreen({super.key});
 
-  static const _monthlyFees = [
-    (month: 'Jun', amount: 152, label: '152k'),
-    (month: 'Jul', amount: 168, label: '168k'),
-    (month: 'Aug', amount: 171, label: '171k'),
-    (month: 'Sep', amount: 176, label: '176k'),
-    (month: 'Oct', amount: 181, label: '181k'),
-    (month: 'Nov', amount: 186, label: '186k'),
-  ];
+  @override
+  State<DirectorFinanceScreen> createState() => _DirectorFinanceScreenState();
+}
 
-  static const _branchFinance = [
-    (
-      branch: 'Phnom Penh Central',
-      collected: '\$66,200',
-      outstanding: '\$5,100',
-      rate: 0.93,
-      rateLabel: '93%',
-      low: false,
-    ),
-    (
-      branch: 'Siem Reap',
-      collected: '\$47,100',
-      outstanding: '\$9,800',
-      rate: 0.83,
-      rateLabel: '83%',
-      low: true,
-    ),
-    (
-      branch: 'Battambang',
-      collected: '\$38,900',
-      outstanding: '\$7,300',
-      rate: 0.84,
-      rateLabel: '84%',
-      low: true,
-    ),
-    (
-      branch: 'Sihanoukville',
-      collected: '\$34,200',
-      outstanding: '\$2,700',
-      rate: 0.93,
-      rateLabel: '93%',
-      low: false,
-    ),
-  ];
+class _DirectorFinanceScreenState extends State<DirectorFinanceScreen> with ApiScreen {
+  Map<String, dynamic> _finance = {};
+
+  @override
+  Future<VoidCallback> fetch() async {
+    final finance = await ApiService.instance.getFinanceSummary();
+    return () => _finance = finance;
+  }
 
   @override
   Widget build(BuildContext context) {
     return DirectorShell(
       activeNav: 'Finance',
       title: 'Finance',
-      subtitle: 'Fees and expenses · Nov 2026',
-      headerAction: ElevatedButton(
-        onPressed: () {},
-        style: ElevatedButton.styleFrom(
-          backgroundColor: DirectorColors.primaryBlue,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        child: const Text(
-          'Export finance report',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ),
-      child: Column(
-        children: [
-          const Row(
-            children: [
-              Expanded(
-                child: DirectorKpiCard(
-                  label: 'Fees collected',
-                  value: '\$186,400',
-                  delta: '+4.1%',
-                  deltaContext: 'this month',
-                  deltaBg: DirectorColors.greenBg,
-                  deltaText: DirectorColors.greenText,
-                ),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: DirectorKpiCard(
-                  label: 'Outstanding',
-                  value: '\$24,900',
-                  delta: '-\$3,200',
-                  deltaContext: 'vs last month',
-                  deltaBg: DirectorColors.greenBg,
-                  deltaText: DirectorColors.greenText,
-                ),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: DirectorKpiCard(
-                  label: 'Collection rate',
-                  value: '88%',
-                  delta: '+2 pts',
-                  deltaContext: 'this month',
-                  deltaBg: DirectorColors.greenBg,
-                  deltaText: DirectorColors.greenText,
-                ),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: DirectorKpiCard(
-                  label: 'Expenses',
-                  value: '\$142,000',
-                  delta: '+1.8%',
-                  deltaContext: 'this month',
-                  deltaBg: DirectorColors.redBg,
-                  deltaText: DirectorColors.redText,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 2,
-                child: DirectorCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Fees collected, last 6 months',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: _monthlyFees.map((m) {
-                          final barH = (m.amount / 186) * 140;
-                          return Column(
-                            children: [
-                              Text(
-                                m.label,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Container(
-                                width: 44,
-                                height: barH,
-                                decoration: BoxDecoration(
-                                  color: DirectorColors.primaryBlue,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                m.month,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: DirectorColors.textMuted,
-                                ),
-                              ),
-                            ],
-                          );
-                        }).toList(),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              const Expanded(
-                flex: 1,
-                child: DirectorCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Needs follow-up',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textDark,
-                        ),
-                      ),
-                      SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Siem Reap outstanding fees',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: DirectorColors.textDark,
-                                  ),
-                                ),
-                                Text(
-                                  '\$9,800 overdue',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: DirectorColors.textMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          DirectorPill(
-                            text: 'High',
-                            bgColor: DirectorColors.redBg,
-                            textColor: DirectorColors.redText,
-                          ),
-                        ],
-                      ),
-                      Divider(height: 24, color: DirectorColors.divider),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Battambang outstanding fees',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: DirectorColors.textDark,
-                                  ),
-                                ),
-                                Text(
-                                  '\$7,300 overdue',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: DirectorColors.textMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          DirectorPill(
-                            text: 'Medium',
-                            bgColor: DirectorColors.amberBg,
-                            textColor: DirectorColors.amberText,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          DirectorCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      subtitle: 'Fees and expenses · ${ApiService.instance.branchLabel}',
+      headerAction: ApiService.instance.can('export_reports')
+          ? DirectorButton(
+              busy ? 'Exporting...' : 'Export finance report',
+              onPressed: busy ? null : () => submit(() => exportReportWithDialog(context, reportType: 'finance')),
+            )
+          : null,
+      child: content(() {
+        final branches = asMaps(_finance['by_branch']);
+        final overdue = branches.where((b) => (asNum(b['overdue']) ?? 0) > 0).toList()
+          ..sort((a, b) => asNum(b['overdue'])!.compareTo(asNum(a['overdue'])!));
+        return Column(
+          children: [
+            DirectorCardRow(
               children: [
-                const Text(
-                  'By branch',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: DirectorColors.textDark,
-                  ),
+                DirectorStatCard(
+                  label: 'Fees collected',
+                  value: moneyText(_finance['fees_collected']),
+                  note: 'all invoices',
                 ),
-                const SizedBox(height: 16),
-                const Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        'BRANCH',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        'COLLECTED',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        'OUTSTANDING',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        'COLLECTION RATE',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                  ],
+                DirectorStatCard(
+                  label: 'Outstanding',
+                  value: moneyText(_finance['outstanding']),
+                  note: 'still to be paid',
                 ),
-                const Divider(height: 18, color: DirectorColors.divider),
-                ..._branchFinance.map((b) {
-                  return Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                b.branch,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                b.collected,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                b.outstanding,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 3,
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: DirectorProgressBar(
-                                      progress: b.rate,
-                                      color: b.low
-                                          ? DirectorColors.redText
-                                          : DirectorColors.primaryBlue,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    b.rateLabel,
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      color: DirectorColors.textDark,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Divider(height: 8, color: DirectorColors.divider),
-                    ],
-                  );
-                }),
+                DirectorStatCard(
+                  label: 'Collection rate',
+                  value: percentText(_finance['collection_rate']),
+                  note: 'collected out of billed',
+                ),
+                DirectorStatCard(label: 'Expenses', value: moneyText(_finance['expenses']), note: 'recorded so far'),
               ],
             ),
-          ),
+            const SizedBox(height: 18),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 2, child: MonthlyFeesCard(months: asMaps(_finance['monthly_collected']))),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: DirectorCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const DirectorHeading('Needs follow-up'),
+                        const SizedBox(height: 16),
+                        if (overdue.isEmpty) const Text('No overdue fees.', style: kMutedStyle),
+                        for (final b in overdue.take(4)) _followUp(b),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            DirectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const DirectorHeading('By branch'),
+                  const SizedBox(height: 16),
+                  DirectorTable(
+                    columns: const [
+                      (label: 'Branch', flex: 3),
+                      (label: 'Collected', flex: 2),
+                      (label: 'Outstanding', flex: 2),
+                      (label: 'Collection rate', flex: 3),
+                    ],
+                    emptyMessage: 'No branches yet.',
+                    rows: [
+                      for (final b in branches)
+                        DirectorTableRow(
+                          onTap: () => _openBranch(b),
+                          [
+                            Text(textOr(b['branch']), style: kCellBoldStyle),
+                            Text(moneyText(b['collected']), style: kCellStyle),
+                            Text(moneyText(b['outstanding']), style: kCellStyle),
+                            DirectorPercentCell(b['collection_rate'], low: isLowCollection(b['collection_rate'])),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      }),
+    );
+  }
+
+  void _openBranch(Map<String, dynamic> b) {
+    Navigator.of(context).pushNamed('/director/branches/finance', arguments: b['branch_id']);
+  }
+
+  Widget _followUp(Map<String, dynamic> b) {
+    final high = (asNum(b['collection_rate']) ?? 0) < 85;
+    return InkWell(
+      onTap: () => _openBranch(b),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(textOr(b['branch']), style: kCellBoldStyle.copyWith(fontSize: 13.5)),
+                  Text('${moneyText(b['overdue'])} overdue', style: kMutedStyle),
+                ],
+              ),
+            ),
+            DirectorPill(
+              text: high ? 'High' : 'Medium',
+              bgColor: high ? DirectorColors.redBg : DirectorColors.amberBg,
+              textColor: high ? DirectorColors.redText : DirectorColors.amberText,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Bar chart of the fees collected in each of the last months.
+class MonthlyFeesCard extends StatelessWidget {
+  final List<Map<String, dynamic>> months;
+
+  const MonthlyFeesCard({super.key, required this.months});
+
+  static const _names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  /// "2026-11" becomes "Nov".
+  static String _monthName(String month) {
+    final number = int.tryParse(month.split('-').last) ?? 0;
+    return number >= 1 && number <= 12 ? _names[number - 1] : month;
+  }
+
+  static String _short(num amount) => amount >= 1000
+      ? '\$${(amount / 1000).toStringAsFixed(amount % 1000 == 0 ? 0 : 1)}k'
+      : '\$${amount.round()}';
+
+  @override
+  Widget build(BuildContext context) {
+    final amounts = [for (final m in months) asNum(m['collected']) ?? 0];
+    final highest = amounts.fold<num>(0, (a, b) => a > b ? a : b);
+    return DirectorCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DirectorHeading('Fees collected, last ${plural(months.length, 'month')}'),
+          const SizedBox(height: 24),
+          if (highest == 0)
+            const SizedBox(
+              height: 140,
+              width: double.infinity,
+              child: Center(child: Text('No payments recorded in this period.', style: kMutedStyle)),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                for (var i = 0; i < months.length; i++)
+                  Column(
+                    children: [
+                      Text(_short(amounts[i]), style: kCellBoldStyle.copyWith(fontSize: 11)),
+                      const SizedBox(height: 6),
+                      Container(
+                        width: 44,
+                        height: amounts[i] / highest * 140,
+                        decoration: BoxDecoration(
+                          color: DirectorColors.primaryBlue,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(_monthName('${months[i]['month']}'), style: kMutedStyle.copyWith(fontSize: 11)),
+                    ],
+                  ),
+              ],
+            ),
         ],
       ),
     );

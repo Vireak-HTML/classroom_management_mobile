@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
 import 'director_shell.dart';
+import 'director_widgets.dart';
+import 'web_export_report_dialog.dart';
+import 'web_schedule_report_dialog.dart';
 
 class DirectorReportsScreen extends StatefulWidget {
   const DirectorReportsScreen({super.key});
@@ -8,354 +12,255 @@ class DirectorReportsScreen extends StatefulWidget {
   State<DirectorReportsScreen> createState() => _DirectorReportsScreenState();
 }
 
-class _DirectorReportsScreenState extends State<DirectorReportsScreen> {
-  String _selectedTerm = 'Fall 2026';
-  String _selectedBranch = 'All branches';
+class _DirectorReportsScreenState extends State<DirectorReportsScreen> with ApiScreen {
+  List<Map<String, dynamic>> _reports = [];
+  List<Map<String, dynamic>> _schedules = [];
+  List<Map<String, dynamic>> _branches = [];
+  List<({int? value, String label})> _terms = [(value: null, label: 'All dates')];
+  int? _termId;
+  int? _branchId;
 
-  static const _reportCards = [
-    (
-      title: 'Attendance summary',
-      desc: 'Daily and weekly attendance with trends.',
-    ),
-    (
-      title: 'Grade report',
-      desc: 'Averages and distribution by subject and class.',
-    ),
-    (
-      title: 'Enrollment',
-      desc: 'New, active and withdrawn students.',
-    ),
-    (
-      title: 'Finance summary',
-      desc: 'Fees collected, outstanding and expenses.',
-    ),
-    (
-      title: 'Staff report',
-      desc: 'Teachers, workload and leave.',
-    ),
-    (
-      title: 'Branch comparison',
-      desc: 'Side-by-side branch performance.',
-    ),
-  ];
+  bool get _canExport => ApiService.instance.can('export_reports');
 
-  static const _recentReports = [
-    (
-      name: 'Attendance summary',
-      scope: 'All branches',
-      by: 'Branch Manager',
-      date: 'Nov 9',
-    ),
-    (
-      name: 'Grade report, Fall 2026',
-      scope: 'All branches',
-      by: 'Director',
-      date: 'Nov 6',
-    ),
-    (
-      name: 'Enrollment by grade',
-      scope: 'All branches',
-      by: 'Director',
-      date: 'Nov 2',
-    ),
-  ];
+  /// These two include money, so they follow the "View finance" switch.
+  List<String> get _types => [
+        for (final type in kReportTitles.keys)
+          if (ApiService.instance.can('view_finance', view: true) || (type != 'finance' && type != 'overview')) type,
+      ];
+
+  static const _descriptions = {
+    'attendance': 'Daily and weekly attendance with trends.',
+    'academics': 'Averages and distribution by subject.',
+    'enrollment': 'Students in each grade level, and who is new.',
+    'finance': 'Fees billed, collected and outstanding.',
+    'staff': 'Teachers, workload and leave.',
+    'overview': 'Side-by-side branch performance.',
+  };
+
+  @override
+  Future<VoidCallback> fetch() async {
+    final api = ApiService.instance;
+    final termOptions = loadTermOptions();
+    final results = await Future.wait<Object>([
+      api.getReports(),
+      _canExport ? api.getReportSchedules() : Future.value(<Map<String, dynamic>>[]),
+      api.getBranches(),
+      termOptions,
+    ]);
+    final terms = await termOptions;
+    return () {
+      _reports = asMaps(results[0]);
+      _schedules = asMaps(results[1]);
+      _branches = asMaps(results[2]);
+      _terms = terms;
+    };
+  }
+
+  Future<void> _generate(String type) async {
+    Map<String, dynamic>? report;
+    await submit(() async {
+      report = await ApiService.instance.createReport(reportType: type, branchId: _branchId, termId: _termId);
+    });
+    if (report != null && mounted) await _preview(report!);
+  }
+
+  Future<void> _preview(Map<String, dynamic> report) async {
+    await Navigator.of(context).pushNamed('/director/reports/preview', arguments: report['id']);
+    if (mounted) load(quiet: true);
+  }
+
+  Future<void> _schedule() async {
+    final schedule = await showWebScheduleReportDialog(context);
+    if (schedule == null) return;
+    final saved = await submit(
+      () => ApiService.instance.createReportSchedule({...schedule, 'branch_id': _branchId}),
+      success: 'Schedule saved. The report will be emailed to ${schedule['recipient_email']}.',
+    );
+    if (saved && mounted) load(quiet: true);
+  }
+
+  Future<void> _removeSchedule(Map<String, dynamic> s) async {
+    final removed = await submit(
+      () => ApiService.instance.deleteReportSchedule(asInt(s['id'])!),
+      success: 'Schedule removed.',
+    );
+    if (removed && mounted) load(quiet: true);
+  }
+
+  static String _scope(Map<String, dynamic> r) => relationName(r['branch'], 'All branches');
 
   @override
   Widget build(BuildContext context) {
     return DirectorShell(
       activeNav: 'Reports',
       title: 'Reports',
-      subtitle: 'Create and download reports for any branch',
-      headerAction: ElevatedButton(
-        onPressed: () {},
-        style: ElevatedButton.styleFrom(
-          backgroundColor: DirectorColors.primaryBlue,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        child: const Text(
-          'Schedule report',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _buildDropdown(
-                value: _selectedTerm,
-                items: const ['Fall 2026', 'Spring 2026', 'Full Year 2026'],
-                onChanged: (v) {
-                  if (v != null) setState(() => _selectedTerm = v);
-                },
-              ),
-              const SizedBox(width: 12),
-              _buildDropdown(
-                value: _selectedBranch,
-                items: const [
-                  'All branches',
-                  'Phnom Penh Central',
-                  'Siem Reap',
-                  'Battambang',
-                  'Sihanoukville',
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => _selectedBranch = v);
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _reportCards.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 4,
+      subtitle: ApiService.instance.isDirector
+          ? 'Create and download reports for any branch'
+          : _canExport
+              ? 'Create and download reports for your branch'
+              : 'Create reports for your branch',
+      headerAction:
+          _canExport ? DirectorButton('Schedule report', onPressed: busy || loading ? null : _schedule) : null,
+      child: content(
+        () => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                DirectorDropdown<int?>(
+                  value: _termId,
+                  items: _terms,
+                  hint: 'All dates',
+                  onChanged: (v) => setState(() => _termId = v),
+                ),
+                if (ApiService.instance.isDirector)
+                  DirectorDropdown<int?>(
+                    value: _branchId,
+                    hint: 'All branches',
+                    items: [
+                      (value: null, label: 'All branches'),
+                      for (final b in _branches) (value: asInt(b['id']), label: textOr(b['name'])),
+                    ],
+                    onChanged: (v) => setState(() => _branchId = v),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            GridView.extent(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              maxCrossAxisExtent: 320,
               crossAxisSpacing: 16,
               mainAxisSpacing: 16,
-              childAspectRatio: 1.25,
+              childAspectRatio: 1.35,
+              children: [for (final type in _types) _reportCard(type)],
             ),
-            itemBuilder: (context, index) {
-              final card = _reportCards[index];
-              return DirectorCard(
-                padding: const EdgeInsets.all(18),
+            const SizedBox(height: 18),
+            DirectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const DirectorHeading('Recent reports'),
+                  const SizedBox(height: 16),
+                  DirectorTable(
+                    columns: const [
+                      (label: 'Report', flex: 3),
+                      (label: 'Scope', flex: 2),
+                      (label: 'Generated by', flex: 2),
+                      (label: 'Date', flex: 2),
+                      (label: '', flex: 1),
+                    ],
+                    emptyMessage: 'No reports yet. Generate one above.',
+                    rows: [
+                      for (final r in _reports)
+                        DirectorTableRow(
+                          onTap: () => _preview(r),
+                          [
+                            Text(textOr(r['title']), style: kCellBoldStyle),
+                            Text(_scope(r), style: kCellStyle),
+                            Text(relationName(r['creator']), style: kCellStyle),
+                            Text(formatShortDate(r['created_at'] as String?), style: kCellStyle),
+                            if (_canExport)
+                              _link('Download', () => submit(() => downloadReportCsv(r)))
+                            else
+                              const SizedBox(),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (_schedules.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              DirectorCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: DirectorColors.chipBlueBg,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: const Icon(
-                        Icons.bar_chart_rounded,
-                        color: DirectorColors.primaryBlue,
-                        size: 18,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      card.title,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: DirectorColors.textDark,
-                      ),
-                    ),
+                    const DirectorHeading('Scheduled reports'),
                     const SizedBox(height: 4),
-                    Expanded(
-                      child: Text(
-                        card.desc,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    ElevatedButton(
-                      onPressed: () {},
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: DirectorColors.chipBlueBg,
-                        foregroundColor: DirectorColors.primaryBlue,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      child: const Text(
-                        'Generate',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                    const Text('Emailed automatically with the CSV file attached.', style: kMutedStyle),
+                    const SizedBox(height: 16),
+                    DirectorTable(
+                      columns: const [
+                        (label: 'Report', flex: 3),
+                        (label: 'Scope', flex: 2),
+                        (label: 'When', flex: 3),
+                        (label: 'Next', flex: 2),
+                        (label: 'Send to', flex: 3),
+                        (label: '', flex: 1),
+                      ],
+                      emptyMessage: '',
+                      rows: [
+                        for (final s in _schedules)
+                          DirectorTableRow([
+                            Text(kReportTitles[s['report_type']] ?? textOr(s['report_type']), style: kCellBoldStyle),
+                            Text(_scope(s), style: kCellStyle),
+                            Text(
+                              '${kReportFrequencies[s['frequency']] ?? s['frequency']}, ${s['day']} ${s['time']}',
+                              style: kCellStyle,
+                            ),
+                            Text(
+                              s['next_run_at'] == null
+                                  ? 'After the next term is set'
+                                  : formatShortDate(s['next_run_at'] as String?),
+                              style: kCellStyle,
+                            ),
+                            Text(textOr(s['recipient_email']), style: kCellStyle),
+                            _link('Remove', () => _removeSchedule(s)),
+                          ]),
+                      ],
                     ),
                   ],
                 ),
-              );
-            },
-          ),
-          const SizedBox(height: 18),
-          DirectorCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Recent reports',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: DirectorColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        'REPORT',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        'SCOPE',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        'GENERATED BY',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        'DATE',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: 80),
-                  ],
-                ),
-                const Divider(height: 18, color: DirectorColors.divider),
-                ..._recentReports.map((r) {
-                  return Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                r.name,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                r.scope,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                r.by,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                r.date,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 80,
-                              child: TextButton(
-                                onPressed: () {},
-                                child: const Text(
-                                  'Download',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: DirectorColors.primaryBlue,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Divider(height: 8, color: DirectorColors.divider),
-                    ],
-                  );
-                }),
-              ],
-            ),
-          ),
-        ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildDropdown({
-    required String value,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    return Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: DirectorColors.inputBorder),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: value,
-          style: const TextStyle(
-            fontSize: 13,
-            color: DirectorColors.textDark,
-          ),
-          items: items
-              .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-              .toList(),
-          onChanged: onChanged,
+  Widget _link(String label, VoidCallback onPressed) => TextButton(
+        onPressed: busy ? null : onPressed,
+        style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 28)),
+        child: Text(
+          label,
+          maxLines: 1,
+          softWrap: false,
+          style: kCellBoldStyle.copyWith(fontSize: 12.5, color: DirectorColors.primaryBlue),
         ),
-      ),
-    );
-  }
+      );
+
+  Widget _reportCard(String type) => DirectorCard(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: DirectorColors.chipBlueBg,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: const Icon(Icons.bar_chart_rounded, color: DirectorColors.primaryBlue, size: 18),
+            ),
+            const SizedBox(height: 12),
+            Text(kReportTitles[type]!, style: kCellBoldStyle.copyWith(fontSize: 14.5)),
+            const SizedBox(height: 4),
+            Expanded(
+              child: Text(
+                _descriptions[type]!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: kMutedStyle,
+              ),
+            ),
+            DirectorButton.soft('Generate', dense: true, onPressed: busy ? null : () => _generate(type)),
+          ],
+        ),
+      );
 }

@@ -1,23 +1,27 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
+import 'director_shell.dart';
+import 'director_widgets.dart';
 
-class WebScheduleReportOptions {
-  final String frequency;
-  final String day;
-  final String time;
-  final String recipientEmail;
+/// Report types the API can build, with the names used across the portal.
+const Map<String, String> kReportTitles = {
+  'attendance': 'Attendance summary',
+  'academics': 'Grade report',
+  'enrollment': 'Enrollment',
+  'finance': 'Finance summary',
+  'staff': 'Staff report',
+  'overview': 'Branch comparison',
+};
 
-  const WebScheduleReportOptions({
-    required this.frequency,
-    required this.day,
-    required this.time,
-    required this.recipientEmail,
-  });
-}
+const Map<String, String> kReportFrequencies = {
+  'weekly': 'Every week',
+  'monthly': 'Every month',
+  'termly': 'Every term',
+};
 
-Future<WebScheduleReportOptions?> showWebScheduleReportDialog(
-  BuildContext context,
-) {
-  return showDialog<WebScheduleReportOptions>(
+/// Returns the body for POST /reports/schedules, without the branch.
+Future<Map<String, dynamic>?> showWebScheduleReportDialog(BuildContext context) {
+  return showDialog<Map<String, dynamic>>(
     context: context,
     barrierColor: const Color(0xFF0F172A).withValues(alpha: 0.45),
     builder: (context) => const WebScheduleReportDialog(),
@@ -28,21 +32,18 @@ class WebScheduleReportDialog extends StatefulWidget {
   const WebScheduleReportDialog({super.key});
 
   @override
-  State<WebScheduleReportDialog> createState() =>
-      _WebScheduleReportDialogState();
+  State<WebScheduleReportDialog> createState() => _WebScheduleReportDialogState();
 }
 
 class _WebScheduleReportDialogState extends State<WebScheduleReportDialog> {
-  final TextEditingController _timeController = TextEditingController();
-  final TextEditingController _emailController = TextEditingController();
-  String _frequency = 'Every week';
+  final _timeController = TextEditingController(text: '08:00');
+  late final _emailController = TextEditingController(
+    text: ApiService.instance.currentUser?['email'] as String?,
+  );
+  String _type = 'attendance';
+  String _frequency = 'weekly';
   String _day = 'Monday';
-
-  static const Color _primaryBlue = Color(0xFF0052CC);
-  static const Color _lightBlueBg = Color(0xFFD6E4FF);
-  static const Color _textDark = Color(0xFF0F172A);
-  static const Color _textMuted = Color(0xFF64748B);
-  static const Color _borderGray = Color(0xFFCBD5E1);
+  String? _problem;
 
   @override
   void dispose() {
@@ -51,234 +52,82 @@ class _WebScheduleReportDialogState extends State<WebScheduleReportDialog> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Schedule this report',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: _textDark,
-                ),
-              ),
-              const SizedBox(height: 16),
-              _buildDropdown(
-                label: 'How often',
-                value: _frequency,
-                items: const ['Every week', 'Every month', 'Every term'],
-                onChanged: (v) {
-                  if (v != null) setState(() => _frequency = v);
-                },
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildDropdown(
-                      label: 'Day',
-                      value: _day,
-                      items: const [
-                        'Monday',
-                        'Tuesday',
-                        'Wednesday',
-                        'Thursday',
-                        'Friday',
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _day = v);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Time',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: _textDark,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: _borderGray),
-                          ),
-                          child: TextField(
-                            controller: _timeController,
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              color: _textDark,
-                            ),
-                            decoration: const InputDecoration(
-                              border: InputBorder.none,
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Send to',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: _textDark,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Container(
-                height: 42,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: _borderGray),
-                ),
-                child: TextField(
-                  controller: _emailController,
-                  style: const TextStyle(fontSize: 13.5, color: _textDark),
-                  decoration: const InputDecoration(
-                    hintText: 'name@school.edu',
-                    hintStyle: TextStyle(fontSize: 13, color: _textMuted),
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  ElevatedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _lightBlueBg,
-                      foregroundColor: _primaryBlue,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 12,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    child: const Text(
-                      'Cancel',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  ElevatedButton(
-                    onPressed: () {
-                      Navigator.of(context).pop(
-                        WebScheduleReportOptions(
-                          frequency: _frequency,
-                          day: _day,
-                          time: _timeController.text.trim(),
-                          recipientEmail: _emailController.text.trim(),
-                        ),
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _primaryBlue,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 12,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    child: const Text(
-                      'Save schedule',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
+  Future<void> _pickTime() async {
+    final parts = _timeController.text.split(':');
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
     );
+    if (picked != null) {
+      _timeController.text =
+          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    }
   }
 
-  Widget _buildDropdown({
-    required String label,
-    required String value,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: _textDark,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          height: 42,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: _borderGray),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: value,
-              isExpanded: true,
-              style: const TextStyle(fontSize: 13, color: _textDark),
-              items: items
-                  .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                  .toList(),
-              onChanged: onChanged,
-            ),
-          ),
-        ),
+  void _save() {
+    final email = _emailController.text.trim();
+    if (!email.contains('@')) {
+      setState(() => _problem = 'Enter the email address the report should go to.');
+      return;
+    }
+    Navigator.of(context).pop({
+      'report_type': _type,
+      'frequency': _frequency,
+      'day': _day,
+      'time': _timeController.text,
+      'recipient_email': email,
+    });
+  }
+
+  static List<({String value, String label})> _options(Map<String, String> map) =>
+      [for (final e in map.entries) (value: e.key, label: e.value)];
+
+  @override
+  Widget build(BuildContext context) {
+    return DirectorDialog(
+      title: 'Schedule a report',
+      actions: [
+        DirectorButton.soft('Cancel', onPressed: () => Navigator.of(context).pop()),
+        DirectorButton('Save schedule', onPressed: _save),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DirectorDropdown<String>(
+            label: 'Report',
+            value: _type,
+            items: _options(kReportTitles),
+            onChanged: (v) => setState(() => _type = v),
+          ),
+          const SizedBox(height: 14),
+          DirectorDropdown<String>(
+            label: 'How often',
+            value: _frequency,
+            items: _options(kReportFrequencies),
+            onChanged: (v) => setState(() => _frequency = v),
+          ),
+          const SizedBox(height: 14),
+          DirectorCardRow(
+            children: [
+              DirectorDropdown<String>(
+                label: 'Day',
+                value: _day,
+                items: [
+                  for (final d in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) (value: d, label: d),
+                ],
+                onChanged: (v) => setState(() => _day = v),
+              ),
+              DirectorTextField(label: 'Time', controller: _timeController, onTap: _pickTime),
+            ],
+          ),
+          const SizedBox(height: 14),
+          DirectorTextField(label: 'Send to', hint: 'name@school.edu', controller: _emailController),
+          if (_problem != null) ...[
+            const SizedBox(height: 8),
+            Text(_problem!, style: kMutedStyle.copyWith(color: DirectorColors.redText)),
+          ],
+        ],
+      ),
     );
   }
 }

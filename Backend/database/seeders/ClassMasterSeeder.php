@@ -9,76 +9,23 @@ use App\Models\SchoolSetting;
 use App\Models\Term;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
+use RuntimeException;
 
 class ClassMasterSeeder extends Seeder
 {
     public function run(): void
     {
-        $gradeLevels = ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'];
+        $this->createFirstDirector();
 
-        $ppc = Branch::firstOrCreate(
+        Branch::firstOrCreate(
             ['name' => 'Phnom Penh Central'],
             [
                 'city' => 'Phnom Penh',
                 'address' => 'Street 271, Chamkar Mon',
                 'student_capacity' => 900,
-                'grade_levels' => $gradeLevels,
+                'grade_levels' => ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'],
                 'status' => 'on_track',
-            ]
-        );
-
-        Branch::firstOrCreate(
-            ['name' => 'Siem Reap'],
-            [
-                'city' => 'Siem Reap',
-                'address' => 'Sivutha Blvd',
-                'student_capacity' => 700,
-                'grade_levels' => $gradeLevels,
-                'status' => 'needs_attention',
-            ]
-        );
-
-        Branch::firstOrCreate(
-            ['name' => 'Battambang'],
-            [
-                'city' => 'Battambang',
-                'address' => 'Street 3, Sangkat Svay Por',
-                'student_capacity' => 600,
-                'grade_levels' => $gradeLevels,
-                'status' => 'watch',
-            ]
-        );
-
-        Branch::firstOrCreate(
-            ['name' => 'Sihanoukville'],
-            [
-                'city' => 'Sihanoukville',
-                'address' => 'Ekareach Street',
-                'student_capacity' => 500,
-                'grade_levels' => $gradeLevels,
-                'status' => 'on_track',
-            ]
-        );
-
-        // Demo accounts — change these passwords before deploying to production!
-        $demoPassword = env('SEED_DEFAULT_PASSWORD', 'Director@1234');
-
-        User::firstOrCreate(
-            ['email' => 'director@school.edu'],
-            [
-                'name' => 'School Director',
-                'password' => $demoPassword,
-                'role' => 'school_director',
-            ]
-        );
-
-        User::firstOrCreate(
-            ['email' => 'manager.ppc@school.edu'],
-            [
-                'branch_id' => $ppc->id,
-                'name' => 'Branch Manager A',
-                'password' => $demoPassword,
-                'role' => 'branch_manager',
             ]
         );
 
@@ -112,6 +59,7 @@ class ClassMasterSeeder extends Seeder
             ['view_finance', 'View finance', true, 'view_only'],
             ['edit_fee_structure', 'Edit fee structure', false, 'none'],
             ['send_announcements', 'Send announcements', true, 'own_branch'],
+            ['export_reports', 'Export reports', false, 'none'],
             ['manage_roles_permissions', 'Manage roles and permissions', false, 'none'],
         ];
 
@@ -163,5 +111,33 @@ class ClassMasterSeeder extends Seeder
                 ],
             ]
         );
+    }
+
+    /** Everyone else is invited from the portal. Runs first, so a missing setting stops the seeder before it saves anything. */
+    private function createFirstDirector(): void
+    {
+        if (User::where('role', 'school_director')->exists()) {
+            return;
+        }
+
+        $email = Str::lower(trim((string) env('SEED_DIRECTOR_EMAIL'))); // sign-in compares lowercase addresses
+        $password = (string) env('SEED_DEFAULT_PASSWORD');
+
+        $problem = match (true) {
+            ! filter_var($email, FILTER_VALIDATE_EMAIL) => 'SEED_DIRECTOR_EMAIL must be the email address of the first Director.',
+            mb_strlen($password) < 8 => 'SEED_DEFAULT_PASSWORD must have at least 8 characters.',
+            User::where('email', $email)->exists() => 'SEED_DIRECTOR_EMAIL already belongs to another account.',
+            default => null,
+        };
+        if ($problem) {
+            throw new RuntimeException("{$problem} Correct it in Backend/.env and run the seeder again. Nothing was saved.");
+        }
+
+        User::create([
+            'name' => 'School Director',
+            'email' => $email,
+            'password' => $password,
+            'role' => 'school_director',
+        ]);
     }
 }

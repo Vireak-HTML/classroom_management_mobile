@@ -1,25 +1,14 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
-class ClassRecipient {
-  final String name;
-  final int studentCount;
+import '../../services/api.dart';
+import '../../services/data.dart';
+import '../../widgets/loads.dart';
+import '../../widgets/ui.dart';
+import 'chat_screen.dart';
 
-  const ClassRecipient({
-    required this.name,
-    required this.studentCount,
-  });
-}
-
-class StudentRecipient {
-  final String initials;
-  final String name;
-
-  const StudentRecipient({
-    required this.initials,
-    required this.name,
-  });
-}
-
+/// Picks who to write to. The chat opens in its place.
 class NewMessageScreen extends StatefulWidget {
   const NewMessageScreen({super.key});
 
@@ -27,437 +16,74 @@ class NewMessageScreen extends StatefulWidget {
   State<NewMessageScreen> createState() => _NewMessageScreenState();
 }
 
-class _NewMessageScreenState extends State<NewMessageScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  final TextEditingController _messageController = TextEditingController();
-
-  final List<String> _selectedRecipients = ['Bio 101-A'];
-  String _searchQuery = '';
-
-  static const Color _bgColor = Color(0xFFF6F8FC);
-  static const Color _primaryBlue = Color(0xFF0052CC);
-  static const Color _avatarBg = Color(0xFFD6E4FF);
-  static const Color _textDark = Color(0xFF0F172A);
-  static const Color _textMuted = Color(0xFF64748B);
-  static const Color _borderGray = Color(0xFFCBD5E1);
-  static const Color _dividerColor = Color(0xFFF1F5F9);
-
-  final List<ClassRecipient> _classes = const [
-    ClassRecipient(name: 'Bio 101-A', studentCount: 24),
-    ClassRecipient(name: 'Bio 101-B', studentCount: 28),
-  ];
-
-  final List<StudentRecipient> _students = const [
-    StudentRecipient(initials: 'AA', name: 'Avery Anderson'),
-    StudentRecipient(initials: 'LV', name: 'Ly Vothana'),
-  ];
+class _NewMessageScreenState extends State<NewMessageScreen> with Loads {
+  List<Json> _classes = [];
+  List<Json> _people = [];
+  String _search = '';
+  Timer? _typing;
 
   @override
   void dispose() {
-    _searchController.dispose();
-    _messageController.dispose();
+    _typing?.cancel();
     super.dispose();
   }
 
-  void _toggleRecipient(String name) {
-    setState(() {
-      if (_selectedRecipients.contains(name)) {
-        _selectedRecipients.remove(name);
-      } else {
-        _selectedRecipients.add(name);
-      }
-    });
+  @override
+  Future<VoidCallback> fetch() async {
+    final contacts = asMap(await Api.instance.get('/contacts', {'q': _search}));
+    return () {
+      _classes = asMaps(contacts['classes']);
+      _people = asMaps(contacts['people']);
+    };
   }
+
+  void _searchFor(String text) {
+    _search = text.trim();
+    _typing?.cancel();
+    _typing = Timer(const Duration(milliseconds: 350), reload);
+  }
+
+  void _chat(ChatScreen chat) => Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => chat));
 
   @override
-  Widget build(BuildContext context) {
-    final filteredClasses = _classes
-        .where((c) => c.name.toLowerCase().contains(_searchQuery.toLowerCase()))
-        .toList();
-    final filteredStudents = _students
-        .where((s) => s.name.toLowerCase().contains(_searchQuery.toLowerCase()))
-        .toList();
-
-    return Scaffold(
-      backgroundColor: _bgColor,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildHeader(context),
-            _buildRecipientChips(),
-            const SizedBox(height: 12),
-            _buildSearchBar(),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-                children: [
-                  if (filteredClasses.isNotEmpty) ...[
-                    const Padding(
-                      padding: EdgeInsets.only(left: 4, bottom: 8),
-                      child: Text(
-                        'CLASSES',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                          color: _textMuted,
-                        ),
-                      ),
-                    ),
-                    _buildCardContainer(
-                      children: List.generate(filteredClasses.length, (index) {
-                        final item = filteredClasses[index];
-                        return Column(
-                          children: [
-                            _buildClassRow(item),
-                            if (index < filteredClasses.length - 1)
-                              const Divider(
-                                height: 1,
-                                thickness: 1,
-                                color: _dividerColor,
-                              ),
-                          ],
-                        );
-                      }),
-                    ),
-                    const SizedBox(height: 18),
-                  ],
-                  if (filteredStudents.isNotEmpty) ...[
-                    const Padding(
-                      padding: EdgeInsets.only(left: 4, bottom: 8),
-                      child: Text(
-                        'STUDENTS',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                          color: _textMuted,
-                        ),
-                      ),
-                    ),
-                    _buildCardContainer(
-                      children: List.generate(filteredStudents.length, (index) {
-                        final student = filteredStudents[index];
-                        return Column(
-                          children: [
-                            _buildStudentRow(student),
-                            if (index < filteredStudents.length - 1)
-                              const Divider(
-                                height: 1,
-                                thickness: 1,
-                                color: _dividerColor,
-                              ),
-                          ],
-                        );
-                      }),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            _buildComposerBar(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget build(BuildContext context) => AppPage(
+        title: 'New Message',
         children: [
-          GestureDetector(
-            onTap: () => Navigator.maybePop(context),
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
+          SearchField(
+            hint: Api.instance.isTeacher ? 'Search students or classes' : 'Search teachers and classmates',
+            onChanged: _searchFor,
+          ),
+          ...content(() => [
+                if (_classes.isEmpty && _people.isEmpty)
+                  Note(_search.isEmpty ? 'Join or create a class to find people to write to.' : 'Nobody matches.', center: true),
+                if (_classes.isNotEmpty) ...[
+                  const SectionLabel('Classes'),
+                  ListCard(
+                    children: [
+                      for (final c in _classes)
+                        RowTile(
+                          title: textOr(c['name']),
+                          value: plural(asInt(c['students_count']) ?? 0, 'student'),
+                          onTap: () => _chat(ChatScreen(schoolClass: c)),
+                        ),
+                    ],
                   ),
                 ],
-              ),
-              child: const Icon(
-                Icons.chevron_left_rounded,
-                color: _textDark,
-                size: 24,
-              ),
-            ),
-          ),
-          const Text(
-            'New Message',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: _textDark,
-            ),
-          ),
-          Container(
-            width: 38,
-            height: 38,
-            decoration: const BoxDecoration(
-              color: _avatarBg,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: const Text(
-              'MF',
-              style: TextStyle(
-                color: _primaryBlue,
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRecipientChips() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: _borderGray),
-              ),
-              child: const Text(
-                'To:',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: _textDark,
-                ),
-              ),
-            ),
-            ..._selectedRecipients.map((recipient) {
-              return Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: _avatarBg,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      recipient,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: _primaryBlue,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    GestureDetector(
-                      onTap: () => _toggleRecipient(recipient),
-                      child: const Icon(
-                        Icons.close_rounded,
-                        size: 15,
-                        color: _primaryBlue,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchBar() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        height: 46,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(23),
-          border: Border.all(color: _borderGray),
-        ),
-        child: TextField(
-          controller: _searchController,
-          onChanged: (value) => setState(() => _searchQuery = value),
-          style: const TextStyle(fontSize: 15, color: _textDark),
-          decoration: const InputDecoration(
-            hintText: 'Search students or classes',
-            hintStyle: TextStyle(color: _textMuted, fontSize: 15),
-            border: InputBorder.none,
-            contentPadding: EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCardContainer({required List<Widget> children}) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(children: children),
-    );
-  }
-
-  Widget _buildClassRow(ClassRecipient item) {
-    return InkWell(
-      onTap: () => _toggleRecipient(item.name),
-      borderRadius: BorderRadius.circular(18),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                item.name,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  color: _textDark,
-                ),
-              ),
-            ),
-            Text(
-              '${item.studentCount} students',
-              style: const TextStyle(
-                fontSize: 13.5,
-                color: _textMuted,
-              ),
-            ),
-            const SizedBox(width: 6),
-            const Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: _textMuted,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStudentRow(StudentRecipient student) {
-    return InkWell(
-      onTap: () => _toggleRecipient(student.name),
-      borderRadius: BorderRadius.circular(18),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: const BoxDecoration(
-                color: _avatarBg,
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                student.initials,
-                style: const TextStyle(
-                  color: _primaryBlue,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                student.name,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  color: _textDark,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildComposerBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              height: 48,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: _borderGray),
-              ),
-              child: TextField(
-                controller: _messageController,
-                style: const TextStyle(fontSize: 15, color: _textDark),
-                decoration: const InputDecoration(
-                  hintText: 'Write a message',
-                  hintStyle: TextStyle(color: _textMuted, fontSize: 15),
-                  border: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 12,
+                if (_people.isNotEmpty) ...[
+                  SectionLabel(Api.instance.isTeacher ? 'Students' : 'People'),
+                  ListCard(
+                    children: [
+                      for (final p in _people)
+                        RowTile(
+                          leading: Avatar(name: p['name'], url: p['avatar_url'], size: 38),
+                          title: textOr(p['name']),
+                          subtitle: p['role'] == 'teacher' ? 'Teacher' : null,
+                          onTap: () => _chat(ChatScreen(person: p)),
+                        ),
+                    ],
                   ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          GestureDetector(
-            onTap: () {
-              if (_messageController.text.trim().isEmpty) return;
-              _messageController.clear();
-            },
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: const BoxDecoration(
-                color: _primaryBlue,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.arrow_upward_rounded,
-                color: Colors.white,
-                size: 22,
-              ),
-            ),
-          ),
+                ],
+              ]),
         ],
-      ),
-    );
-  }
+      );
 }

@@ -1,75 +1,24 @@
 import 'package:material_ui/material_ui.dart';
-
-class WebNotificationItem {
-  final String title;
-  final String subtitle;
-  bool isUnread;
-
-  WebNotificationItem({
-    required this.title,
-    required this.subtitle,
-    this.isUnread = false,
-  });
-}
+import '../services/api_service.dart';
 
 class WebNotificationsPanel extends StatefulWidget {
-  final List<WebNotificationItem>? initialItems;
   final VoidCallback? onViewAll;
+  final VoidCallback onClose;
 
   const WebNotificationsPanel({
     super.key,
-    this.initialItems,
-    this.onViewAll, required void Function() onClose, required List<WebNotificationItem> items,
+    this.onViewAll,
+    required this.onClose,
   });
-
-  static List<WebNotificationItem> directorDefaults() => [
-        WebNotificationItem(
-          title: 'New teacher requested',
-          subtitle: 'Branch Manager A · 2 h ago',
-          isUnread: true,
-        ),
-        WebNotificationItem(
-          title: 'Siem Reap attendance is 88%',
-          subtitle: 'Below the 92% minimum · 5 h ago',
-          isUnread: true,
-        ),
-        WebNotificationItem(
-          title: 'Report ready: Attendance summary',
-          subtitle: 'Reports · Yesterday',
-        ),
-        WebNotificationItem(
-          title: 'Exam schedule change sent',
-          subtitle: 'Branch Manager D · 3 days ago',
-        ),
-      ];
-
-  static List<WebNotificationItem> branchManagerDefaults() => [
-        WebNotificationItem(
-          title: 'Request needs info',
-          subtitle: 'Lab equipment budget · 2 days ago',
-          isUnread: true,
-        ),
-        WebNotificationItem(
-          title: '2 classes need cover today',
-          subtitle: 'Mrs. Reynolds, Dr. Aris · Today',
-          isUnread: true,
-        ),
-        WebNotificationItem(
-          title: 'Attendance not submitted',
-          subtitle: 'World History II · Today',
-        ),
-        WebNotificationItem(
-          title: 'Request approved',
-          subtitle: 'Exam week schedule change · 3 days ago',
-        ),
-      ];
 
   @override
   State<WebNotificationsPanel> createState() => _WebNotificationsPanelState();
 }
 
 class _WebNotificationsPanelState extends State<WebNotificationsPanel> {
-  late List<WebNotificationItem> _items;
+  List<Map<String, dynamic>> _items = [];
+  bool _loading = true;
+  String? _error;
 
   static const Color _primaryBlue = Color(0xFF0052CC);
   static const Color _textDark = Color(0xFF0F172A);
@@ -79,21 +28,49 @@ class _WebNotificationsPanelState extends State<WebNotificationsPanel> {
   @override
   void initState() {
     super.initState();
-    _items = widget.initialItems ?? WebNotificationsPanel.directorDefaults();
+    _load();
   }
 
-  void _markAllAsRead() {
+  Future<void> _load() async {
     setState(() {
-      for (final item in _items) {
-        item.isUnread = false;
-      }
+      _loading = true;
+      _error = null;
     });
+    try {
+      final list = await ApiService.instance.getNotifications();
+      if (!mounted) return;
+      setState(() => _items = list);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _markRead(Map<String, dynamic> item) async {
+    if (item['read_at'] != null) return;
+    final id = (item['id'] as num?)?.toInt();
+    if (id == null) return;
+    try {
+      await ApiService.instance.markNotificationRead(id);
+      if (!mounted) return;
+      setState(() => item['read_at'] = DateTime.now().toIso8601String());
+    } catch (_) {}
+  }
+
+  Future<void> _markAllAsRead() async {
+    final unread = _items.where((i) => i['read_at'] == null).toList();
+    for (final item in unread) {
+      await _markRead(item);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 340,
+      width: 360,
+      constraints: const BoxConstraints(maxHeight: 460),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -121,89 +98,93 @@ class _WebNotificationsPanelState extends State<WebNotificationsPanel> {
                     color: _textDark,
                   ),
                 ),
-                GestureDetector(
-                  onTap: _markAllAsRead,
-                  child: const Text(
-                    'Mark all as read',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: _primaryBlue,
+                Row(
+                  children: [
+                    if (_items.any((i) => i['read_at'] == null))
+                      GestureDetector(
+                        onTap: _markAllAsRead,
+                        child: const Text(
+                          'Mark all as read',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: _primaryBlue,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(width: 10),
+                    InkWell(
+                      onTap: widget.onClose,
+                      child: const Icon(Icons.close_rounded, size: 18, color: _textMuted),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
           ),
           const Divider(height: 1, color: _dividerColor),
-          ...List.generate(_items.length, (i) {
-            final item = _items[i];
-            return Column(
-              children: [
-                InkWell(
-                  onTap: () => setState(() => item.isUnread = false),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 13,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                item.title,
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: _textDark,
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(28),
+              child: CircularProgressIndicator(),
+            )
+          else if (_error != null)
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Text(_error!, style: const TextStyle(fontSize: 12.5, color: Color(0xFFB91C1C))),
+            )
+          else if (_items.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(28),
+              child: Text('No notifications yet.', style: TextStyle(fontSize: 13, color: _textMuted)),
+            )
+          else
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: _items.length,
+                separatorBuilder: (_, _) => const Divider(height: 1, color: _dividerColor),
+                itemBuilder: (context, i) {
+                  final item = _items[i];
+                  final isUnread = item['read_at'] == null;
+                  return InkWell(
+                    onTap: () => _markRead(item),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  (item['title'] ?? '').toString(),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: _textDark,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                item.subtitle,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  color: _textMuted,
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${item['body'] ?? ''} · ${formatRelativeTime(item['created_at']?.toString())}',
+                                  style: const TextStyle(fontSize: 11.5, color: _textMuted),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        if (item.isUnread)
-                          const CircleAvatar(
-                            radius: 4,
-                            backgroundColor: _primaryBlue,
-                          ),
-                      ],
+                          if (isUnread)
+                            const Padding(
+                              padding: EdgeInsets.only(left: 8),
+                              child: CircleAvatar(radius: 4, backgroundColor: _primaryBlue),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                ),
-                const Divider(height: 1, color: _dividerColor),
-              ],
-            );
-          }),
-          InkWell(
-            onTap: widget.onViewAll,
-            borderRadius: const BorderRadius.vertical(
-              bottom: Radius.circular(16),
-            ),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: Center(
-                child: Text(
-                  'View all',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: _primaryBlue,
-                  ),
-                ),
+                  );
+                },
               ),
             ),
-          ),
         ],
       ),
     );

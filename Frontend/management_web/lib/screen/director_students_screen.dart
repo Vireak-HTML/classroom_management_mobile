@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
 import 'director_shell.dart';
+import 'director_widgets.dart';
 
 class DirectorStudentsScreen extends StatefulWidget {
   const DirectorStudentsScreen({super.key});
@@ -8,372 +10,120 @@ class DirectorStudentsScreen extends StatefulWidget {
   State<DirectorStudentsScreen> createState() => _DirectorStudentsScreenState();
 }
 
-class _DirectorStudentsScreenState extends State<DirectorStudentsScreen> {
-  String _selectedGrade = 'All branches';
+class _DirectorStudentsScreenState extends State<DirectorStudentsScreen> with ApiScreen {
+  List<Map<String, dynamic>> _students = [];
+  Map<String, dynamic> _summary = {};
+  String? _grade;
 
-  static const _filters = [
-    'All branches',
-    'Grade 7',
-    'Grade 8',
-    'Grade 9',
-    'Grade 10',
-    'Grade 11',
-    'Grade 12',
-  ];
+  @override
+  Future<VoidCallback> fetch() async {
+    final api = ApiService.instance;
+    final results = await Future.wait<Object>([api.getStudents(), api.getStudentsSummary()]);
+    return () {
+      _students = asMaps(results[0]);
+      _summary = asMap(results[1]);
+    };
+  }
 
-  static const _students = [
-    (
-      initials: 'AA',
-      name: 'Avery Anderson',
-      branch: 'Phnom Penh Central',
-      grade: 'Grade 11',
-      attendance: '95%',
-      avgGrade: '96.4%',
-      status: 'On track',
-    ),
-    (
-      initials: 'LV',
-      name: 'Ly Vothana',
-      branch: 'Phnom Penh Central',
-      grade: 'Grade 10',
-      attendance: '94%',
-      avgGrade: '91.0%',
-      status: 'On track',
-    ),
-    (
-      initials: 'NP',
-      name: 'Nysa Pich',
-      branch: 'Phnom Penh Central',
-      grade: 'Grade 12',
-      attendance: '97%',
-      avgGrade: '92.0%',
-      status: 'On track',
-    ),
-    (
-      initials: 'CK',
-      name: 'Chloe Kim',
-      branch: 'Siem Reap',
-      grade: 'Grade 10',
-      attendance: '82%',
-      avgGrade: '74.2%',
-      status: 'At risk',
-    ),
-    (
-      initials: 'DM',
-      name: 'Daniel Miller',
-      branch: 'Battambang',
-      grade: 'Grade 11',
-      attendance: '93%',
-      avgGrade: '91.0%',
-      status: 'On track',
-    ),
-    (
-      initials: 'BJ',
-      name: 'Benjamin Jones',
-      branch: 'Sihanoukville',
-      grade: 'Grade 9',
-      attendance: '96%',
-      avgGrade: '88.1%',
-      status: 'On track',
-    ),
-  ];
+  Future<void> _open(String route, {Object? arguments}) async {
+    await Navigator.of(context).pushNamed(route, arguments: arguments);
+    if (mounted) load(quiet: true);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _students.where((s) {
-      if (_selectedGrade == 'All branches') return true;
-      return s.grade == _selectedGrade;
-    }).toList();
+    final branchCount = _students.map((s) => s['branch_id']).nonNulls.toSet().length;
+    final shown = _students.where((s) => _grade == null || s['grade_level'] == _grade).toList();
+    final concerns = asInt(_summary['attendance_concerns']) ?? 0;
 
     return DirectorShell(
       activeNav: 'Students',
       title: 'Students',
-      subtitle: '2,480 across 4 branches',
-      headerAction: ElevatedButton(
-        onPressed: () {},
-        style: ElevatedButton.styleFrom(
-          backgroundColor: DirectorColors.primaryBlue,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        child: const Text(
-          'Add student',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Expanded(
-                child: DirectorKpiCard(
-                  label: 'Enrolled',
-                  value: '2,480',
-                  delta: '+3.2%',
-                  deltaContext: 'vs last term',
-                  deltaBg: DirectorColors.greenBg,
-                  deltaText: DirectorColors.greenText,
-                ),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: DirectorKpiCard(
-                  label: 'New this term',
-                  value: '112',
-                  delta: '+9',
-                  deltaContext: 'vs last term',
-                  deltaBg: DirectorColors.greenBg,
-                  deltaText: DirectorColors.greenText,
-                ),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: DirectorKpiCard(
-                  label: 'Attendance concerns',
-                  value: '74',
-                  delta: '+6',
-                  deltaContext: 'below 85%',
-                  deltaBg: DirectorColors.redBg,
-                  deltaText: DirectorColors.redText,
-                ),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: DirectorKpiCard(
-                  label: 'Average grade',
-                  value: '84.2%',
-                  delta: '+1.1 pts',
-                  deltaContext: 'this term',
-                  deltaBg: DirectorColors.greenBg,
-                  deltaText: DirectorColors.greenText,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _filters.map((filter) {
-              final selected = _selectedGrade == filter;
-              return GestureDetector(
-                onTap: () => setState(() => _selectedGrade = filter),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected ? DirectorColors.primaryBlue : Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    border: selected
-                        ? null
-                        : Border.all(color: DirectorColors.inputBorder),
-                  ),
-                  child: Text(
-                    filter,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: selected ? Colors.white : DirectorColors.textDark,
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 18),
-          DirectorCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      subtitle: loading || error != null
+          ? 'Everyone enrolled in your school'
+          : ApiService.instance.isDirector
+              ? '${plural(_students.length, 'student')} across ${plural(branchCount, 'branch', 'branches')}'
+              : '${plural(_students.length, 'student')} in ${ApiService.instance.branchLabel}',
+      headerAction: ApiService.instance.can('manage_students_enrollment')
+          ? DirectorButton('Add student', onPressed: () => _open('/director/students/add'))
+          : null,
+      child: content(
+        () => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DirectorCardRow(
               children: [
-                const Text(
-                  'All students',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: DirectorColors.textDark,
-                  ),
+                DirectorStatCard(label: 'Enrolled', value: '${asInt(_summary['enrolled']) ?? 0}', note: 'students'),
+                DirectorStatCard(
+                  label: 'New this term',
+                  value: '${asInt(_summary['new_this_term']) ?? 0}',
+                  note: 'joined since the term started',
                 ),
-                const SizedBox(height: 16),
-                const Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        'STUDENT',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
+                DirectorStatCard(
+                  label: 'Attendance concerns',
+                  value: '$concerns',
+                  pill: concerns == 0
+                      ? null
+                      : const DirectorPill(
+                          text: 'below 85%',
+                          bgColor: DirectorColors.redBg,
+                          textColor: DirectorColors.redText,
                         ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        'BRANCH',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        'GRADE LEVEL',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        'ATTENDANCE',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        'AVG GRADE',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        'STATUS',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                  ],
+                  note: 'nobody below 85%',
                 ),
-                const Divider(height: 18, color: DirectorColors.divider),
-                ...filtered.map((s) {
-                  final atRisk = s.status == 'At risk';
-                  return Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Row(
-                                children: [
-                                  CircleAvatar(
-                                    radius: 15,
-                                    backgroundColor: DirectorColors.chipBlueBg,
-                                    child: Text(
-                                      s.initials,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: DirectorColors.primaryBlue,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    s.name,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: DirectorColors.textDark,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                s.branch,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                s.grade,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                s.attendance,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                s.avgGrade,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: DirectorPill(
-                                  text: s.status,
-                                  bgColor: atRisk
-                                      ? DirectorColors.redBg
-                                      : DirectorColors.greenBg,
-                                  textColor: atRisk
-                                      ? DirectorColors.redText
-                                      : DirectorColors.greenText,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Divider(height: 10, color: DirectorColors.divider),
-                    ],
-                  );
-                }),
+                DirectorStatCard(
+                  label: 'Average grade',
+                  value: percentText(_summary['average_grade']),
+                  note: 'all graded work',
+                ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 16),
+            DirectorChips<String?>(
+              options: [
+                (value: null, label: 'All grades'),
+                for (final g in kGradeLevels) (value: g, label: g),
+              ],
+              selected: _grade,
+              onSelected: (g) => setState(() => _grade = g),
+            ),
+            const SizedBox(height: 18),
+            DirectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DirectorHeading(_grade == null ? 'All students' : '$_grade students'),
+                  const SizedBox(height: 16),
+                  DirectorTable(
+                    columns: const [
+                      (label: 'Student', flex: 3),
+                      (label: 'Branch', flex: 3),
+                      (label: 'Grade level', flex: 2),
+                      (label: 'Attendance', flex: 2),
+                      (label: 'Avg grade', flex: 2),
+                      (label: 'Status', flex: 2),
+                    ],
+                    emptyMessage: 'No students here yet.',
+                    rows: [
+                      for (final s in shown)
+                        DirectorTableRow(
+                          onTap: () => _open('/director/students/detail', arguments: s['id']),
+                          [
+                            DirectorPerson(textOr(s['name'])),
+                            Text(relationName(s['branch']), style: kCellStyle),
+                            Text(textOr(s['grade_level']), style: kCellStyle),
+                            Text(percentText(s['attendance_rate']), style: kCellStyle),
+                            Text(percentText(s['average_grade']), style: kCellStyle),
+                            statusPillFor(s['status'] as String?),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

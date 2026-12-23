@@ -1,571 +1,203 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/app_colors.dart';
-import 'student_detail_teacher_screen.dart';
+import '../../services/api.dart';
+import '../../services/data.dart';
+import '../../widgets/attachment.dart';
+import '../../widgets/loads.dart';
+import '../../widgets/ui.dart';
 
-enum _SubmissionState { needsGrading, graded, missing }
+enum _Filter { all, toGrade, graded, missing }
 
 class SubmissionsTeacherScreen extends StatefulWidget {
-  const SubmissionsTeacherScreen({
-    super.key,
-    this.assignmentTitle = 'Photosynthesis Essay',
-    this.subtitle = 'Bio 101-A · Due today',
-  });
+  const SubmissionsTeacherScreen({required this.id, required this.schoolClass, super.key});
 
-  final String assignmentTitle;
-  final String subtitle;
+  /// The assignment.
+  final int id;
+  final Json schoolClass;
 
   @override
-  State<SubmissionsTeacherScreen> createState() =>
-      _SubmissionsTeacherScreenState();
+  State<SubmissionsTeacherScreen> createState() => _SubmissionsTeacherScreenState();
 }
 
-class _SubmissionsTeacherScreenState extends State<SubmissionsTeacherScreen> {
-  String _selectedFilter = 'All';
+class _SubmissionsTeacherScreenState extends State<SubmissionsTeacherScreen> with Loads, Busy {
+  Json _assignment = {};
+  List<Json> _work = [];
+  _Filter _filter = _Filter.all;
 
-  static const List<_SubmissionEntry> _entries = <_SubmissionEntry>[
-    _SubmissionEntry(
-      initials: 'AA',
-      name: 'Avery Anderson',
-      studentId: '1042',
-      subtitle: 'Turned in 10:42 PM',
-      badge: 'Needs grading',
-      state: _SubmissionState.needsGrading,
-      grade: '96.4%',
-      letter: 'A+',
-    ),
-    _SubmissionEntry(
-      initials: 'LV',
-      name: 'Ly Vothana',
-      studentId: '1209',
-      subtitle: 'Graded',
-      badge: '92%',
-      state: _SubmissionState.graded,
-      grade: '91.0%',
-      letter: 'A-',
-    ),
-    _SubmissionEntry(
-      initials: 'CK',
-      name: 'Chloe Kim',
-      studentId: '1051',
-      subtitle: 'Not turned in',
-      badge: 'Missing',
-      state: _SubmissionState.missing,
-      grade: '74.2%',
-      letter: 'C',
-    ),
-    _SubmissionEntry(
-      initials: 'DM',
-      name: 'Daniel Miller',
-      studentId: '1045',
-      subtitle: 'Turned in yesterday',
-      badge: 'Needs grading',
-      state: _SubmissionState.needsGrading,
-      grade: '91.0%',
-      letter: 'A-',
-    ),
-    _SubmissionEntry(
-      initials: 'BJ',
-      name: 'Benjamin Jones',
-      studentId: '1043',
-      subtitle: 'Graded',
-      badge: '88%',
-      state: _SubmissionState.graded,
-      grade: '88.1%',
-      letter: 'B+',
-    ),
-  ];
-
-  List<_SubmissionEntry> get _filteredEntries {
-    return switch (_selectedFilter) {
-      'To grade' => _entries
-          .where((e) => e.state == _SubmissionState.needsGrading)
-          .toList(),
-      'Graded' =>
-          _entries.where((e) => e.state == _SubmissionState.graded).toList(),
-      'Missing' =>
-          _entries.where((e) => e.state == _SubmissionState.missing).toList(),
-      _ => _entries,
+  @override
+  Future<VoidCallback> fetch() async {
+    final [assignment, work] = await Future.wait([
+      Api.instance.get('/assignments/${widget.id}'),
+      Api.instance.get('/assignments/${widget.id}/submissions'),
+    ]);
+    return () {
+      _assignment = asMap(assignment);
+      _work = asMaps(work);
     };
   }
 
-  void _remindMissing() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Reminder sent to 6 missing students.'),
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 2),
-        ),
-      );
+  static _Filter _group(Json w) => switch (w['status']) {
+        'missing' => _Filter.missing,
+        'graded' => _Filter.graded,
+        _ => _Filter.toGrade,
+      };
+
+  int _count(_Filter f) => _work.where((w) => _group(w) == f).length;
+
+  Future<void> _remind() => run(() async {
+        final result = asMap(await Api.instance.post('/assignments/${widget.id}/remind-missing'));
+        if (mounted) showMessage(context, '${plural(asInt(result['reminded_count']) ?? 0, 'student')} reminded.');
+      });
+
+  Future<void> _grade(Json work) async {
+    final saved = await showSheet<bool>(
+      context,
+      title: textOr(asMap(work['student'])['name'], 'Student'),
+      builder: (_) => _GradeForm(work: work, points: asNum(_assignment['points']) ?? 100),
+    );
+    if ((saved ?? false) && mounted) {
+      showMessage(context, 'Grade saved.');
+      await reload(quiet: true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final visible = _filteredEntries;
-
-    return Scaffold(
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final pageWidth = math.min(constraints.maxWidth, 440.0);
-
-          return Center(
-            child: SizedBox(
-              width: pageWidth,
-              height: constraints.maxHeight,
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                      child: _TopBar(
-                        title: 'Submissions',
-                        onBack: () => Navigator.of(context).pop(),
-                      ),
-                    ),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              widget.assignmentTitle,
-                              style: const TextStyle(
-                                color: AppColors.onSurface,
-                                fontSize: 24,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.45,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              widget.subtitle,
-                              style: const TextStyle(
-                                color: AppColors.onSurfaceVariant,
-                                fontSize: 14,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            const Row(
-                              children: [
-                                Expanded(
-                                  child: _MetricCard(
-                                    value: '18',
-                                    label: 'Turned in',
-                                    valueColor: AppColors.primary,
-                                  ),
-                                ),
-                                SizedBox(width: 10),
-                                Expanded(
-                                  child: _MetricCard(
-                                    value: '6',
-                                    label: 'Missing',
-                                    valueColor: AppColors.danger,
-                                  ),
-                                ),
-                                SizedBox(width: 10),
-                                Expanded(
-                                  child: _MetricCard(
-                                    value: '7',
-                                    label: 'Graded',
-                                    valueColor: AppColors.success,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  _FilterChipPill(
-                                    label: 'All 24',
-                                    selected: _selectedFilter == 'All',
-                                    onTap: () =>
-                                        setState(() => _selectedFilter = 'All'),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _FilterChipPill(
-                                    label: 'To grade 11',
-                                    selected: _selectedFilter == 'To grade',
-                                    onTap: () => setState(
-                                      () => _selectedFilter = 'To grade',
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _FilterChipPill(
-                                    label: 'Graded 7',
-                                    selected: _selectedFilter == 'Graded',
-                                    onTap: () => setState(
-                                      () => _selectedFilter = 'Graded',
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _FilterChipPill(
-                                    label: 'Missing 6',
-                                    selected: _selectedFilter == 'Missing',
-                                    onTap: () => setState(
-                                      () => _selectedFilter = 'Missing',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: AppColors.card,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x0A000000),
-                                    offset: Offset(0, 4),
-                                    blurRadius: 20,
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                children: List<Widget>.generate(
-                                  visible.length,
-                                  (index) {
-                                    final entry = visible[index];
-                                    return Column(
-                                      children: [
-                                        _SubmissionRow(
-                                          entry: entry,
-                                          onTap: () {
-                                            Navigator.of(context).push(
-                                              MaterialPageRoute<void>(
-                                                builder: (_) =>
-                                                    StudentDetailTeacherScreen(
-                                                  initials: entry.initials,
-                                                  name: entry.name,
-                                                  studentId: entry.studentId,
-                                                  grade: entry.grade,
-                                                  letter: entry.letter,
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                        if (index < visible.length - 1)
-                                          const Divider(
-                                            height: 1,
-                                            thickness: 1,
-                                            color: AppColors.divider,
-                                          ),
-                                      ],
-                                    );
-                                  },
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 52,
-                        child: FilledButton(
-                          onPressed: _remindMissing,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primaryContainer,
-                            foregroundColor: AppColors.primaryDark,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            textStyle: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          child: const Text('Remind missing students (6)'),
-                        ),
-                      ),
-                    ),
-                  ],
+    final missing = _count(_Filter.missing);
+    final shown = _work.where((w) => _filter == _Filter.all || _group(w) == _filter).toList();
+    return AppPage(
+      title: 'Submissions',
+      onRefresh: reload,
+      bottom: loaded && missing > 0
+          ? AppButton('Remind missing students ($missing)', secondary: true, busy: busy, onPressed: _remind)
+          : null,
+      children: content(() => [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  textOr(_assignment['title']),
+                  style: TextStyle(fontSize: 23, fontWeight: FontWeight.w500, color: context.colors.onSurface),
                 ),
-              ),
+                const SizedBox(height: 4),
+                Note('${widget.schoolClass['name']} · ${dueText(_assignment['due_at']).replaceFirst('Due', 'due')}'),
+              ],
             ),
-          );
-        },
-      ),
+            EvenRow(
+              children: [
+                StatTile(value: '${_work.length - missing}', label: 'Turned in'),
+                StatTile(value: '$missing', label: 'Not turned in', valueColor: context.colors.danger),
+                StatTile(value: '${_count(_Filter.graded)}', label: 'Graded', valueColor: context.colors.success),
+              ],
+            ),
+            FilterPills(
+              options: {
+                _Filter.all: 'All ${_work.length}',
+                _Filter.toGrade: 'To grade ${_count(_Filter.toGrade)}',
+                _Filter.graded: 'Graded ${_count(_Filter.graded)}',
+                _Filter.missing: 'Not turned in $missing',
+              },
+              value: _filter,
+              onChanged: (f) => setState(() => _filter = f),
+            ),
+            if (shown.isEmpty)
+              Note(_work.isEmpty ? 'This class has no students yet.' : 'Nobody here.', center: true)
+            else
+              ListCard(children: [for (final w in shown) _row(w)]),
+          ]),
+    );
+  }
+
+  Widget _row(Json w) {
+    final student = asMap(w['student']);
+    final group = _group(w);
+    final submitted = parseTime(w['submitted_at']);
+    return RowTile(
+      leading: Avatar(name: student['name'], url: student['avatar_url'], size: 38),
+      title: textOr(student['name'], 'Student'),
+      subtitle: group == _Filter.missing
+          ? 'Not turned in'
+          : '${w['status'] == 'late' ? 'Late · ' : ''}${submitted == null ? 'Turned in' : momentText(submitted)}',
+      trailing: switch (group) {
+        _Filter.missing => const Pill('Missing', tone: Tone.danger),
+        _Filter.graded => Pill('${numberText(w['score'])}/${numberText(_assignment['points'])}', tone: Tone.success),
+        _ => const Pill('Needs grading'),
+      },
+      onTap: group == _Filter.missing ? null : () => _grade(w),
     );
   }
 }
 
-class _SubmissionEntry {
-  const _SubmissionEntry({
-    required this.initials,
-    required this.name,
-    required this.studentId,
-    required this.subtitle,
-    required this.badge,
-    required this.state,
-    required this.grade,
-    required this.letter,
-  });
+class _GradeForm extends StatefulWidget {
+  const _GradeForm({required this.work, required this.points});
 
-  final String initials;
-  final String name;
-  final String studentId;
-  final String subtitle;
-  final String badge;
-  final _SubmissionState state;
-  final String grade;
-  final String letter;
+  final Json work;
+  final num points;
+
+  @override
+  State<_GradeForm> createState() => _GradeFormState();
 }
 
-class _TopBar extends StatelessWidget {
-  const _TopBar({required this.title, required this.onBack});
+class _GradeFormState extends State<_GradeForm> with Busy {
+  late final _score = TextEditingController(text: widget.work['score'] == null ? '' : numberText(widget.work['score']));
+  late final _feedback = TextEditingController(text: textOr(widget.work['feedback']));
+  String? _problem;
 
-  final String title;
-  final VoidCallback onBack;
+  @override
+  void dispose() {
+    _score.dispose();
+    _feedback.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final score = num.tryParse(_score.text.trim().replaceAll(',', '.'));
+    if (score == null || score < 0 || score > widget.points) {
+      return setState(() => _problem = 'Enter a score from 0 to ${numberText(widget.points)}.');
+    }
+    setState(() => _problem = null);
+    try {
+      setState(() => busy = true);
+      await Api.instance.post('/submissions/${widget.work['id']}/grade', {'score': score, 'feedback': _feedback.text.trim()});
+      if (mounted) Navigator.pop(context, true);
+    } on Exception catch (e) {
+      // A message at the bottom of the page would be hidden behind this panel.
+      if (mounted) setState(() => _problem = describeError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final note = textOr(widget.work['note_to_teacher']);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Material(
-          color: AppColors.card,
-          shape: const CircleBorder(),
-          elevation: 2,
-          shadowColor: const Color(0x14000000),
-          child: InkWell(
-            onTap: onBack,
-            customBorder: const CircleBorder(),
-            child: const SizedBox(
-              width: 40,
-              height: 40,
-              child: Icon(
-                Icons.chevron_left,
-                color: AppColors.onSurface,
-                size: 24,
-              ),
-            ),
-          ),
+        AttachedLinks(fileUrl: widget.work['file_url'], linkUrl: widget.work['google_doc_url']),
+        if (note.isNotEmpty) ...[const SizedBox(height: 14), Note('Note from the student: $note')],
+        const SizedBox(height: 18),
+        AppField(
+          controller: _score,
+          label: 'Score out of ${numberText(widget.points)}',
+          hint: '0–${numberText(widget.points)}',
+          keyboard: const TextInputType.numberWithOptions(decimal: true),
         ),
-        Expanded(
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.onSurface,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.35,
-            ),
-          ),
+        const SizedBox(height: 14),
+        AppField(
+          controller: _feedback,
+          label: 'Feedback (optional)',
+          hint: 'What went well, and what is next?',
+          lines: 3,
+          capitals: TextCapitalization.sentences,
         ),
-        Container(
-          width: 40,
-          height: 40,
-          decoration: const BoxDecoration(
-            color: AppColors.primaryContainer,
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: const Text(
-            'MF',
-            style: TextStyle(
-              color: AppColors.primaryDark,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
+        if (_problem != null) ...[
+          const SizedBox(height: 12),
+          Text(_problem!, style: TextStyle(fontSize: 13, color: context.colors.danger)),
+        ],
+        const SizedBox(height: 18),
+        AppButton('Save grade', busy: busy, onPressed: _save),
       ],
-    );
-  }
-}
-
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({
-    required this.value,
-    required this.label,
-    required this.valueColor,
-  });
-
-  final String value;
-  final String label;
-  final Color valueColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A000000),
-            offset: Offset(0, 4),
-            blurRadius: 16,
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              color: valueColor,
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
-              height: 1.05,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: const TextStyle(
-              color: AppColors.onSurfaceVariant,
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FilterChipPill extends StatelessWidget {
-  const _FilterChipPill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? AppColors.primary : AppColors.card,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: selected ? AppColors.primary : const Color(0xFFD0D6E2),
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? Colors.white : AppColors.onSurfaceVariant,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SubmissionRow extends StatelessWidget {
-  const _SubmissionRow({required this.entry, required this.onTap});
-
-  final _SubmissionEntry entry;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final (bg, fg) = switch (entry.state) {
-      _SubmissionState.needsGrading => (
-        AppColors.primaryContainer,
-        AppColors.primaryDark,
-      ),
-      _SubmissionState.graded => (
-        AppColors.successContainer,
-        AppColors.success,
-      ),
-      _SubmissionState.missing => (
-        AppColors.dangerContainer,
-        AppColors.danger,
-      ),
-    };
-
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: const BoxDecoration(
-                color: AppColors.primaryContainer,
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                entry.initials,
-                style: const TextStyle(
-                  color: AppColors.primaryDark,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    entry.name,
-                    style: const TextStyle(
-                      color: AppColors.onSurface,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    entry.subtitle,
-                    style: const TextStyle(
-                      color: AppColors.onSurfaceVariant,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                entry.badge,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

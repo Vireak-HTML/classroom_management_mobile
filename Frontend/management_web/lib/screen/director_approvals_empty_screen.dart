@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'director_shell.dart';
 
 class DirectorApprovalsEmptyScreen extends StatelessWidget {
-  const DirectorApprovalsEmptyScreen({super.key});
+  final VoidCallback onViewPast;
+
+  const DirectorApprovalsEmptyScreen({super.key, required this.onViewPast});
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +54,7 @@ class DirectorApprovalsEmptyScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton(
-                  onPressed: () {},
+                  onPressed: onViewPast,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: DirectorColors.chipBlueBg,
                     foregroundColor: DirectorColors.primaryBlue,

@@ -1,513 +1,127 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/app_colors.dart';
+import '../../services/api.dart';
+import '../../services/data.dart';
+import '../../widgets/loads.dart';
+import '../../widgets/ui.dart';
+import '../message/chat_screen.dart';
+import '../shared/course_material_screen.dart';
+import 'assignments_student_screen.dart';
+import 'classmates_screen.dart';
+import 'grade_detail_screen.dart';
 
-class ClassDetailsStudentScreen extends StatelessWidget {
-  const ClassDetailsStudentScreen({
-    super.key,
-    this.teacherInitials = 'MK',
-    this.subjectLabel = 'AP BIOLOGY',
-    this.teacherName = 'Mrs. Kanhna',
-    this.gradePercent = '94%',
-    this.gradeLetter = 'A',
-    this.attendancePercent = '98%',
-    this.absencesLabel = '2 absences',
-    this.dueSoonCount = '3',
-    this.nextDueLabel = 'Next: tomorrow',
-    this.onBackTap,
-    this.onAssignmentsTap,
-    this.onCourseMaterialTap,
-    this.onGradeBreakdownTap,
-    this.onClassmatesTap,
-  });
+class ClassDetailsStudentScreen extends StatefulWidget {
+  const ClassDetailsStudentScreen({required this.id, super.key});
 
-  final String teacherInitials;
-  final String subjectLabel;
-  final String teacherName;
-  final String gradePercent;
-  final String gradeLetter;
-  final String attendancePercent;
-  final String absencesLabel;
-  final String dueSoonCount;
-  final String nextDueLabel;
-  final VoidCallback? onBackTap;
-  final VoidCallback? onAssignmentsTap;
-  final VoidCallback? onCourseMaterialTap;
-  final VoidCallback? onGradeBreakdownTap;
-  final VoidCallback? onClassmatesTap;
-
-  void _showNotLinkedNotice(BuildContext context, String actionName) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('$actionName is not linked yet.'),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
-        ),
-      );
-  }
+  final int id;
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final pageWidth = math.min(constraints.maxWidth, 440.0);
-
-          return Center(
-            child: SizedBox(
-              width: pageWidth,
-              height: constraints.maxHeight,
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                      child: _TopBar(
-                        title: 'Class Details',
-                        onBack: onBackTap ??
-                            () => _showNotLinkedNotice(context, 'Back'),
-                      ),
-                    ),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: AppColors.card,
-                                borderRadius: BorderRadius.circular(18),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x0A000000),
-                                    offset: Offset(0, 4),
-                                    blurRadius: 18,
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 48,
-                                    height: 48,
-                                    decoration: const BoxDecoration(
-                                      color: AppColors.primaryContainer,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      teacherInitials,
-                                      style: const TextStyle(
-                                        color: AppColors.primaryDark,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          subjectLabel,
-                                          style: const TextStyle(
-                                            color: AppColors.primary,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: 0.6,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          teacherName,
-                                          style: const TextStyle(
-                                            color: AppColors.onSurface,
-                                            fontSize: 17,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: -0.25,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Container(
-                              padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  colors: <Color>[
-                                    AppColors.primary,
-                                    AppColors.primaryDark,
-                                  ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                borderRadius: BorderRadius.circular(20),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x2E0050CB),
-                                    offset: Offset(0, 8),
-                                    blurRadius: 20,
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Current grade',
-                                    style: TextStyle(
-                                      color: Color(0xFFDCE8FD),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.baseline,
-                                    textBaseline: TextBaseline.alphabetic,
-                                    children: [
-                                      Text(
-                                        gradePercent,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 36,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: -0.8,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                        gradeLetter,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _StatCard(
-                                    label: 'Attendance',
-                                    value: attendancePercent,
-                                    note: absencesLabel,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: _StatCard(
-                                    label: 'Due soon',
-                                    value: dueSoonCount,
-                                    note: nextDueLabel,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 22),
-                            const Text(
-                              'RESOURCES',
-                              style: TextStyle(
-                                color: AppColors.onSurfaceVariant,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.6,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: AppColors.card,
-                                borderRadius: BorderRadius.circular(18),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x0A000000),
-                                    offset: Offset(0, 4),
-                                    blurRadius: 18,
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                children: [
-                                  _ResourceRow(
-                                    icon: Icons.description_outlined,
-                                    title: 'Assignments',
-                                    subtitle: 'Past and upcoming work',
-                                    onTap: onAssignmentsTap ??
-                                        () => _showNotLinkedNotice(
-                                              context,
-                                              'Assignments',
-                                            ),
-                                  ),
-                                  const Divider(
-                                    height: 1,
-                                    color: AppColors.divider,
-                                  ),
-                                  _ResourceRow(
-                                    icon: Icons.school_outlined,
-                                    title: 'Course Material',
-                                    subtitle: 'Syllabus, readings, slides',
-                                    onTap: onCourseMaterialTap ??
-                                        () => _showNotLinkedNotice(
-                                              context,
-                                              'Course Material',
-                                            ),
-                                  ),
-                                  const Divider(
-                                    height: 1,
-                                    color: AppColors.divider,
-                                  ),
-                                  _ResourceRow(
-                                    icon: Icons.bar_chart_rounded,
-                                    title: 'Grade Breakdown',
-                                    subtitle: 'Tests, quizzes, participation',
-                                    onTap: onGradeBreakdownTap ??
-                                        () => _showNotLinkedNotice(
-                                              context,
-                                              'Grade Breakdown',
-                                            ),
-                                  ),
-                                  const Divider(
-                                    height: 1,
-                                    color: AppColors.divider,
-                                  ),
-                                  _ResourceRow(
-                                    icon: Icons.group_outlined,
-                                    title: 'Classmates',
-                                    subtitle: 'Connect with study groups',
-                                    onTap: onClassmatesTap ??
-                                        () => _showNotLinkedNotice(
-                                              context,
-                                              'Classmates',
-                                            ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
+  State<ClassDetailsStudentScreen> createState() => _ClassDetailsStudentScreenState();
 }
 
-class _TopBar extends StatelessWidget {
-  const _TopBar({required this.title, required this.onBack});
-
-  final String title;
-  final VoidCallback onBack;
+class _ClassDetailsStudentScreenState extends State<ClassDetailsStudentScreen> with Loads {
+  Json _data = {};
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Material(
-          color: AppColors.card,
-          shape: const CircleBorder(),
-          elevation: 2,
-          shadowColor: const Color(0x14000000),
-          child: InkWell(
-            onTap: onBack,
-            customBorder: const CircleBorder(),
-            child: const SizedBox(
-              width: 40,
-              height: 40,
-              child: Icon(
-                Icons.chevron_left,
-                color: AppColors.onSurface,
-                size: 24,
-              ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.onSurface,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.35,
-            ),
-          ),
-        ),
-        Container(
-          width: 40,
-          height: 40,
-          decoration: const BoxDecoration(
-            color: AppColors.primaryContainer,
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: const Text(
-            'MF',
-            style: TextStyle(
-              color: AppColors.primaryDark,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
-    );
+  Future<VoidCallback> fetch() async {
+    final data = asMap(await Api.instance.get('/classes/${widget.id}/overview'));
+    return () => _data = data;
   }
-}
-
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.label,
-    required this.value,
-    required this.note,
-  });
-
-  final String label;
-  final String value;
-  final String note;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A000000),
-            offset: Offset(0, 4),
-            blurRadius: 18,
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: AppColors.onSurfaceVariant,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            style: const TextStyle(
-              color: AppColors.onSurface,
-              fontSize: 28,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.5,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            note,
-            style: const TextStyle(
-              color: AppColors.danger,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ResourceRow extends StatelessWidget {
-  const _ResourceRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: const BoxDecoration(
-                color: AppColors.primaryContainer,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                icon,
-                color: AppColors.primary,
-                size: 19,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => AppPage(
+        title: 'Class Details',
+        onRefresh: reload,
+        children: content(() {
+          final c = asMap(_data['class']);
+          final teacher = asMap(c['teacher']);
+          final upNext = asMaps(_data['up_next']);
+          final absences = asInt(_data['absences']) ?? 0;
+          final missing = asInt(_data['missing_work']) ?? 0;
+          final next = upNext.isEmpty ? null : parseTime(upNext.first['due_at']);
+          return [
+            AppCard(
+              child: Row(
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: AppColors.onSurface,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                  Avatar(name: teacher['name'], url: teacher['avatar_url'], size: 48),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          textOr(c['name']).toUpperCase(),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: context.colors.primaryText),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          textOr(teacher['name'], 'No teacher yet'),
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: context.colors.onSurface),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: AppColors.onSurfaceVariant,
-                      fontSize: 12,
+                  if (teacher.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Message ${teacher['name']}',
+                      onPressed: () => push<void>(context, ChatScreen(person: teacher)),
+                      icon: Icon(Icons.chat_bubble_outline, color: context.colors.primaryText),
                     ),
-                  ),
                 ],
               ),
             ),
-            const Icon(
-              Icons.chevron_right,
-              color: AppColors.onSurfaceVariant,
-              size: 18,
+            HeroCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Current grade', style: TextStyle(fontSize: 13)),
+                  const SizedBox(height: 8),
+                  if (!asBool(_data['grades_visible']))
+                    const Text('Your teacher has hidden grades for this class.', style: TextStyle(fontSize: 16, height: 1.4))
+                  else if (_data['average_grade'] == null)
+                    const Text('No grades yet', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600))
+                  else
+                    Text.rich(
+                      TextSpan(
+                        text: percentText(_data['average_grade']),
+                        style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w600),
+                        children: [TextSpan(text: '  ${textOr(_data['letter'])}', style: const TextStyle(fontSize: 19))],
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
+            EvenRow(
+              children: [
+                StatTile(
+                  value: percentText(_data['attendance_rate']),
+                  label: 'Attendance',
+                  note: absences > 0 ? plural(absences, 'absence') : null,
+                ),
+                StatTile(
+                  value: '${upNext.length}',
+                  label: 'Due soon',
+                  note: missing > 0
+                      ? '$missing overdue'
+                      : next == null
+                          ? null
+                          : 'Next: ${momentText(next).split(', ').first.toLowerCase() == 'today' ? 'today' : dayText(next)}',
+                ),
+              ],
+            ),
+            const SectionLabel('Resources'),
+            ListCard(
+              children: [
+                for (final (icon, title, text, screen) in [
+                  (Icons.description_outlined, 'Assignments', 'Past and upcoming work', AssignmentsStudentScreen(schoolClass: c)),
+                  (Icons.school_outlined, 'Course Material', 'Syllabus, readings, slides', CourseMaterialScreen(schoolClass: c)),
+                  (Icons.bar_chart, 'Grade Breakdown', 'Scores and feedback', GradeDetailScreen(schoolClass: c)),
+                  (Icons.people_outline, 'Classmates', 'Connect with study groups', ClassmatesScreen(schoolClass: c)),
+                ])
+                  RowTile(leading: IconBox(icon), title: title, subtitle: text, onTap: () => open<void>(screen)),
+              ],
+            ),
+          ];
+        }),
+      );
 }

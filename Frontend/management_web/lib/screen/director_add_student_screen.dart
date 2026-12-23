@@ -1,248 +1,170 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
 import 'director_shell.dart';
+import 'director_widgets.dart';
 
+/// Adds a student, or edits [student] when one is given.
 class DirectorAddStudentScreen extends StatefulWidget {
-  const DirectorAddStudentScreen({super.key});
+  final Map<String, dynamic>? student;
+
+  const DirectorAddStudentScreen({super.key, this.student});
 
   @override
-  State<DirectorAddStudentScreen> createState() =>
-      _DirectorAddStudentScreenState();
+  State<DirectorAddStudentScreen> createState() => _DirectorAddStudentScreenState();
 }
 
-class _DirectorAddStudentScreenState extends State<DirectorAddStudentScreen> {
-  String _selectedGrade = 'Grade 7';
-  String _selectedBranch = 'Phnom Penh Central';
+class _DirectorAddStudentScreenState extends State<DirectorAddStudentScreen> with ApiScreen {
+  late final _firstName = TextEditingController(text: widget.student?['first_name'] as String?);
+  late final _lastName = TextEditingController(text: widget.student?['last_name'] as String?);
+  /// A student without an email signs in with their student number instead.
+  late final _email = TextEditingController(text: _hasOwnEmail ? textOr(widget.student?['email'], '') : '');
+  late final _guardianEmail = TextEditingController(text: widget.student?['guardian_email'] as String?);
+  late final _guardianPhone = TextEditingController(text: widget.student?['guardian_phone'] as String?);
+  late String? _grade = widget.student == null ? kGradeLevels.first : widget.student!['grade_level'] as String?;
+  late int? _branchId = asInt(widget.student?['branch_id']);
+  List<Map<String, dynamic>> _branches = [];
+
+  bool get _editing => widget.student != null;
+
+  bool get _hasOwnEmail => !'${widget.student?['email'] ?? ''}'.endsWith('.invalid');
+
+  /// Once the account is in use, only the student can change its email.
+  bool get _emailLocked => widget.student?['email_verified_at'] != null;
+
+  @override
+  Future<VoidCallback> fetch() async {
+    final branches = await ApiService.instance.getBranches();
+    return () {
+      _branches = branches;
+      if (branches.length == 1) _branchId ??= asInt(branches.first['id']);
+    };
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_firstName, _lastName, _email, _guardianEmail, _guardianPhone]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final first = _firstName.text.trim();
+    final last = _lastName.text.trim();
+    if (first.isEmpty || last.isEmpty || _grade == null || _branchId == null) {
+      showMessage(context, 'Enter a first and last name, and choose a grade level and a branch.');
+      return;
+    }
+    String? optional(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
+    final body = {
+      'first_name': first,
+      'last_name': last,
+      'grade_level': _grade,
+      'branch_id': _branchId,
+      if (!_emailLocked) 'email': optional(_email),
+      'guardian_email': optional(_guardianEmail),
+      'guardian_phone': optional(_guardianPhone),
+    };
+    final api = ApiService.instance;
+    final saved = await submit(() async {
+      if (_editing) {
+        await api.updateStudent(asInt(widget.student!['id'])!, body);
+        if (mounted) showMessage(context, 'Student saved.');
+      } else {
+        final created = await api.createStudent(body);
+        if (!mounted) return;
+        final sentTo = optional(_email) ?? optional(_guardianEmail);
+        showMessage(
+          context,
+          asBool(created['invite_sent'])
+              ? '$first $last was added. We emailed $sentTo a link to choose a password.'
+              : sentTo == null
+                  ? '$first $last was added. Add an email or a guardian email later to invite them.'
+                  : '$first $last was added, but the invite email could not be sent. Open their profile to send it again.',
+        );
+      }
+    });
+    if (saved && mounted) closeForm(context, '/director/students');
+  }
 
   @override
   Widget build(BuildContext context) {
+    final title = _editing ? 'Edit student' : 'Add student';
     return DirectorShell(
       activeNav: 'Students',
-      title: 'Add student',
-      subtitle: 'Students / Add student',
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: DirectorCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Add student',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: DirectorColors.textDark,
+      title: title,
+      subtitle: 'Students / $title',
+      child: content(
+        () => Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: DirectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DirectorHeading(title),
+                  const SizedBox(height: 16),
+                  DirectorCardRow(
+                    children: [
+                      DirectorTextField(label: 'First name', hint: 'First name', controller: _firstName),
+                      DirectorTextField(label: 'Last name', hint: 'Last name', controller: _lastName),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildTextField('First name', 'First name'),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: _buildTextField('Last name', 'Last name'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildDropdown(
+                  const SizedBox(height: 14),
+                  DirectorCardRow(
+                    children: [
+                      DirectorDropdown<String>(
                         label: 'Grade level',
-                        value: _selectedGrade,
-                        items: const [
-                          'Grade 7',
-                          'Grade 8',
-                          'Grade 9',
-                          'Grade 10',
-                          'Grade 11',
-                          'Grade 12',
+                        value: _grade,
+                        items: [
+                          for (final g in {...kGradeLevels, ?_grade}) (value: g, label: g),
                         ],
-                        onChanged: (v) {
-                          if (v != null) setState(() => _selectedGrade = v);
-                        },
+                        onChanged: (v) => setState(() => _grade = v),
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: _buildDropdown(
+                      DirectorDropdown<int>(
                         label: 'Branch',
-                        value: _selectedBranch,
-                        items: const [
-                          'Phnom Penh Central',
-                          'Siem Reap',
-                          'Battambang',
-                          'Sihanoukville',
-                        ],
-                        onChanged: (v) {
-                          if (v != null) setState(() => _selectedBranch = v);
-                        },
+                        value: _branchId,
+                        items: [for (final b in _branches) (value: asInt(b['id'])!, label: textOr(b['name']))],
+                        onChanged: (v) => setState(() => _branchId = v),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildTextField(
-                        'Guardian email',
-                        'guardian@email.com',
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  DirectorTextField(
+                    label: 'Student email (optional)',
+                    hint: 'Leave empty to invite the guardian instead',
+                    controller: _email,
+                    enabled: !_emailLocked,
+                  ),
+                  const SizedBox(height: 14),
+                  DirectorCardRow(
+                    children: [
+                      DirectorTextField(
+                        label: 'Guardian email',
+                        hint: 'guardian@email.com',
+                        controller: _guardianEmail,
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: _buildTextField('Guardian phone', 'Phone number'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    ElevatedButton(
-                      onPressed: () {},
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: DirectorColors.primaryBlue,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 12,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
+                      DirectorTextField(label: 'Guardian phone', hint: 'Phone number', controller: _guardianPhone),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      DirectorButton(
+                        busy ? 'Saving...' : (_editing ? 'Save changes' : 'Add student'),
+                        onPressed: busy ? null : _save,
                       ),
-                      child: const Text(
-                        'Add student',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    ElevatedButton(
-                      onPressed: () => Navigator.maybePop(context),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: DirectorColors.chipBlueBg,
-                        foregroundColor: DirectorColors.primaryBlue,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 12,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: const Text(
-                        'Cancel',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                      const SizedBox(width: 10),
+                      DirectorButton.soft('Cancel', onPressed: () => Navigator.maybePop(context)),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildTextField(String label, String hint) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: DirectorColors.textDark,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          height: 42,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: DirectorColors.inputBorder),
-          ),
-          child: TextField(
-            style: const TextStyle(
-              fontSize: 13.5,
-              color: DirectorColors.textDark,
-            ),
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: const TextStyle(
-                fontSize: 13,
-                color: DirectorColors.textMuted,
-              ),
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDropdown({
-    required String label,
-    required String value,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: DirectorColors.textDark,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          height: 42,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: DirectorColors.inputBorder),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: value,
-              isExpanded: true,
-              style: const TextStyle(
-                fontSize: 13,
-                color: DirectorColors.textDark,
-              ),
-              items: items
-                  .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                  .toList(),
-              onChanged: onChanged,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

@@ -1,501 +1,219 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
-import 'package:go_router/go_router.dart';
 
-import '../../theme/app_colors.dart';
+import '../../services/api.dart';
+import '../../services/data.dart';
+import '../../widgets/loads.dart';
+import '../../widgets/main_shell.dart';
+import '../../widgets/ui.dart';
+import '../shared/announcement_screen.dart';
+import 'class_details_student_screen.dart';
 
-class MyClassesStudentScreen extends StatelessWidget {
-  const MyClassesStudentScreen({
-    super.key,
-    this.onReadDetailsTap,
-    this.onEnterClassTap,
-    this.onClassPageTap,
-    this.onNavigationTap,
-  });
+class MyClassesStudentScreen extends StatefulWidget {
+  const MyClassesStudentScreen({super.key});
 
-  final VoidCallback? onReadDetailsTap;
-  final ValueChanged<String>? onEnterClassTap;
-  final ValueChanged<String>? onClassPageTap;
-  final ValueChanged<String>? onNavigationTap;
+  @override
+  State<MyClassesStudentScreen> createState() => _MyClassesStudentScreenState();
+}
 
-  void _showNotLinkedNotice(BuildContext context, String actionName) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('$actionName is not linked yet.'),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
+class _MyClassesStudentScreenState extends State<MyClassesStudentScreen> with Loads {
+  List<Json> _classes = [];
+  Json? _news;
+
+  @override
+  int get tab => classesTab;
+
+  @override
+  Future<VoidCallback> fetch() async {
+    final [classes, announcements] = await Future.wait([Api.instance.get('/classes'), Api.instance.get('/announcements')]);
+    final sorted = asMaps(classes).where((c) => !asBool(c['is_archived'])).toList()
+      ..sort((a, b) => (clockMinutes(a['starts_at']) ?? 9999).compareTo(clockMinutes(b['starts_at']) ?? 9999));
+    return () {
+      _classes = sorted;
+      _news = asMaps(announcements).where((a) => !asBool(a['is_read'])).firstOrNull;
+    };
+  }
+
+  Future<void> _join() async {
+    final joined = await showSheet<Json>(context, title: 'Join a class', builder: (_) => const _JoinForm());
+    if (joined == null || !mounted) return;
+    showMessage(context, 'You joined ${joined['name']}.');
+    await reload(quiet: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final today = _classes.where((c) => meetsOn(c, now)).toList();
+    final others = _classes.where((c) => !today.contains(c)).toList();
+    return AppPage(
+      title: 'My Classes',
+      logo: Icons.school_outlined,
+      onRefresh: reload,
+      fab: AppFab(tooltip: 'Join a class', onPressed: _join),
+      children: content(() => [
+            if (_news != null) _newsCard(_news!),
+            if (_classes.isEmpty)
+              EmptyNote(
+                'Ask your teacher for the class code, then enter it here.',
+                title: 'No classes yet',
+                icon: Icons.school_outlined,
+                action: AppButton('Join a class', compact: true, onPressed: _join),
+              )
+            else
+              SectionTitle(
+                today.isEmpty ? 'No classes today' : 'Today',
+                subtitle: today.isEmpty ? 'Your other classes are below.' : '${plural(today.length, 'class', 'classes')} today',
+              ),
+            for (final c in today) _card(c, now),
+            if (others.isNotEmpty) ...[
+              if (today.isNotEmpty) const SectionTitle('Other classes'),
+              for (final c in others) _card(c, null),
+            ],
+          ]),
+    );
+  }
+
+  Widget _newsCard(Json news) => AppCard(
+        color: context.colors.primaryContainer,
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'NEW',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: context.colors.primaryText),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              textOr(news['title']),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: context.colors.onSurface),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              textOr(news['message']),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13, height: 1.4, color: context.colors.onSurfaceVariant),
+            ),
+            const SizedBox(height: 14),
+            AppButton('Read details', compact: true, onPressed: () => open<void>(AnnouncementScreen(id: asInt(news['id'])!))),
+          ],
         ),
       );
-  }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final pageWidth = math.min(constraints.maxWidth, 440.0);
-
-          return Center(
-            child: SizedBox(
-              width: pageWidth,
-              height: constraints.maxHeight,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: SafeArea(
-                      bottom: false,
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 116),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const _StudentHeader(title: 'My Classes'),
-                            const SizedBox(height: 18),
-                            _AnnouncementBanner(
-                              badge: 'NEW',
-                              title: 'Spring Spirit Week',
-                              body:
-                                  'Get ready for pajama day this Tuesday. Don\'t forget your class colors on Friday.',
-                              onReadDetails: onReadDetailsTap ??
-                                  () => _showNotLinkedNotice(
-                                        context,
-                                        'Read details',
-                                      ),
-                            ),
-                            const SizedBox(height: 22),
-                            const Text(
-                              'Fall Semester',
-                              style: TextStyle(
-                                color: AppColors.onSurface,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.35,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            const Text(
-                              '3 classes today',
-                              style: TextStyle(
-                                color: AppColors.onSurfaceVariant,
-                                fontSize: 13,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            _StudentClassCard(
-                              accentColor: AppColors.success,
-                              statusLabel: 'Ongoing',
-                              statusBackground: AppColors.successContainer,
-                              statusForeground: AppColors.success,
-                              timeRange: '10:00 – 11:15 AM',
-                              title: 'AP Biology',
-                              subtitle: 'Dr. Aris · Lab 402',
-                              buttonLabel: 'Enter Class →',
-                              isPrimaryAction: true,
-                              onActionTap: () {
-                                if (onEnterClassTap != null) {
-                                  onEnterClassTap!('AP Biology');
-                                } else {
-                                  context.push('/student/classes/detail');
-                                }
-                              },
-                            ),
-                            const SizedBox(height: 14),
-                            _StudentClassCard(
-                              accentColor: AppColors.amber,
-                              statusLabel: 'Upcoming',
-                              statusBackground: AppColors.warningContainer,
-                              statusForeground: AppColors.onWarning,
-                              timeRange: '11:30 AM – 12:45 PM',
-                              title: 'World History II',
-                              subtitle: 'Mrs. Reynolds · Room 102',
-                              buttonLabel: 'Class Page',
-                              isPrimaryAction: false,
-                              onActionTap: () {
-                                if (onClassPageTap != null) {
-                                  onClassPageTap!('World History II');
-                                } else {
-                                  context.push('/student/classes/detail');
-                                }
-                              },
-                            ),
-                            const SizedBox(height: 14),
-                            _StudentClassCard(
-                              accentColor: const Color(0xFF7C3AED),
-                              statusLabel: 'Upcoming',
-                              statusBackground: const Color(0xFFEDE9FE),
-                              statusForeground: const Color(0xFF6D28D9),
-                              timeRange: '1:30 – 2:45 PM',
-                              title: 'Algebra 2',
-                              subtitle: 'Ms. Chen · Room 104',
-                              buttonLabel: 'Class Page',
-                              isPrimaryAction: false,
-                              onActionTap: () {
-                                if (onClassPageTap != null) {
-                                  onClassPageTap!('Algebra 2');
-                                } else {
-                                  context.push('/student/classes/detail');
-                                }
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _StudentHeader extends StatelessWidget {
-  const _StudentHeader({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: AppColors.primary,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: const Icon(
-            Icons.school_outlined,
-            color: Colors.white,
-            size: 22,
-          ),
-        ),
-        Expanded(
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.onSurface,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.35,
-            ),
-          ),
-        ),
-        Container(
-          width: 40,
-          height: 40,
-          decoration: const BoxDecoration(
-            color: AppColors.primaryContainer,
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: const Text(
-            'MF',
-            style: TextStyle(
-              color: AppColors.primaryDark,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AnnouncementBanner extends StatelessWidget {
-  const _AnnouncementBanner({
-    required this.badge,
-    required this.title,
-    required this.body,
-    required this.onReadDetails,
-  });
-
-  final String badge;
-  final String title;
-  final String body;
-  final VoidCallback onReadDetails;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.primaryContainer,
-        borderRadius: BorderRadius.circular(20),
-      ),
+  /// [now] is null for a class that doesn't meet today. Without an end time nobody can say if a
+  /// class that has started is still going on, so it gets no label.
+  Widget _card(Json c, DateTime? now) {
+    final time = timeRange(c['starts_at'], c['ends_at']);
+    final minutes = now == null ? null : now.hour * 60 + now.minute;
+    final starts = clockMinutes(c['starts_at']);
+    final ends = clockMinutes(c['ends_at']);
+    final (label, tone) = minutes == null || starts == null
+        ? (null, Tone.info)
+        : minutes < starts
+            ? ('Upcoming', Tone.warning)
+            : ends == null
+                ? (null, Tone.info)
+                : minutes >= ends
+                    ? ('Finished', Tone.neutral)
+                    : ('Ongoing', Tone.success);
+    final days = c['repeat_days'] is List ? (c['repeat_days'] as List).join(', ') : '';
+    void openClass() => open<void>(ClassDetailsStudentScreen(id: asInt(c['id'])!));
+    return AppCard(
+      accent: classColor(c['color']),
+      padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
+      onTap: openClass,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            badge,
-            style: const TextStyle(
-              color: AppColors.primary,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.6,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            title,
-            style: const TextStyle(
-              color: AppColors.onSurface,
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.4,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            body,
-            style: const TextStyle(
-              color: AppColors.onSurfaceVariant,
-              fontSize: 13,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 42,
-            child: FilledButton(
-              onPressed: onReadDetails,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                textStyle: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              child: const Text('Read details'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StudentClassCard extends StatelessWidget {
-  const _StudentClassCard({
-    required this.accentColor,
-    required this.statusLabel,
-    required this.statusBackground,
-    required this.statusForeground,
-    required this.timeRange,
-    required this.title,
-    required this.subtitle,
-    required this.buttonLabel,
-    required this.isPrimaryAction,
-    required this.onActionTap,
-  });
-
-  final Color accentColor;
-  final String statusLabel;
-  final Color statusBackground;
-  final Color statusForeground;
-  final String timeRange;
-  final String title;
-  final String subtitle;
-  final String buttonLabel;
-  final bool isPrimaryAction;
-  final VoidCallback onActionTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A000000),
-            offset: Offset(0, 4),
-            blurRadius: 18,
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Container(width: 4, color: accentColor),
+              if (label != null) Pill(label, tone: tone),
+              if (time.isNotEmpty || days.isNotEmpty)
+                Note(now == null ? [days, time].where((t) => t.isNotEmpty).join(' · ') : time),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            textOr(c['name']),
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w500, color: context.colors.onSurface),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: statusBackground,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              statusLabel,
-                              style: TextStyle(
-                                color: statusForeground,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              timeRange,
-                              style: const TextStyle(
-                                color: AppColors.onSurfaceVariant,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w400,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          color: AppColors.onSurface,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.35,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              subtitle,
-                              style: const TextStyle(
-                                color: AppColors.onSurfaceVariant,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                          SizedBox(
-                            height: 40,
-                            child: FilledButton(
-                              onPressed: onActionTap,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: isPrimaryAction
-                                    ? AppColors.primary
-                                    : AppColors.primaryContainer,
-                                foregroundColor: isPrimaryAction
-                                    ? Colors.white
-                                    : AppColors.primary,
-                                elevation: 0,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                textStyle: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              child: Text(buttonLabel),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+                child: Note([textOr(asMap(c['teacher'])['name']), textOr(c['room'])].where((t) => t.isNotEmpty).join(' · ')),
+              ),
+              const SizedBox(width: 8),
+              AppButton(
+                label == 'Ongoing' ? 'Enter class' : 'Class page',
+                secondary: label != 'Ongoing',
+                compact: true,
+                onPressed: openClass,
               ),
             ],
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-class _StudentBottomNavigation extends StatelessWidget {
-  const _StudentBottomNavigation({
-    required this.selectedIndex,
-    required this.onTap,
-  });
-
-  final int selectedIndex;
-  final ValueChanged<String> onTap;
+class _JoinForm extends StatefulWidget {
+  const _JoinForm();
 
   @override
-  Widget build(BuildContext context) {
-    const items = <({String label, IconData icon})>[
-      (label: 'Classes', icon: Icons.school_outlined),
-      (label: 'Calendar', icon: Icons.calendar_today_outlined),
-      (label: 'Inbox', icon: Icons.chat_bubble_outline),
-      (label: 'Account', icon: Icons.person_outline),
-    ];
+  State<_JoinForm> createState() => _JoinFormState();
+}
 
-    return Container(
-      height: 64,
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        color: AppColors.primaryContainer,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        children: List<Widget>.generate(items.length, (index) {
-          final item = items[index];
-          final selected = index == selectedIndex;
-          final foreground =
-              selected ? Colors.white : AppColors.onSurfaceVariant;
+class _JoinFormState extends State<_JoinForm> {
+  final _code = TextEditingController();
+  bool _busy = false;
+  String? _problem;
 
-          return Expanded(
-            child: Material(
-              color: selected ? AppColors.primary : Colors.transparent,
-              borderRadius: BorderRadius.circular(999),
-              child: InkWell(
-                onTap: () => onTap(item.label),
-                borderRadius: BorderRadius.circular(999),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(item.icon, size: 20, color: foreground),
-                    const SizedBox(height: 2),
-                    Text(
-                      item.label,
-                      style: TextStyle(
-                        color: foreground,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        height: 1,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }),
-      ),
-    );
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
   }
+
+  Future<void> _join() async {
+    if (_code.text.trim().isEmpty) return setState(() => _problem = 'Enter the code from your teacher.');
+    setState(() {
+      _busy = true;
+      _problem = null;
+    });
+    try {
+      final joined = asMap(await Api.instance.post('/classes/join', {'class_code': _code.text.trim()}));
+      if (mounted) Navigator.pop(context, joined);
+    } on Exception catch (e) {
+      if (mounted) setState(() => _problem = describeError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppField(
+            controller: _code,
+            label: 'Class code',
+            hint: 'e.g. ABC-123',
+            capitals: TextCapitalization.characters,
+            action: TextInputAction.done,
+            onSubmitted: _join,
+          ),
+          if (_problem != null) ...[
+            const SizedBox(height: 10),
+            Text(_problem!, style: TextStyle(fontSize: 13, color: context.colors.danger)),
+          ],
+          const SizedBox(height: 18),
+          AppButton('Join class', busy: _busy, onPressed: _join),
+        ],
+      );
 }

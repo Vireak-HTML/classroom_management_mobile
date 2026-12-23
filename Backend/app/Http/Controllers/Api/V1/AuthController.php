@@ -3,55 +3,105 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\SchoolSetting;
 use App\Models\User;
+use App\Services\BranchPermissions;
+use App\Services\TwoStep;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
 {
+    public function __construct(private BranchPermissions $permissions, private TwoStep $twoStep) {}
+
+    /** The signed-in person, plus what the portal needs to know about a Director or manager. */
+    private function profile(User $user): array
+    {
+        $profile = $user->load('branch')->toArray();
+        if (! $user->usesPortal()) {
+            return $profile;
+        }
+        $twoStepRequired = $user->isTwoStepRequired();
+
+        return [
+            ...$profile,
+            'permissions' => (object) $this->permissions->forUser($user),
+            'auto_sign_out_minutes' => SchoolSetting::autoSignOutMinutes(),
+            'two_factor_mandatory' => $twoStepRequired,
+            'two_factor_setup_required' => $twoStepRequired && ! $user->two_factor_enabled,
+        ];
+    }
+
+    /** Students sign up themselves. Everyone else is invited by the school. */
     public function register(Request $request): JsonResponse
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
-            'role' => ['required', Rule::in(['teacher', 'student'])],
-            'branch_id' => ['nullable', 'exists:branches,id'],
         ]);
 
         $user = User::create([
             'name' => $data['name'],
             'email' => $data['email'],
             'password' => $data['password'],
-            'role' => $data['role'],
-            'branch_id' => $data['branch_id'] ?? null,
+            'student_code' => User::newStudentCode(),
+            'role' => 'student', // the branch is set when they join their first class
         ]);
 
-        $token = $user->createToken('classmaster-app')->plainTextToken;
+        $token = $user->createToken($this->deviceName($request))->plainTextToken;
 
-        return response()->json(['user' => $user->load('branch'), 'token' => $token], 201);
+        return response()->json(['user' => $this->profile($user->refresh()), 'token' => $token], 201);
     }
 
     public function login(Request $request): JsonResponse
     {
+        // Students without an email sign in with their student number.
         $credentials = $request->validate([
-            'email' => ['required', 'email'],
+            'email' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
         ]);
 
-        $user = User::with('branch')->where('email', $credentials['email'])->first();
+        $field = str_contains($credentials['email'], '@') ? 'email' : 'student_code';
+        $user = User::where($field, $field === 'email' ? $credentials['email'] : mb_strtoupper($credentials['email']))->first();
 
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
             return response()->json(['message' => 'Invalid email or password.'], 401);
         }
 
-        // TODO: Enforce 2FA challenge here once your OTP/TOTP provider is configured.
-        $token = $user->createToken('classmaster-app')->plainTextToken;
+        if ($user->needsTwoStepCode()) {
+            return response()->json(['two_factor_required' => true, 'challenge' => $this->twoStep->challenge($user)]);
+        }
 
-        return response()->json(['user' => $user, 'token' => $token]);
+        return $this->startSession($request, $user);
+    }
+
+    /** Finishes a sign-in that login() answered with a challenge. */
+    public function loginWithCode(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'challenge' => ['required', 'string', 'max:100'],
+            'code' => ['required', 'string', 'max:20'],
+        ]);
+
+        $user = $this->twoStep->challenged($data['challenge']);
+        abort_if(! $user, 401, 'This took too long. Sign in again.');
+        abort_unless($this->twoStep->check($user, $data['code']), 422, 'That code isn’t right. Try the newest code, or a backup code.');
+        $this->twoStep->endChallenge($data['challenge']);
+
+        return $this->startSession($request, $user);
+    }
+
+    private function startSession(Request $request, User $user): JsonResponse
+    {
+        $token = $user->createToken($this->deviceName($request))->plainTextToken;
+
+        return response()->json(['user' => $this->profile($user), 'token' => $token]);
     }
 
     public function logout(Request $request): JsonResponse
@@ -70,15 +120,84 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json($request->user()->load('branch'));
+        return response()->json($this->profile($request->user()));
     }
 
     public function forgotPassword(Request $request): JsonResponse
     {
         $request->validate(['email' => ['required', 'email']]);
-        Password::sendResetLink($request->only('email'));
+        // An error here would show which addresses have an account
+        rescue(fn () => Password::sendResetLink($request->only('email')));
 
         return response()->json(['message' => 'If that email exists, a reset link has been sent.']);
+    }
+
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $credentials = $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'email'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        // The same page finishes an invite and a forgotten password.
+        $broker = Password::broker($request->boolean('invite') ? 'invites' : 'users');
+        $status = $broker->reset($credentials, function (User $user, string $password) {
+            $user->forceFill(['password' => $password, 'email_verified_at' => $user->email_verified_at ?? now()])->save();
+            $user->tokens()->delete();
+        });
+
+        if ($status !== Password::PASSWORD_RESET) {
+            return response()->json(['message' => 'This link is invalid or has expired. Ask for a new one.'], 422);
+        }
+
+        $user = User::where('email', $credentials['email'])->first();
+
+        // Tells the page where this person signs in, and with what: a student may have no email.
+        return response()->json(['message' => 'Password saved. You can sign in now.', 'role' => $user->role, 'sign_in' => $user->signInName()]);
+    }
+
+    /** Active sessions list on the Security settings screen. */
+    public function sessions(Request $request): JsonResponse
+    {
+        $currentId = data_get($request->user()->currentAccessToken(), 'id');
+
+        return response()->json(
+            $request->user()->tokens()
+                ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                ->latest('last_used_at')->get()
+                ->map(fn ($token) => [
+                    'id' => $token->id,
+                    'device' => $token->name,
+                    'last_active_at' => $token->last_used_at ?? $token->created_at,
+                    'is_current' => $token->id === $currentId,
+                ])
+        );
+    }
+
+    public function updateAvatar(Request $request): JsonResponse
+    {
+        $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
+
+        $user = $request->user();
+        $disk = config('filesystems.uploads');
+        $path = $request->file('photo')->store("avatars/{$user->id}", $disk);
+        abort_if($path === false, 500, 'The photo could not be stored.');
+        $user->update(['avatar_url' => Storage::disk($disk)->url($path)]);
+
+        return response()->json($user->load('branch'));
+    }
+
+    public function removeAvatar(Request $request): JsonResponse
+    {
+        $request->user()->update(['avatar_url' => null]);
+
+        return response()->json($request->user()->load('branch'));
+    }
+
+    private function deviceName(Request $request): string
+    {
+        return Str::limit($request->string('device_name')->toString() ?: ($request->userAgent() ?? 'Unknown device'), 150);
     }
 
     public function changePassword(Request $request): JsonResponse
@@ -111,7 +230,7 @@ class AuthController extends Controller
             'last_name' => ['nullable', 'string', 'max:100'],
             'email' => ['sometimes', 'email', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:40'],
-            'avatar_url' => ['nullable', 'url:http,https', 'max:500'],
+            'avatar_url' => ['nullable', 'url:http,https', 'max:255'],
             'subject' => ['nullable', 'string', 'max:120'],
             'guardian_phone' => ['nullable', 'string', 'max:40'],
         ]);
@@ -119,18 +238,6 @@ class AuthController extends Controller
         $user->update($data);
 
         return response()->json($user->fresh()->load('branch'));
-    }
-
-    public function updateTwoFactor(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'two_factor_enabled' => ['required', 'boolean'],
-            'two_factor_method' => ['nullable', Rule::in(['authenticator', 'sms', 'email', 'backup_codes'])],
-        ]);
-
-        $request->user()->update($data);
-
-        return response()->json($request->user()->fresh());
     }
 
     public function updatePreferences(Request $request): JsonResponse

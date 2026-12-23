@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class AcademicYear extends Model
 {
     protected $fillable = ['label', 'is_current'];
+
     protected $casts = ['is_current' => 'boolean'];
 
     public function terms()

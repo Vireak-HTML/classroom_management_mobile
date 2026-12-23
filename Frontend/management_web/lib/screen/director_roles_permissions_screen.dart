@@ -1,367 +1,205 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/api_service.dart';
 import 'director_shell.dart';
-
-class PermissionRowModel {
-  final String name;
-  final bool directorEnabled;
-  final String directorScope;
-  bool managerEnabled;
-  final String? managerScope;
-
-  PermissionRowModel({
-    required this.name,
-    required this.directorEnabled,
-    required this.directorScope,
-    required this.managerEnabled,
-    this.managerScope,
-  });
-}
+import 'director_widgets.dart';
 
 class DirectorRolesPermissionsScreen extends StatefulWidget {
   const DirectorRolesPermissionsScreen({super.key});
 
   @override
-  State<DirectorRolesPermissionsScreen> createState() =>
-      _DirectorRolesPermissionsScreenState();
+  State<DirectorRolesPermissionsScreen> createState() => _DirectorRolesPermissionsScreenState();
 }
 
-class _DirectorRolesPermissionsScreenState
-    extends State<DirectorRolesPermissionsScreen> {
-  final List<PermissionRowModel> _permissions = [
-    PermissionRowModel(
-      name: 'View school-wide dashboard',
-      directorEnabled: true,
-      directorScope: 'All branches',
-      managerEnabled: false,
-    ),
-    PermissionRowModel(
-      name: 'View branch dashboard',
-      directorEnabled: true,
-      directorScope: 'All branches',
-      managerEnabled: true,
-      managerScope: 'Own branch',
-    ),
-    PermissionRowModel(
-      name: 'Create and edit branches',
-      directorEnabled: true,
-      directorScope: 'All branches',
-      managerEnabled: false,
-    ),
-    PermissionRowModel(
-      name: 'Manage teachers and staff',
-      directorEnabled: true,
-      directorScope: 'All branches',
-      managerEnabled: true,
-      managerScope: 'Own branch',
-    ),
-    PermissionRowModel(
-      name: 'Hire new teachers',
-      directorEnabled: true,
-      directorScope: 'All branches',
-      managerEnabled: false,
-    ),
-    PermissionRowModel(
-      name: 'Manage students and enrollment',
-      directorEnabled: true,
-      directorScope: 'All branches',
-      managerEnabled: true,
-      managerScope: 'Own branch',
-    ),
-    PermissionRowModel(
-      name: 'Create classes and schedules',
-      directorEnabled: true,
-      directorScope: 'All branches',
-      managerEnabled: true,
-      managerScope: 'Own branch',
-    ),
-    PermissionRowModel(
-      name: 'Approve or reject requests',
-      directorEnabled: true,
-      directorScope: 'All branches',
-      managerEnabled: false,
-    ),
-    PermissionRowModel(
-      name: 'View finance',
-      directorEnabled: true,
-      directorScope: 'All branches',
-      managerEnabled: true,
-      managerScope: 'View only',
-    ),
-    PermissionRowModel(
-      name: 'Edit fee structure',
-      directorEnabled: true,
-      directorScope: 'All branches',
-      managerEnabled: false,
-    ),
-    PermissionRowModel(
-      name: 'Send announcements',
-      directorEnabled: true,
-      directorScope: 'All branches',
-      managerEnabled: true,
-      managerScope: 'Own branch',
-    ),
-    PermissionRowModel(
-      name: 'Manage roles and permissions',
-      directorEnabled: true,
-      directorScope: 'All branches',
-      managerEnabled: false,
-    ),
-  ];
+class _DirectorRolesPermissionsScreenState extends State<DirectorRolesPermissionsScreen> with ApiScreen {
+  List<Map<String, dynamic>> _permissions = [];
+  int _managers = 0;
+
+  /// The Branch Manager scope the user picked per permission but has not saved yet.
+  final Map<String, String> _changes = {};
+
+  @override
+  Future<VoidCallback> fetch() async {
+    final api = ApiService.instance;
+    final [permissions, staff] = await Future.wait([api.getRolesPermissions(), api.getStaff()]);
+    return () {
+      _permissions = permissions;
+      _changes.clear();
+      _managers = staff.where((s) => s['role'] == 'branch_manager').length;
+    };
+  }
+
+  static String _savedScope(Map<String, dynamic> p) =>
+      asBool(p['branch_manager_allowed']) ? textOr(p['branch_manager_scope'], 'own_branch') : 'none';
+
+  String _scope(Map<String, dynamic> p) => _changes['${p['permission_key']}'] ?? _savedScope(p);
+
+  void _setScope(Map<String, dynamic> p, String scope) {
+    final key = '${p['permission_key']}';
+    setState(() {
+      if (scope == _savedScope(p)) {
+        _changes.remove(key);
+      } else {
+        _changes[key] = scope;
+      }
+    });
+  }
+
+  void _toggle(Map<String, dynamic> p) {
+    // Turning a permission back on restores the scope it had.
+    final saved = _savedScope(p);
+    _setScope(p, _scope(p) != 'none' ? 'none' : (saved == 'none' ? 'own_branch' : saved));
+  }
+
+  Future<void> _save() async {
+    await submit(() async {
+      final saved = await ApiService.instance.updateRolesPermissions([
+        for (final e in _changes.entries)
+          {
+            'permission_key': e.key,
+            'branch_manager_allowed': e.value != 'none',
+            'branch_manager_scope': e.value,
+          },
+      ]);
+      if (mounted) {
+        setState(() {
+          _permissions = saved;
+          _changes.clear();
+        });
+      }
+    }, success: 'Permissions saved.');
+  }
+
+  static String _scopeLabel(String? scope) => switch (scope) {
+        'all_branches' => 'All branches',
+        'own_branch' => 'Own branch',
+        'view_only' => 'View only',
+        _ => textOr(scope),
+      };
 
   @override
   Widget build(BuildContext context) {
+    final canEdit = ApiService.instance.isDirector;
     return DirectorShell(
       activeNav: 'Roles & Permissions',
       title: 'Roles & Permissions',
-      subtitle: 'Decide what each web role can see and do',
-      headerAction: ElevatedButton(
-        onPressed: () {},
-        style: ElevatedButton.styleFrom(
-          backgroundColor: DirectorColors.primaryBlue,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        child: const Text(
-          'Save changes',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ),
-      child: Column(
-        children: [
-          const Row(
-            children: [
-              Expanded(
-                child: DirectorCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'School Director',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textDark,
-                        ),
-                      ),
-                      SizedBox(height: 6),
-                      Text(
-                        'Oversees every branch. Full access, and the only role that approves requests and changes permissions.',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: DirectorColors.textMuted,
-                          height: 1.4,
-                        ),
-                      ),
-                      SizedBox(height: 14),
-                      Row(
-                        children: [
-                          DirectorPill(
-                            text: 'All branches',
-                            bgColor: DirectorColors.chipBlueBg,
-                            textColor: DirectorColors.primaryBlue,
-                          ),
-                          SizedBox(width: 8),
-                          DirectorPill(
-                            text: '1 user',
-                            bgColor: DirectorColors.greenBg,
-                            textColor: DirectorColors.greenText,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: DirectorCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Branch Manager',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textDark,
-                        ),
-                      ),
-                      SizedBox(height: 6),
-                      Text(
-                        'Runs one branch. Sees only that branch, and sends hiring, leave and budget requests to the Director.',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: DirectorColors.textMuted,
-                          height: 1.4,
-                        ),
-                      ),
-                      SizedBox(height: 14),
-                      Row(
-                        children: [
-                          DirectorPill(
-                            text: 'Own branch only',
-                            bgColor: DirectorColors.amberBg,
-                            textColor: DirectorColors.amberText,
-                          ),
-                          SizedBox(width: 8),
-                          DirectorPill(
-                            text: '4 users',
-                            bgColor: DirectorColors.greenBg,
-                            textColor: DirectorColors.greenText,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          DirectorCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      subtitle: canEdit ? 'Decide what each web role can see and do' : 'What each web role can see and do',
+      headerAction: canEdit
+          ? DirectorButton(
+              busy ? 'Saving...' : 'Save changes',
+              onPressed: busy || _changes.isEmpty ? null : _save,
+            )
+          : null,
+      child: content(
+        () => Column(
+          children: [
+            DirectorCardRow(
               children: [
-                const Text(
-                  'Permissions',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: DirectorColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Row(
-                  children: [
-                    Expanded(
-                      flex: 4,
-                      child: Text(
-                        'PERMISSION',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        'SCHOOL DIRECTOR',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        'BRANCH MANAGER',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: DirectorColors.textMuted,
-                        ),
-                      ),
+                _roleCard(
+                  'School Director',
+                  'Oversees every branch. Full access, and the only role that approves requests and changes permissions.',
+                  const [
+                    DirectorPill(
+                      text: 'All branches',
+                      bgColor: DirectorColors.chipBlueBg,
+                      textColor: DirectorColors.primaryBlue,
                     ),
                   ],
                 ),
-                const Divider(height: 18, color: DirectorColors.divider),
-                ..._permissions.map((p) {
-                  return Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 4,
-                              child: Text(
-                                p.name,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: DirectorColors.textDark,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 3,
-                              child: Row(
-                                children: [
-                                  _buildCheckbox(p.directorEnabled, null),
-                                  const SizedBox(width: 10),
-                                  DirectorPill(
-                                    text: p.directorScope,
-                                    bgColor: DirectorColors.chipBlueBg,
-                                    textColor: DirectorColors.primaryBlue,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Expanded(
-                              flex: 3,
-                              child: Row(
-                                children: [
-                                  _buildCheckbox(
-                                    p.managerEnabled,
-                                    () => setState(
-                                      () =>
-                                          p.managerEnabled = !p.managerEnabled,
-                                    ),
-                                  ),
-                                  if (p.managerEnabled &&
-                                      p.managerScope != null) ...[
-                                    const SizedBox(width: 10),
-                                    DirectorPill(
-                                      text: p.managerScope!,
-                                      bgColor: DirectorColors.chipBlueBg,
-                                      textColor: DirectorColors.primaryBlue,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                _roleCard(
+                  'Branch Manager',
+                  'Runs one branch. Sees only that branch, and sends hiring, leave and budget requests to the Director.',
+                  [
+                    const DirectorPill(
+                      text: 'Own branch only',
+                      bgColor: DirectorColors.amberBg,
+                      textColor: DirectorColors.amberText,
+                    ),
+                    if (canEdit)
+                      DirectorPill(
+                        text: plural(_managers, 'user'),
+                        bgColor: DirectorColors.greenBg,
+                        textColor: DirectorColors.greenText,
                       ),
-                      const Divider(height: 8, color: DirectorColors.divider),
-                    ],
-                  );
-                }),
+                  ],
+                ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 18),
+            DirectorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const DirectorHeading('Permissions'),
+                  const SizedBox(height: 16),
+                  DirectorTable(
+                    columns: const [
+                      (label: 'Permission', flex: 4),
+                      (label: 'School Director', flex: 3),
+                      (label: 'Branch Manager', flex: 3),
+                    ],
+                    emptyMessage: 'No permissions are set up yet.',
+                    rows: [
+                      for (final p in _permissions)
+                        DirectorTableRow([
+                          Text(textOr(p['label']), style: kCellStyle),
+                          Row(
+                            children: [
+                              DirectorCheckbox(checked: asBool(p['director_allowed'])),
+                              const SizedBox(width: 10),
+                              if (asBool(p['director_allowed'])) _scopePill(p['director_scope'] as String?),
+                            ],
+                          ),
+                          _managerCell(p, canEdit && !busy),
+                        ]),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildCheckbox(bool checked, VoidCallback? onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 20,
-        height: 20,
-        decoration: BoxDecoration(
-          color: checked ? DirectorColors.primaryBlue : Colors.white,
-          borderRadius: BorderRadius.circular(5),
-          border: Border.all(
-            color: checked
-                ? DirectorColors.primaryBlue
-                : DirectorColors.textMuted,
-            width: 1.5,
-          ),
-        ),
-        child: checked
-            ? const Icon(Icons.check_rounded, color: Colors.white, size: 14)
-            : null,
-      ),
+  Widget _managerCell(Map<String, dynamic> p, bool canEdit) {
+    final scope = _scope(p);
+    final pill = _scopePill(scope);
+    return Row(
+      children: [
+        DirectorCheckbox(checked: scope != 'none', onTap: canEdit ? () => _toggle(p) : null),
+        const SizedBox(width: 10),
+        if (scope != 'none')
+          canEdit
+              ? Tooltip(
+                  message: 'Switch between "Own branch" and "View only"',
+                  child: InkWell(
+                    onTap: () => _setScope(p, scope == 'view_only' ? 'own_branch' : 'view_only'),
+                    borderRadius: BorderRadius.circular(12),
+                    child: pill,
+                  ),
+                )
+              : pill,
+      ],
     );
   }
+
+  Widget _scopePill(String? scope) => DirectorPill(
+        text: _scopeLabel(scope),
+        bgColor: DirectorColors.chipBlueBg,
+        textColor: DirectorColors.primaryBlue,
+      );
+
+  Widget _roleCard(String title, String description, List<Widget> pills) => DirectorCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DirectorHeading(title),
+            const SizedBox(height: 6),
+            Text(description, style: kMutedStyle.copyWith(fontSize: 12.5, height: 1.4)),
+            const SizedBox(height: 14),
+            Wrap(spacing: 8, runSpacing: 8, children: pills),
+          ],
+        ),
+      );
 }
