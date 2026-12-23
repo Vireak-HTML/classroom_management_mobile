@@ -5,4 +5,4 @@ Flutter web app for School Directors and Branch Managers. How to run and release
 
 - `lib/services/api_service.dart` makes every request to the API and keeps the session.
 - `.env` holds the address of the API and is public, because browsers download it.
-- `scripts/build_portal.sh` in the root of the repository builds the version that Vercel serves (`vercel.json`).
+- `scripts/build_portal.sh` in the root of the repository builds the version that Render serves.
