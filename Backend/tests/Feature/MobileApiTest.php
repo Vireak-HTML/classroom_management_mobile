@@ -6,6 +6,7 @@ use App\Models\AppNotification;
 use App\Models\Assignment;
 use App\Models\AttendanceRecord;
 use App\Models\Branch;
+use App\Models\ConversationParticipant;
 use App\Models\CourseMaterial;
 use App\Models\HelpArticle;
 use App\Models\SchoolClass;
@@ -349,6 +350,24 @@ class MobileApiTest extends TestCase
         $stranger = User::factory()->create(['role' => 'teacher']);
         $this->postJson('/api/v1/conversations', ['recipient_id' => $stranger->id, 'body' => 'Hi'])->assertForbidden();
         $this->postJson('/api/v1/conversations', ['body' => 'nobody'])->assertStatus(422);
+    }
+
+    public function test_a_user_knows_their_conversations_and_sent_messages(): void
+    {
+        $id = $this->as($this->teacher)->postJson('/api/v1/conversations', ['recipient_id' => $this->student->id, 'body' => 'Well done'])->assertCreated()->json('id');
+
+        $this->assertSame([$id], $this->student->conversations()->pluck('conversations.id')->all());
+        $this->assertSame(['Well done'], $this->teacher->sentMessages()->pluck('body')->all());
+        $this->assertSame(0, $this->student->sentMessages()->count());
+
+        $row = $this->student->conversationParticipants()->sole();
+        $row->update(['last_read_at' => '2026-12-01 08:00:00']);
+        $this->assertSame('2026-12-01 08:00:00', $row->fresh()->last_read_at->toDateTimeString());
+        $this->assertTrue($row->user->is($this->student));
+        $this->assertSame($id, $row->conversation->id);
+
+        $added = ConversationParticipant::create(['conversation_id' => $id, 'user_id' => $this->classmate->id]);
+        $this->assertSame($id, $added->conversation->id);
     }
 
     public function test_notifications_read_all_only_touches_own(): void

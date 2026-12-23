@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ConversationParticipant extends Model
 {
+    // The table has no created_at and updated_at
+    public $timestamps = false;
+
     protected $table = 'conversation_participants';
 
     protected $fillable = [
