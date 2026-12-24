@@ -15,9 +15,9 @@
       (https://classmaster-management-web.onrender.com). They don't read `render.yaml`, so make every change to
       it in Render's dashboard as well. Both need Auto-Deploy set to "After CI Checks Pass", and the portal needs
       the `headers` from `render.yaml`.
-- [ ] **First account:** in `Backend/.env`, with the live database, set `SEED_DIRECTOR_EMAIL` and
-      `SEED_DEFAULT_PASSWORD`. Run `php artisan db:seed --force`, sign in, change the password and clear
-      `SEED_DEFAULT_PASSWORD`. The Director invites everyone else from the portal.
+- [ ] **First account:** in `Backend`, with the live database in `.env`, run
+      `php artisan school:create-director their@email`. Use an address they can open: password resets go there.
+      The Director adds the branches, the academic year and everyone else in the portal.
 - [ ] **Terms and privacy:** have the school read and correct the text in
       `Frontend/mobile_app/lib/screens/settings/terms_privacy_screen.dart`.
 - [ ] **Two-step verification:** the Director turns it on in the portal under Settings › Security and keeps the

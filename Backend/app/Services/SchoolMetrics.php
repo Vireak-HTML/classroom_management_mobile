@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\SchoolSetting;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -20,19 +21,18 @@ class SchoolMetrics
     /** Below this a branch triggers the low attendance alert. */
     public const LOW_BRANCH_ATTENDANCE = 92;
 
-    public static function letter(?float $percent): ?string
+    /** Read once, because a class list needs it for every student. */
+    private ?Collection $scale = null;
+
+    /** The grade from the school's grading scale. */
+    public function letter(?float $percent): ?string
     {
-        if ($percent === null) {
-            return null;
-        }
+        return $percent === null ? null : $this->scale()->first(fn ($row) => $percent >= $row['min'])['grade'] ?? null;
+    }
 
-        foreach (['A+' => 95, 'A' => 93, 'A-' => 90, 'B+' => 87, 'B' => 83, 'B-' => 80, 'C+' => 77, 'C' => 73, 'C-' => 70, 'D' => 60] as $letter => $min) {
-            if ($percent >= $min) {
-                return $letter;
-            }
-        }
-
-        return 'F';
+    private function scale(): Collection
+    {
+        return $this->scale ??= SchoolSetting::gradingScale();
     }
 
     /**
@@ -82,7 +82,7 @@ class SchoolMetrics
 
             $result[$id] = [
                 'average_grade' => $grade,
-                'letter' => self::letter($grade),
+                'letter' => $this->letter($grade),
                 'attendance_rate' => $rate,
                 'absences' => (int) ($row->absent ?? 0),
                 'missing_work' => (int) ($missing[$id] ?? 0),
@@ -147,20 +147,29 @@ class SchoolMetrics
             });
     }
 
-    /** Share of graded work in each letter band, in percent. */
+    /**
+     * The school's grading scale, with the share of graded work in each grade.
+     *
+     * @return array<int, array{grade: string, min: int|float, max: int|float, percent: float}>
+     */
     public function gradeDistribution(?int $branchId = null, ?string $from = null, ?string $to = null): array
     {
         $percent = 'submissions.score * 100.0 / assignments.points';
-        $row = $this->scored($branchId, $from, $to)->selectRaw("COUNT(*) as total,
-            SUM(CASE WHEN $percent >= 90 THEN 1 ELSE 0 END) as a,
-            SUM(CASE WHEN $percent >= 80 AND $percent < 90 THEN 1 ELSE 0 END) as b,
-            SUM(CASE WHEN $percent >= 70 AND $percent < 80 THEN 1 ELSE 0 END) as c,
-            SUM(CASE WHEN $percent >= 60 AND $percent < 70 THEN 1 ELSE 0 END) as d,
-            SUM(CASE WHEN $percent < 60 THEN 1 ELSE 0 END) as f")->first();
+        $columns = ['COUNT(*) as total'];
+        $below = '';
+        foreach ($this->scale() as $i => $row) {
+            $min = (float) $row['min'];
+            $columns[] = "SUM(CASE WHEN $percent >= $min$below THEN 1 ELSE 0 END) as grade_$i";
+            $below = " AND $percent < $min";
+        }
+        $counts = $this->scored($branchId, $from, $to)->selectRaw(implode(', ', $columns))->first();
 
-        $share = fn ($count) => $row->total > 0 ? round($count / $row->total * 100) : 0;
-
-        return ['A' => $share($row->a), 'B' => $share($row->b), 'C' => $share($row->c), 'D' => $share($row->d), 'F' => $share($row->f)];
+        return $this->scale()->map(fn ($row, $i) => [
+            'grade' => $row['grade'],
+            'min' => $row['min'],
+            'max' => $row['max'],
+            'percent' => $counts->total > 0 ? round($counts->{"grade_$i"} / $counts->total * 100) : 0,
+        ])->all();
     }
 
     /** Attendance counts per branch and day: branch_id, day, total, late, absent. */

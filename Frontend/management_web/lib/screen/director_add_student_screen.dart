@@ -20,9 +20,17 @@ class _DirectorAddStudentScreenState extends State<DirectorAddStudentScreen> wit
   late final _email = TextEditingController(text: _hasOwnEmail ? textOr(widget.student?['email'], '') : '');
   late final _guardianEmail = TextEditingController(text: widget.student?['guardian_email'] as String?);
   late final _guardianPhone = TextEditingController(text: widget.student?['guardian_phone'] as String?);
-  late String? _grade = widget.student == null ? kGradeLevels.first : widget.student!['grade_level'] as String?;
+  late String? _grade = widget.student?['grade_level'] as String?;
   late int? _branchId = asInt(widget.student?['branch_id']);
   List<Map<String, dynamic>> _branches = [];
+  List<String> _schoolGradeLevels = [];
+
+  /// What the chosen branch offers, or everything the school has when the branch has no list of its own.
+  Set<String> get _gradeLevels {
+    final branch = _branches.where((b) => asInt(b['id']) == _branchId).firstOrNull;
+    final own = asTexts(branch?['grade_levels']);
+    return {...own.isEmpty ? _schoolGradeLevels : own, ?(widget.student?['grade_level'] as String?)};
+  }
 
   bool get _editing => widget.student != null;
 
@@ -33,9 +41,11 @@ class _DirectorAddStudentScreenState extends State<DirectorAddStudentScreen> wit
 
   @override
   Future<VoidCallback> fetch() async {
-    final branches = await ApiService.instance.getBranches();
+    final api = ApiService.instance;
+    final results = await Future.wait<Object>([api.getBranches(), api.getSchoolSettings()]);
     return () {
-      _branches = branches;
+      final branches = _branches = asMaps(results[0]);
+      _schoolGradeLevels = asTexts(asMap(results[1])['grade_levels']);
       if (branches.length == 1) _branchId ??= asInt(branches.first['id']);
     };
   }
@@ -117,16 +127,17 @@ class _DirectorAddStudentScreenState extends State<DirectorAddStudentScreen> wit
                       DirectorDropdown<String>(
                         label: 'Grade level',
                         value: _grade,
-                        items: [
-                          for (final g in {...kGradeLevels, ?_grade}) (value: g, label: g),
-                        ],
+                        items: [for (final g in _gradeLevels) (value: g, label: g)],
                         onChanged: (v) => setState(() => _grade = v),
                       ),
                       DirectorDropdown<int>(
                         label: 'Branch',
                         value: _branchId,
                         items: [for (final b in _branches) (value: asInt(b['id'])!, label: textOr(b['name']))],
-                        onChanged: (v) => setState(() => _branchId = v),
+                        onChanged: (v) => setState(() {
+                          _branchId = v;
+                          if (!_gradeLevels.contains(_grade)) _grade = null;
+                        }),
                       ),
                     ],
                   ),

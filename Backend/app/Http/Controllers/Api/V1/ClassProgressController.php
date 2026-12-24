@@ -84,7 +84,7 @@ class ClassProgressController extends Controller
                     'score' => $s->score,
                     'points' => $s->assignment->points,
                     'percent' => $percent,
-                    'letter' => SchoolMetrics::letter($percent),
+                    'letter' => $this->metrics->letter($percent),
                     'feedback' => $s->feedback,
                     'graded_at' => $s->graded_at,
                 ];

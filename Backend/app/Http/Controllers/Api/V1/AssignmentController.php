@@ -323,7 +323,7 @@ class AssignmentController extends Controller
             'student_id' => $student->id,
             'name' => $student->name,
             'grade_percent' => $stats[$student->id]['average_grade'],
-            'attendance_percent' => $stats[$student->id]['attendance_rate'] ?? 100,
+            'attendance_percent' => $stats[$student->id]['attendance_rate'],
         ]);
     }
 

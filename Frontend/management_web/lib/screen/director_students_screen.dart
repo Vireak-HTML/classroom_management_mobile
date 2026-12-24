@@ -13,15 +13,21 @@ class DirectorStudentsScreen extends StatefulWidget {
 class _DirectorStudentsScreenState extends State<DirectorStudentsScreen> with ApiScreen {
   List<Map<String, dynamic>> _students = [];
   Map<String, dynamic> _summary = {};
+  List<String> _gradeLevels = [];
   String? _grade;
 
   @override
   Future<VoidCallback> fetch() async {
     final api = ApiService.instance;
-    final results = await Future.wait<Object>([api.getStudents(), api.getStudentsSummary()]);
+    final results = await Future.wait<Object>([api.getStudents(), api.getStudentsSummary(), api.getSchoolSettings()]);
     return () {
       _students = asMaps(results[0]);
       _summary = asMap(results[1]);
+      // Students can still have a grade level that is no longer in the settings.
+      _gradeLevels = {
+        ...asTexts(asMap(results[2])['grade_levels']),
+        for (final s in _students) ?(s['grade_level'] as String?),
+      }.toList();
     };
   }
 
@@ -82,7 +88,7 @@ class _DirectorStudentsScreenState extends State<DirectorStudentsScreen> with Ap
             DirectorChips<String?>(
               options: [
                 (value: null, label: 'All grades'),
-                for (final g in kGradeLevels) (value: g, label: g),
+                for (final g in _gradeLevels) (value: g, label: g),
               ],
               selected: _grade,
               onSelected: (g) => setState(() => _grade = g),

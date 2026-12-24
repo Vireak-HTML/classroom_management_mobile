@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademicYear;
 use App\Models\AppNotification;
 use App\Models\Assignment;
 use App\Models\AttendanceRecord;
@@ -12,7 +13,6 @@ use App\Models\SchoolClass;
 use App\Models\Submission;
 use App\Models\Term;
 use App\Models\User;
-use Database\Seeders\ClassMasterSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -38,11 +38,12 @@ class PortalApiTest extends TestCase
     {
         parent::setUp();
         $this->travelTo('2026-11-11 09:00:00');
-        $this->seed(ClassMasterSeeder::class);
 
-        $this->director = User::where('role', 'school_director')->first();
-        $this->branch = Branch::where('name', 'Phnom Penh Central')->first();
-        $this->manager = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $this->branch->id, 'two_factor_enabled' => true]); // the seeded settings require it
+        $this->director = User::factory()->create(['role' => 'school_director']);
+        $this->branch = Branch::create(['name' => 'Phnom Penh Central', 'city' => 'Phnom Penh', 'address' => 'Street 271']);
+        AcademicYear::create(['label' => '2026 to 2027', 'is_current' => true])->terms()
+            ->create(['name' => 'Term 1', 'starts_at' => '2026-09-07', 'ends_at' => '2026-12-18', 'status' => 'active']);
+        $this->manager = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $this->branch->id, 'two_factor_enabled' => true]); // the default settings require it
         $this->otherBranch = Branch::create(['name' => 'Siem Reap', 'city' => 'Siem Reap', 'address' => 'Sivutha Blvd']);
 
         $this->teacher = User::factory()->create(['role' => 'teacher', 'branch_id' => $this->branch->id, 'subject' => 'Biology']);
@@ -109,7 +110,7 @@ class PortalApiTest extends TestCase
             ->assertJsonPath('0.average_grade', 60)->assertJsonPath('0.attendance_rate', 0)->assertJsonPath('0.status', 'at_risk');
         $this->getJson("/api/v1/students/{$this->student->id}")->assertJsonPath('grades_by_subject.0.average', 96);
         $this->getJson('/api/v1/academics')->assertJsonPath('average_by_subject.0.average', 78)
-            ->assertJsonPath('grade_distribution.A', 50)->assertJsonCount(2, 'by_branch');
+            ->assertJsonPath('grade_distribution.0', ['grade' => 'A', 'min' => 90, 'max' => 100, 'percent' => 50])->assertJsonCount(2, 'by_branch');
     }
 
     public function test_leave_request_updates_staff_status_and_notifies_the_requester(): void
@@ -300,13 +301,31 @@ class PortalApiTest extends TestCase
         $this->as($this->director)->putJson($url, ['security' => ['auto_sign_out_minutes' => 15]])->assertOk()
             ->assertJsonPath('security', ['require_two_factor_for_branch_managers' => true, 'auto_sign_out_minutes' => 15]);
         $this->putJson($url, ['security' => []])->assertJsonPath('security.require_two_factor_for_branch_managers', true);
+        $this->putJson($url, ['school_profile' => ['school_name' => 'Hun Sen High School']]);
         $this->putJson($url, ['school_profile' => ['phone' => '012 345 678']])
-            ->assertJsonPath('school_profile.phone', '012 345 678')->assertJsonPath('school_profile.school_name', 'ClassMaster School');
+            ->assertJsonPath('school_profile', ['school_name' => 'Hun Sen High School', 'phone' => '012 345 678']);
         // The grading scale is a list, so a shorter one replaces the old one.
         $scale = [['grade' => 'Pass', 'min' => 50, 'max' => 100, 'meaning' => 'Passed'], ['grade' => 'Fail', 'min' => 0, 'max' => 49, 'meaning' => 'Failed']];
         $this->putJson($url, ['grading_scale' => $scale])->assertJsonPath('grading_scale', $scale);
+        $this->putJson($url, ['grading_scale' => [['grade' => 'A']]])->assertStatus(422);
+        $this->putJson($url, ['grade_levels' => ['Grade 1', 'Grade 2']])->assertJsonPath('grade_levels', ['Grade 1', 'Grade 2'])->assertJsonPath('grading_scale', $scale);
+        $this->putJson($url, ['grade_levels' => []])->assertStatus(422);
 
         $this->as($this->manager)->putJson($url, ['security' => ['require_two_factor_for_branch_managers' => false]])->assertForbidden();
+    }
+
+    public function test_grades_follow_the_scale_the_school_saved(): void
+    {
+        $scale = [['grade' => 'Fail', 'min' => 0, 'max' => 62, 'meaning' => null], ['grade' => 'Pass', 'min' => 62.5, 'max' => 100, 'meaning' => null]];
+        $this->as($this->director)->putJson('/api/v1/settings/school', ['grading_scale' => $scale])->assertOk();
+
+        // 96% and 60%. The order in which the scale was saved does not matter.
+        $this->getJson('/api/v1/academics')->assertJsonPath('grade_distribution', [
+            ['grade' => 'Pass', 'min' => 62.5, 'max' => 100, 'percent' => 50],
+            ['grade' => 'Fail', 'min' => 0, 'max' => 62, 'percent' => 50],
+        ]);
+        $this->getJson("/api/v1/students/{$this->student->id}")->assertJsonPath('letter', 'Pass');
+        $this->getJson("/api/v1/students/{$this->otherStudent->id}")->assertJsonPath('letter', 'Fail');
     }
 
     public function test_rejecting_a_request_needs_a_reason_and_is_final(): void

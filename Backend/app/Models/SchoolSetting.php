@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 
 class SchoolSetting extends Model
 {
@@ -21,6 +22,12 @@ class SchoolSetting extends Model
     public static function requiresTwoStepForManagers(): bool
     {
         return (bool) self::security('require_two_factor_for_branch_managers');
+    }
+
+    /** The school's letter grades, highest first. A grade applies from its `min` up to the next one. */
+    public static function gradingScale(): Collection
+    {
+        return collect(static::where('key', 'grading_scale')->first()?->value)->sortByDesc('min')->values();
     }
 
     private static function security(string $name): mixed

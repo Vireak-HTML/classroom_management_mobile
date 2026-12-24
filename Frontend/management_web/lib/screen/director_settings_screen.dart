@@ -3,7 +3,7 @@ import '../services/api_service.dart';
 import 'director_shell.dart';
 import 'director_widgets.dart';
 
-/// School profile and grading scale.
+/// School profile, grade levels and grading scale.
 class DirectorSettingsScreen extends StatefulWidget {
   const DirectorSettingsScreen({super.key});
 
@@ -16,6 +16,7 @@ class _DirectorSettingsScreenState extends State<DirectorSettingsScreen> with Ap
   final _email = TextEditingController();
   final _phone = TextEditingController();
   final _address = TextEditingController();
+  final _gradeLevels = TextEditingController();
   Map<String, dynamic> _profile = {};
   List<Map<String, dynamic>> _gradingScale = [];
   List<Map<String, dynamic>> _years = [];
@@ -35,6 +36,7 @@ class _DirectorSettingsScreenState extends State<DirectorSettingsScreen> with Ap
       _email.text = textOr(_profile['contact_email'], '');
       _phone.text = textOr(_profile['phone'], '');
       _address.text = textOr(_profile['address'], '');
+      _gradeLevels.text = asTexts(settings['grade_levels']).join(', ');
     };
   }
 
@@ -42,13 +44,21 @@ class _DirectorSettingsScreenState extends State<DirectorSettingsScreen> with Ap
 
   @override
   void dispose() {
-    for (final c in [_name, _email, _phone, _address]) {
+    for (final c in [_name, _email, _phone, _address, _gradeLevels]) {
       c.dispose();
     }
     super.dispose();
   }
 
   Future<void> _save() async {
+    final gradeLevels = {
+      for (final g in _gradeLevels.text.split(','))
+        if (g.trim().isNotEmpty) g.trim(),
+    }.toList();
+    if (gradeLevels.isEmpty) {
+      showMessage(context, 'Enter at least one grade level.');
+      return;
+    }
     final api = ApiService.instance;
     final year = _years.where((y) => asInt(y['id']) == _yearId).firstOrNull;
     final saved = await submit(() async {
@@ -63,6 +73,7 @@ class _DirectorSettingsScreenState extends State<DirectorSettingsScreen> with Ap
           'address': _address.text.trim(),
           if (year != null) 'academic_year': year['label'],
         },
+        'grade_levels': gradeLevels,
       });
     }, success: 'Settings saved.');
     if (saved && mounted) load(quiet: true);
@@ -120,6 +131,13 @@ class _DirectorSettingsScreenState extends State<DirectorSettingsScreen> with Ap
             ),
             const SizedBox(height: 14),
             DirectorTextField(label: 'Address', hint: 'School address', controller: _address, enabled: canEdit),
+            const SizedBox(height: 14),
+            DirectorTextField(
+              label: 'Grade levels, separated by commas',
+              hint: 'e.g. Grade 7, Grade 8',
+              controller: _gradeLevels,
+              enabled: canEdit,
+            ),
           ],
         ),
       );

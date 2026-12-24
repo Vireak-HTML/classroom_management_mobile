@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Branch;
-use App\Models\SchoolSetting;
 use App\Models\User;
 use App\Services\TwoStep;
 use Illuminate\Encryption\Encrypter;
@@ -63,11 +62,6 @@ class TwoStepTest extends TestCase
         $this->travel(1)->minutes(); // the code used for the setup can't be used again
 
         return $codes;
-    }
-
-    private function requireForManagers(): void
-    {
-        SchoolSetting::create(['key' => 'security', 'value' => ['require_two_factor_for_branch_managers' => true]]);
     }
 
     public function test_codes_match_the_published_test_values(): void
@@ -160,7 +154,6 @@ class TwoStepTest extends TestCase
 
     public function test_a_manager_can_do_nothing_else_until_the_required_setup_is_done(): void
     {
-        $this->requireForManagers();
         $token = $this->signIn($this->manager)->assertJsonPath('user.two_factor_setup_required', true)->json('token');
         $this->with($token)->getJson('/api/v1/branches')->assertForbidden()->assertJsonPath('two_factor_setup_required', true);
         $this->getJson('/api/v1/auth/me')->assertOk();

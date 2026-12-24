@@ -94,14 +94,20 @@ class SettingsController extends Controller
     {
         $data = $request->validate([
             'school_profile' => ['sometimes', 'array'],
-            'grading_scale' => ['sometimes', 'array'],
+            'grade_levels' => ['sometimes', 'array', 'min:1'],
+            'grade_levels.*' => ['required', 'string', 'max:40', 'distinct'],
+            'grading_scale' => ['sometimes', 'array', 'min:1'],
+            'grading_scale.*.grade' => ['required', 'string', 'max:20', 'distinct'],
+            'grading_scale.*.min' => ['required', 'numeric', 'between:0,100', 'distinct'],
+            'grading_scale.*.max' => ['required', 'numeric', 'between:0,100'],
+            'grading_scale.*.meaning' => ['nullable', 'string', 'max:100'],
             'security' => ['sometimes', 'array'],
         ]);
 
         foreach ($data as $key => $value) {
             $setting = SchoolSetting::firstOrNew(['key' => $key]);
-            // Settings left out of the request stay as they are. The grading scale is one list, so it is replaced.
-            $setting->value = $key === 'grading_scale' ? $value : [...($setting->value ?? []), ...$value];
+            // Settings left out of the request stay as they are. A list is replaced as a whole.
+            $setting->value = in_array($key, ['grade_levels', 'grading_scale'], true) ? $value : [...($setting->value ?? []), ...$value];
             $setting->save();
         }
 

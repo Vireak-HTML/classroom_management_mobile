@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademicYear;
 use App\Models\AppNotification;
 use App\Models\Approval;
 use App\Models\Assignment;
@@ -16,7 +17,6 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Notifications\AccountInvite;
 use App\Notifications\PortalEmail;
-use Database\Seeders\ClassMasterSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
@@ -42,12 +42,13 @@ class SchoolFlowsTest extends TestCase
     {
         parent::setUp();
         $this->travelTo('2026-11-11 03:00:00'); // Wednesday, 10:00 at the school
-        $this->seed(ClassMasterSeeder::class);
         Notification::fake();
 
-        $this->director = User::where('role', 'school_director')->first();
-        $this->branch = Branch::where('name', 'Phnom Penh Central')->first();
-        $this->manager = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $this->branch->id, 'two_factor_enabled' => true]); // the seeded settings require it
+        $this->director = User::factory()->create(['role' => 'school_director']);
+        $this->branch = Branch::create(['name' => 'Phnom Penh Central', 'city' => 'Phnom Penh', 'address' => 'Street 271']);
+        AcademicYear::create(['label' => '2026 to 2027', 'is_current' => true])->terms()
+            ->create(['name' => 'Term 1', 'starts_at' => '2026-09-07', 'ends_at' => '2026-12-18', 'status' => 'active']);
+        $this->manager = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $this->branch->id, 'two_factor_enabled' => true]); // the default settings require it
         $this->otherBranch = Branch::create(['name' => 'Siem Reap', 'city' => 'Siem Reap', 'address' => 'Sivutha Blvd']);
         $this->teacher = User::factory()->create(['role' => 'teacher', 'branch_id' => $this->branch->id]);
     }
