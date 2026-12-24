@@ -2,12 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:management_web/services/api_service.dart';
-import 'package:management_web/services/browser.dart';
+import 'package:management_web/core/api/api_service.dart';
+import 'package:management_web/core/browser/browser.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'portal_screens_test.dart' show openPortal;
-import 'session_test.dart' show openAddress;
+import 'open_portal.dart';
 
 const _challenge = {'two_factor_required': true, 'challenge': 'c1'};
 const _manager = {'id': 4, 'name': 'Dara Sok', 'role': 'branch_manager', 'branch_id': 1};
@@ -33,7 +32,7 @@ void main() {
       'POST /auth/two-factor': 422,
       'GET /branches': <Object>[],
     };
-    await openAddress(tester, '/signin', routes: routes, body: (requests) async {
+    await openPortal(tester, route: '/signin', routes: routes, body: (requests) async {
       await _signIn(tester);
       expect(find.text('Enter your code'), findsOneWidget);
       expect(readToken(), isNull);
@@ -52,9 +51,9 @@ void main() {
   });
 
   testWidgets('a code that comes too late goes back to the password', (tester) async {
-    await openAddress(
+    await openPortal(
       tester,
-      '/signin',
+      route: '/signin',
       routes: {'POST /auth/login': _challenge, 'POST /auth/two-factor': 401},
       body: (_) async {
         await _signIn(tester);
@@ -66,9 +65,9 @@ void main() {
   });
 
   testWidgets('a manager whose school requires it sets it up before anything else', (tester) async {
-    await openAddress(
+    await openPortal(
       tester,
-      '/signin',
+      route: '/signin',
       routes: {
         'POST /auth/login': {
           'token': 't',
@@ -100,9 +99,9 @@ void main() {
 
   testWidgets('a requirement made during a session opens the setup', (tester) async {
     writeToken('saved');
-    await openAddress(
+    await openPortal(
       tester,
-      '/director/branches',
+      route: '/director/branches',
       routes: {
         'GET /auth/me': _manager,
         'GET /branches': http.Response('{"message":"Set it up.","two_factor_setup_required":true}', 403),
@@ -170,8 +169,7 @@ void main() {
     await openPortal(
       tester,
       role: 'school_director',
-      route: '/director/staff/profile',
-      arguments: 4,
+      route: '/director/staff/4',
       routes: {
         'GET /staff/4': {..._manager, 'email': 'dara@example.com', 'two_factor_enabled': true},
         'DELETE /staff/4/two-factor': <String, Object?>{},

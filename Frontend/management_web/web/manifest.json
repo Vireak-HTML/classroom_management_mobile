@@ -6,7 +6,7 @@
     "background_color": "#F6F8FC",
     "theme_color": "#0052CC",
     "description": "ClassMaster management portal for School Directors and Branch Managers.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

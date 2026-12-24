@@ -1,69 +1,11 @@
 import 'dart:convert';
 
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:management_web/main.dart';
-import 'package:management_web/screen/director_shell.dart';
-import 'package:management_web/services/api_service.dart';
+import 'package:management_web/widgets/card.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Signs in as [role], opens [route] and runs [body]. [routes] maps "METHOD /path" to the
-/// JSON the fake API answers with, or to an int for an error status; anything else is a 500.
-Future<void> openPortal(
-  WidgetTester tester, {
-  required String role,
-  required String route,
-  required Map<String, Object?> routes,
-  Object? arguments,
-  Map<String, String> permissions = const {},
-  int autoSignOutMinutes = 0,
-  required Future<void> Function(List<http.Request> requests) body,
-}) async {
-  dotenv.loadFromString(envString: 'API_BASE_URL=http://api.test/api');
-  tester.view
-    ..physicalSize = const Size(1440, 1200)
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  // The test font is much wider than the real one and would overflow at full size.
-  tester.platformDispatcher.textScaleFactorTestValue = 0.5;
-  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-
-  final requests = <http.Request>[];
-  final client = MockClient((request) async {
-    requests.add(request);
-    final key = '${request.method} ${request.url.path.replaceFirst('/api/v1', '')}';
-    if (key == 'POST /auth/login') {
-      return http.Response(
-        jsonEncode({
-          'token': 't',
-          'user': {
-            'id': 1,
-            'name': 'Test User',
-            'role': role,
-            'branch_id': 1,
-            'permissions': permissions,
-            'auto_sign_out_minutes': autoSignOutMinutes,
-          },
-        }),
-        200,
-      );
-    }
-    if (!routes.containsKey(key)) return http.Response('{"message":"Server Error"}', 500);
-    if (routes[key] case final int status) return http.Response('{"message":"Unauthenticated."}', status);
-    return http.Response(jsonEncode(routes[key]), 200);
-  });
-
-  addTearDown(ApiService.instance.endSession);
-  await http.runWithClient(() async {
-    await ApiService.instance.login(email: 'a@b.test', password: 'x');
-    await tester.pumpWidget(const ClassMasterWebApp());
-    tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(route, arguments: arguments);
-    await tester.pumpAndSettle();
-    await body(requests);
-  }, () => client);
-}
+import 'open_portal.dart';
 
 const _approval = {
   'id': 7,
@@ -120,8 +62,7 @@ void main() {
     await openPortal(
       tester,
       role: 'school_director',
-      route: '/director/branches/permissions',
-      arguments: {'id': 3},
+      route: '/director/branches/3/permissions',
       routes: {
         'GET /branches/3': {'id': 3, 'name': 'Kampot'},
         'GET /branches/3/permissions': [permission('view_finance', true), permission('export_reports', false)],
@@ -191,7 +132,7 @@ void main() {
         await tester.tap(find.text('Change password'));
         await tester.pumpAndSettle();
         await fillIn(['old-secret', 'new-secret-1', 'something-else']);
-        expect(find.text('New passwords do not match.'), findsOneWidget);
+        expect(find.text('The two passwords are not the same.'), findsOneWidget);
         expect(sent(), isEmpty);
 
         await fillIn(['old-secret', 'new-secret-1', 'new-secret-1']);
@@ -221,7 +162,7 @@ void main() {
         expect(find.text('Chrome on Windows (this device)'), findsOneWidget);
         // Both cards fill the column, even though the first has little in it.
         Size cardOf(String text) =>
-            tester.getSize(find.ancestor(of: find.text(text), matching: find.byType(DirectorCard)).first);
+            tester.getSize(find.ancestor(of: find.text(text), matching: find.byType(AppCard)).first);
         expect(cardOf('Change password').width, cardOf('Active sessions').width);
       },
     );
@@ -231,8 +172,7 @@ void main() {
     await openPortal(
       tester,
       role: 'school_director',
-      route: '/director/reports/preview',
-      arguments: 9,
+      route: '/director/reports/9',
       routes: {
         'GET /reports/9': {
           'id': 9,
@@ -300,7 +240,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Send request'));
         await tester.pump();
-        expect(find.textContaining('Fill in'), findsOneWidget);
+        expect(find.text('Position or subject is required.'), findsOneWidget);
+        expect(find.text('Reason is required.'), findsOneWidget);
         final dialog = find.byType(Dialog);
         final fields = find.descendant(of: dialog, matching: find.byType(TextField));
         await tester.enterText(fields.first, 'Physics');

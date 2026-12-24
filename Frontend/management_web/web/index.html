@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -43,8 +43,36 @@
 
   <title>ClassMaster Management</title>
   <link rel="manifest" href="manifest.json">
+
+  <!-- Shown while the browser downloads the portal, until its first page is drawn. -->
+  <style>
+    #start {
+      position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px;
+      background: #F6F8FC; color: #0F172A; font: 500 16px/1.5 system-ui, sans-serif;
+    }
+    #start img { width: 56px; height: 56px; border-radius: 14px; }
+    #start .bar { width: 160px; height: 4px; border-radius: 2px; overflow: hidden; background: #D6E4FF; }
+    #start .bar::after {
+      content: ""; display: block; width: 40%; height: 100%; border-radius: 2px; background: #0052CC;
+      animation: start-slide 1.2s ease-in-out infinite alternate;
+    }
+    #start small { font-size: 14px; font-weight: 400; color: #475569; opacity: 0; animation: start-show 0s 8s forwards; }
+    @keyframes start-slide { to { transform: translateX(150%); } }
+    @keyframes start-show { to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { #start .bar::after { width: 100%; animation: none; } }
+  </style>
 </head>
 <body>
+  <div id="start" role="status">
+    <img src="icons/Icon-192.png" alt="">
+    Loading ClassMaster
+    <div class="bar"></div>
+    <small>The first visit takes longer on a slow connection.</small>
+  </div>
+  <noscript>ClassMaster needs JavaScript. Turn it on in your browser and load this page again.</noscript>
+  <script>
+    addEventListener('flutter-first-frame', () => document.getElementById('start').remove(), { once: true });
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
