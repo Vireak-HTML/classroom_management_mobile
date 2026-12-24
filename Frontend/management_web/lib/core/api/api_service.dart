@@ -1,0 +1,304 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:http/http.dart' as http;
+
+import '../browser/browser.dart';
+
+class ApiException implements Exception {
+  final int statusCode;
+  final String message;
+
+  const ApiException(this.statusCode, this.message);
+
+  @override
+  String toString() => message;
+}
+
+/// The connection to the API: requests, the session and what the signed-in person may do.
+/// Each feature adds its own calls in an `x_api.dart` file.
+class ApiService {
+  ApiService._();
+  static final ApiService instance = ApiService._();
+
+  String? _token;
+  Map<String, dynamic>? currentUser;
+  final ValueNotifier<int> pendingApprovalsCount = ValueNotifier<int>(0);
+
+  /// Requests that are waiting for an answer.
+  final ValueNotifier<int> activeRequests = ValueNotifier<int>(0);
+
+  /// Goes up with every saved change, so a page knows when what it shows may be out of date.
+  int changes = 0;
+
+  /// Normalizes API_BASE_URL to always end at `/api` (without trailing `/` or `/v1`).
+  String get baseUrl {
+    var url = dotenv.env['API_BASE_URL']?.trim() ?? 'http://localhost:8000/api';
+    while (url.endsWith('/')) {
+      url = url.substring(0, url.length - 1);
+    }
+    if (url.endsWith('/v1')) {
+      url = url.substring(0, url.length - 3);
+    }
+    return url.endsWith('/api') ? url : '$url/api';
+  }
+
+  bool get isAuthenticated => _token != null && _token!.isNotEmpty;
+
+  bool get isDirector => (currentUser?['role'] as String?) == 'school_director';
+
+  String get userName {
+    final name = (currentUser?['name'] as String?)?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    return roleLabel;
+  }
+
+  String get roleLabel {
+    return switch (currentUser?['role'] as String?) {
+      'school_director' => 'School Director',
+      'branch_manager' => 'Branch Manager',
+      'staff' => 'Staff',
+      'teacher' => 'Teacher',
+      'student' => 'Student',
+      _ => 'User',
+    };
+  }
+
+  String get branchLabel {
+    if (isDirector) return 'All branches';
+    final branch = currentUser?['branch'];
+    if (branch is Map && branch['name'] != null) {
+      return branch['name'].toString();
+    }
+    return 'Assigned branch';
+  }
+
+  String get userInitials {
+    final parts = userName.split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    if (parts.isEmpty) return 'CM';
+    if (parts.length == 1) {
+      final w = parts.first;
+      return w.substring(0, w.length >= 2 ? 2 : 1).toUpperCase();
+    }
+    return (parts.first[0] + parts.last[0]).toUpperCase();
+  }
+
+  Map<String, String> get _headers {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    };
+    if (_token != null && _token!.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $_token';
+    }
+    return headers;
+  }
+
+  Uri _uri(String path, [Map<String, dynamic>? queryParameters]) {
+    final cleanPath = path.startsWith('/') ? path : '/$path';
+    final uri = Uri.parse('$baseUrl$cleanPath');
+    if (queryParameters == null || queryParameters.isEmpty) return uri;
+    final filtered = <String, String>{};
+    for (final entry in queryParameters.entries) {
+      if (entry.value != null && entry.value.toString().isNotEmpty) {
+        filtered[entry.key] = entry.value.toString();
+      }
+    }
+    return filtered.isEmpty ? uri : uri.replace(queryParameters: filtered);
+  }
+
+  dynamic _handleResponse(http.Response response) {
+    dynamic data;
+    if (response.body.isNotEmpty) {
+      try {
+        data = jsonDecode(response.body);
+      } catch (_) {
+        data = null;
+      }
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      String message = 'Request failed (${response.statusCode})';
+      if (data is Map) {
+        if (data['errors'] is Map && (data['errors'] as Map).isNotEmpty) {
+          final first = (data['errors'] as Map).values.first;
+          if (first is List && first.isNotEmpty) {
+            message = first.first.toString();
+          } else if (first != null) {
+            message = first.toString();
+          }
+        } else if (data['message'] != null) {
+          message = data['message'].toString();
+        }
+      }
+      throw ApiException(response.statusCode, message);
+    }
+
+    return data;
+  }
+
+  /// Free hosting can need a minute to wake up, so this waits longer than usual.
+  static const _timeout = Duration(seconds: 90);
+
+  Future<http.Response> _request(String method, String path, {Map<String, dynamic>? query, Object? body}) async {
+    final request = http.Request(method, _uri(path, query))..headers.addAll(_headers);
+    if (body != null) request.body = jsonEncode(body);
+    final client = http.Client();
+    activeRequests.value++;
+    try {
+      return await http.Response.fromStream(await client.send(request).timeout(_timeout));
+    } finally {
+      activeRequests.value--;
+      client.close();
+    }
+  }
+
+  Future<dynamic> _send(String method, String path, {Map<String, dynamic>? query, Object? body}) async {
+    final token = _token;
+    final response = await _request(method, path, query: query, body: body);
+    // The session ended on the server: signed out elsewhere, or idle for too long.
+    if (response.statusCode == 401 && token != null && token == _token && !path.startsWith('/v1/auth/log')) {
+      endSession();
+      onSessionEnded?.call();
+    }
+    // The Director has just made two-step verification a requirement.
+    if (response.statusCode == 403 && !mustSetUpTwoStep && response.body.contains('"two_factor_setup_required":true')) {
+      currentUser = {...?currentUser, 'two_factor_setup_required': true};
+      onTwoStepRequired?.call();
+    }
+    final data = _handleResponse(response);
+    if (method != 'GET') changes++;
+    return data;
+  }
+
+  Future<dynamic> get(String path, {Map<String, dynamic>? query}) => _send('GET', path, query: query);
+
+  Future<dynamic> post(String path, {Map<String, dynamic>? body}) => _send('POST', path, body: body);
+
+  Future<dynamic> put(String path, {Map<String, dynamic>? body}) => _send('PUT', path, body: body);
+
+  Future<dynamic> patch(String path, {Map<String, dynamic>? body}) => _send('PATCH', path, body: body);
+
+  Future<dynamic> delete(String path) => _send('DELETE', path);
+
+  /// A file. It needs the bearer token, so it cannot be a plain link.
+  Future<Uint8List> getBytes(String path) async {
+    final response = await _request('GET', path);
+    _handleResponse(response);
+    return response.bodyBytes;
+  }
+
+  // ── Auth & Account ──────────────────────────────────────────────────────────
+
+  /// Returns null once signed in. With two-step verification it returns a challenge, which
+  /// [loginWithCode] needs together with the code.
+  Future<String?> login({
+    required String email,
+    required String password,
+  }) async {
+    final data = await post('/v1/auth/login', body: {
+      'email': email,
+      'password': password,
+    }) as Map<String, dynamic>;
+    if (data['two_factor_required'] == true) return data['challenge'] as String;
+    await _startSession(data);
+    return null;
+  }
+
+  Future<void> loginWithCode({required String challenge, required String code}) async {
+    final data = await post('/v1/auth/two-factor', body: {'challenge': challenge, 'code': code});
+    await _startSession(data as Map<String, dynamic>);
+  }
+
+  Future<void> _startSession(Map<String, dynamic> data) async {
+    final user = data['user'] as Map<String, dynamic>?;
+    _token = data['token'] as String?;
+    if (!_isPortalRole(user)) {
+      try {
+        await logout();
+      } catch (_) {
+        endSession();
+      }
+      throw const ApiException(
+        403,
+        'This portal is only for School Directors and Branch Managers. Please use the mobile app.',
+      );
+    }
+
+    writeToken(_token);
+    currentUser = user;
+  }
+
+  static bool _isPortalRole(Map<String, dynamic>? user) =>
+      const ['school_director', 'branch_manager'].contains(user?['role']);
+
+  /// True when the page was refreshed: there is a session, but its user is not loaded yet.
+  bool get needsRestore => isAuthenticated && currentUser == null;
+
+  void readSavedSession() => _token = readToken();
+
+  /// Loads the user of a saved session. A session that has ended is dropped; other
+  /// failures are thrown, so the page can offer to try again.
+  Future<void> restoreSession() async {
+    try {
+      if (!_isPortalRole(await me())) endSession();
+    } on ApiException catch (e) {
+      if (e.statusCode != 401) rethrow;
+      endSession();
+    }
+  }
+
+  Future<Map<String, dynamic>> me() async {
+    final data = await get('/v1/auth/me') as Map<String, dynamic>;
+    currentUser = data;
+    return data;
+  }
+
+  /// Called when the server no longer accepts the session.
+  VoidCallback? onSessionEnded;
+
+  /// Called when the server wants two-step verification set up before anything else.
+  VoidCallback? onTwoStepRequired;
+
+  void endSession() {
+    _token = null;
+    currentUser = null;
+    writeToken(null);
+    pendingApprovalsCount.value = 0;
+  }
+
+  Future<void> logout() async {
+    try {
+      if (isAuthenticated) await post('/v1/auth/logout');
+    } finally {
+      endSession();
+    }
+  }
+
+  Future<void> logoutAll() async {
+    try {
+      await post('/v1/auth/logout-all');
+    } finally {
+      endSession();
+    }
+  }
+
+  /// Minutes without activity before the portal signs out; 0 means never.
+  int get autoSignOutMinutes => (currentUser?['auto_sign_out_minutes'] as num?)?.toInt() ?? 0;
+
+  /// Whether a Roles & Permissions switch allows something. With [view], read-only access
+  /// is enough. The API checks this too; the portal only hides what would be refused.
+  bool can(String permission, {bool view = false}) {
+    if (isDirector) return true;
+    final permissions = currentUser?['permissions'];
+    final level = permissions is Map ? permissions[permission] : null;
+    return level == 'edit' || (view && level == 'view');
+  }
+
+  // Two-step verification
+
+  bool get mustSetUpTwoStep => currentUser?['two_factor_setup_required'] == true;
+  bool get isTwoStepOn => currentUser?['two_factor_enabled'] == true;
+  bool get isTwoStepMandatory => currentUser?['two_factor_mandatory'] == true;
+}

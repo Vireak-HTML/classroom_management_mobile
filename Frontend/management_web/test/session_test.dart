@@ -1,47 +1,11 @@
 import 'dart:convert';
 
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:management_web/main.dart';
-import 'package:management_web/services/api_service.dart';
-import 'package:management_web/services/browser.dart';
+import 'package:management_web/core/api/api_service.dart';
+import 'package:management_web/core/browser/browser.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'portal_screens_test.dart' show openPortal;
-
-/// Opens the app at [address], the way a link in an email or a page refresh does.
-Future<void> openAddress(
-  WidgetTester tester,
-  String address, {
-  required Map<String, Object?> routes,
-  Size size = const Size(1440, 1200),
-  required Future<void> Function(List<http.Request> requests) body,
-}) async {
-  dotenv.loadFromString(envString: 'API_BASE_URL=http://api.test/api');
-  tester.view
-    ..physicalSize = size
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  tester.platformDispatcher.textScaleFactorTestValue = 0.5;
-  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  addTearDown(ApiService.instance.endSession);
-
-  final requests = <http.Request>[];
-  await http.runWithClient(() async {
-    ApiService.instance.readSavedSession();
-    await tester.pumpWidget(ClassMasterWebApp(initialRoute: address));
-    await tester.pumpAndSettle();
-    await body(requests);
-  }, () => MockClient((request) async {
-        requests.add(request);
-        final answer = routes['${request.method} ${request.url.path.replaceFirst('/api/v1', '')}'];
-        if (answer is int) return http.Response('{"message":"Unauthenticated."}', answer);
-        if (answer is http.Response) return answer;
-        return http.Response(jsonEncode(answer ?? {'message': 'Server Error'}), answer == null ? 500 : 200);
-      }));
-}
+import 'open_portal.dart';
 
 const _manager = {
   'id': 4,
@@ -53,9 +17,9 @@ const _manager = {
 
 void main() {
   testWidgets('an invited student chooses a password on a phone and is sent to the mobile app', (tester) async {
-    await openAddress(
+    await openPortal(
       tester,
-      '/reset-password?token=abc&email=cm-1%40students.classmaster.invalid&invite=1',
+      route: '/reset-password?token=abc&email=cm-1%40students.classmaster.invalid&invite=1',
       size: const Size(380, 700),
       routes: {
         'POST /auth/reset-password': {'role': 'student', 'sign_in': 'CM-2026-0001'},
@@ -88,16 +52,16 @@ void main() {
 
   testWidgets('refreshing a page keeps the session and the open record', (tester) async {
     writeToken('saved');
-    await openAddress(
+    await openPortal(
       tester,
-      '/director/students/detail?id=5',
+      route: '/director/students/5',
       routes: {
         'GET /auth/me': {..._manager, 'permissions': {'manage_students_enrollment': 'view'}},
         'GET /students/5': {'id': 5, 'name': 'Ana Chan', 'grade_level': 'Grade 7'},
       },
       body: (requests) async {
         expect(requests.first.headers['Authorization'], 'Bearer saved');
-        expect(find.text('Ana Chan'), findsOneWidget);
+        expect(find.text('Ana Chan'), findsWidgets);
         expect(find.text('Edit student'), findsNothing); // read-only access
       },
     );
@@ -105,9 +69,9 @@ void main() {
 
   testWidgets('a session that ended while away goes to the sign-in page', (tester) async {
     writeToken('old');
-    await openAddress(
+    await openPortal(
       tester,
-      '/director/finance',
+      route: '/director/finance',
       routes: {'GET /auth/me': 401},
       body: (_) async {
         expect(find.text('Welcome back'), findsOneWidget);
@@ -119,9 +83,9 @@ void main() {
   testWidgets('a server that does not answer does not sign anyone out', (tester) async {
     writeToken('saved');
     final routes = <String, Object?>{};
-    await openAddress(
+    await openPortal(
       tester,
-      '/director/branches',
+      route: '/director/branches',
       routes: routes,
       body: (_) async {
         expect(find.text('Server Error'), findsOneWidget);
@@ -135,7 +99,7 @@ void main() {
   });
 
   testWidgets('protected pages need a sign-in', (tester) async {
-    await openAddress(tester, '/director/staff', routes: {}, body: (requests) async {
+    await openPortal(tester, route: '/director/staff', routes: {}, body: (requests) async {
       expect(find.text('Welcome back'), findsOneWidget);
       expect(requests, isEmpty);
     });

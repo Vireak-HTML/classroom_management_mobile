@@ -1,0 +1,32 @@
+/// Reads values from the API safely, whatever type they arrive in.
+library;
+
+int? asInt(dynamic value) => value is num ? value.toInt() : int.tryParse('${value ?? ''}');
+
+/// Laravel can send a decimal as a string and an exists() flag as 0 or 1.
+num? asNum(dynamic value) => value is num ? value : num.tryParse('${value ?? ''}');
+
+bool asBool(dynamic value) => value == true || value == 1 || value == '1';
+
+String textOr(dynamic value, [String fallback = '—']) {
+  final text = '${value ?? ''}'.trim();
+  return text.isEmpty ? fallback : text;
+}
+
+/// What someone typed, or null when the field was left empty.
+String? optionalText(String text) => text.trim().isEmpty ? null : text.trim();
+
+List<Map<String, dynamic>> asMaps(dynamic value) =>
+    value is List ? value.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList() : [];
+
+List<String> asTexts(dynamic value) => value is List ? [for (final v in value) '$v'] : [];
+
+/// An empty JSON object arrives as a list from PHP, so anything that is not a map is empty.
+Map<String, dynamic> asMap(dynamic value) => value is Map ? value.cast<String, dynamic>() : <String, dynamic>{};
+
+String relationName(dynamic relation, [String fallback = '—']) =>
+    relation is Map ? textOr(relation['name'], fallback) : fallback;
+
+/// Someone who was invited but has not chosen a password yet.
+bool isInvitePending(Map<String, dynamic> person) =>
+    person['invited_at'] != null && person['email_verified_at'] == null;
