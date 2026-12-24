@@ -2,15 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import '../services/api_service.dart';
 import 'director_shell.dart';
 
-const List<String> kGradeLevels = [
-  'Grade 7',
-  'Grade 8',
-  'Grade 9',
-  'Grade 10',
-  'Grade 11',
-  'Grade 12',
-];
-
 const TextStyle kCellStyle = TextStyle(fontSize: 13, color: DirectorColors.textDark);
 const TextStyle kCellBoldStyle = TextStyle(
   fontSize: 13,
@@ -35,6 +26,8 @@ String textOr(dynamic value, [String fallback = '—']) {
 
 List<Map<String, dynamic>> asMaps(dynamic value) =>
     value is List ? value.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList() : [];
+
+List<String> asTexts(dynamic value) => value is List ? [for (final v in value) '$v'] : [];
 
 /// An empty JSON object arrives as a list from PHP, so anything that is not a map is empty.
 Map<String, dynamic> asMap(dynamic value) => value is Map ? value.cast<String, dynamic>() : <String, dynamic>{};

@@ -25,9 +25,8 @@
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
-        <env name="SEED_DIRECTOR_EMAIL" value="director@school.edu"/>
-        <env name="SEED_DEFAULT_PASSWORD" value="only-for-tests"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <env name="UPLOADS_DISK" value="public"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

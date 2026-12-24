@@ -172,7 +172,7 @@ class MobileApiTest extends TestCase
             ->assertJsonPath('total', 2)
             ->assertJsonPath('summary.class_average', 78)
             ->assertJsonPath('students.0.name', 'Avery Anderson')
-            ->assertJsonPath('students.0.letter', 'A+')
+            ->assertJsonPath('students.0.letter', 'A')
             ->assertJsonPath('students.0.missing_work', 1);
         $this->getJson("$url?sort=attention")->assertJsonPath('students.0.name', 'Chloe Kim')->assertJsonPath('students.0.status', 'at_risk');
         $this->getJson("$url?q=chloe")->assertJsonCount(1, 'students')->assertJsonPath('total', 2);

@@ -364,6 +364,112 @@ void main() {
     );
   });
 
+  testWidgets('a new student can only get a grade level that the branch offers', (tester) async {
+    await openPortal(
+      tester,
+      role: 'school_director',
+      route: '/director/students/add',
+      routes: {
+        'GET /branches': [
+          {'id': 1, 'name': 'Kampot', 'grade_levels': ['Grade 1', 'Grade 2']},
+          {'id': 2, 'name': 'Kep', 'grade_levels': null},
+        ],
+        'GET /settings/school': {'grade_levels': ['Grade 1', 'Grade 2', 'Grade 3']},
+      },
+      body: (_) async {
+        Future<void> choose(int dropdown, String option) async {
+          await tester.tap(find.byWidgetPredicate((w) => w is DropdownButton).at(dropdown));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(option).last);
+          await tester.pumpAndSettle();
+        }
+
+        await choose(1, 'Kep'); // no list of its own, so it has every level of the school
+        await choose(0, 'Grade 3');
+        expect(find.text('Grade 3'), findsOneWidget);
+        await choose(1, 'Kampot');
+        expect(find.text('Grade 3'), findsNothing);
+        await tester.tap(find.byWidgetPredicate((w) => w is DropdownButton).first);
+        await tester.pumpAndSettle();
+        expect(find.text('Grade 2'), findsWidgets);
+        expect(find.text('Grade 3'), findsNothing);
+      },
+    );
+  });
+
+  testWidgets('a new branch offers the grade levels of the school', (tester) async {
+    await openPortal(
+      tester,
+      role: 'school_director',
+      route: '/director/branches/add',
+      routes: {
+        'GET /settings/school': {'grade_levels': ['Grade 1', 'Grade 2', 'Grade 3']},
+        'POST /branches': {'id': 3, 'name': 'Kep'},
+      },
+      body: (requests) async {
+        for (final (i, text) in ['Kep', 'Kep', 'Beach Rd'].indexed) {
+          await tester.enterText(find.byType(TextField).hitTestable().at(i + 1), text);
+        }
+        await tester.tap(find.text('Grade 2'));
+        await tester.tap(find.text('Create branch'));
+        await tester.pumpAndSettle();
+        final sent = requests.singleWhere((r) => r.method == 'POST' && r.url.path.endsWith('/branches'));
+        expect((jsonDecode(sent.body) as Map)['grade_levels'], ['Grade 1', 'Grade 3']);
+      },
+    );
+  });
+
+  testWidgets('the Director changes the grade levels in the settings', (tester) async {
+    await openPortal(
+      tester,
+      role: 'school_director',
+      route: '/director/settings',
+      routes: {
+        'GET /settings/academic-years': <Object>[],
+        'GET /settings/school': {'grade_levels': ['Grade 1', 'Grade 2']},
+        'PUT /settings/school': <String, Object?>{},
+      },
+      body: (requests) async {
+        final field = find.widgetWithText(TextField, 'Grade 1, Grade 2');
+        await tester.enterText(field, ' , ');
+        await tester.tap(find.text('Save changes'));
+        await tester.pump();
+        expect(find.text('Enter at least one grade level.'), findsOneWidget);
+        expect(requests.where((r) => r.method == 'PUT'), isEmpty);
+
+        await tester.enterText(find.widgetWithText(TextField, ' , '), 'Grade 1,Grade 2 , Grade 3,Grade 1,');
+        await tester.tap(find.text('Save changes'));
+        await tester.pumpAndSettle();
+        final sent = requests.singleWhere((r) => r.method == 'PUT');
+        expect((jsonDecode(sent.body) as Map)['grade_levels'], ['Grade 1', 'Grade 2', 'Grade 3']);
+      },
+    );
+  });
+
+  testWidgets('academics shows the grading scale of the school', (tester) async {
+    await openPortal(
+      tester,
+      role: 'school_director',
+      route: '/director/academics',
+      routes: {
+        'GET /academics': {
+          'average_by_subject': <Object>[],
+          'by_branch': <Object>[],
+          'grade_distribution': [
+            {'grade': 'Pass', 'min': 50, 'max': 100, 'percent': 75},
+            {'grade': 'Fail', 'min': 0, 'max': 49, 'percent': 25},
+          ],
+        },
+      },
+      body: (_) async {
+        expect(find.text('Pass (50 to 100)'), findsOneWidget);
+        expect(find.text('75%'), findsOneWidget);
+        expect(find.text('Fail (0 to 49)'), findsOneWidget);
+        expect(find.textContaining('A ('), findsNothing);
+      },
+    );
+  });
+
   testWidgets('a long list opens with the first 50 rows', (tester) async {
     await openPortal(
       tester,

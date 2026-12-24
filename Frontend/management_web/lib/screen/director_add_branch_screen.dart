@@ -10,7 +10,7 @@ class DirectorAddBranchScreen extends StatefulWidget {
   State<DirectorAddBranchScreen> createState() => _DirectorAddBranchScreenState();
 }
 
-class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
+class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> with ApiScreen {
   final _nameController = TextEditingController();
   final _cityController = TextEditingController();
   final _addressController = TextEditingController();
@@ -19,18 +19,17 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
   final _managerEmailController = TextEditingController();
   final _managerNameController = TextEditingController();
 
-  final Set<String> _selectedGrades = {'Grade 7'};
+  final Set<String> _selectedGrades = {};
+  List<String> _gradeLevels = [];
   String _selectedPreset = 'Branch Manager (default)';
   bool _submitting = false;
 
-  static const _gradeLevels = [
-    'Grade 7',
-    'Grade 8',
-    'Grade 9',
-    'Grade 10',
-    'Grade 11',
-    'Grade 12',
-  ];
+  /// Starts with every grade level of the school chosen.
+  @override
+  Future<VoidCallback> fetch() async {
+    final settings = await ApiService.instance.getSchoolSettings();
+    return () => _selectedGrades.addAll(_gradeLevels = asTexts(settings['grade_levels']));
+  }
 
   @override
   void dispose() {
@@ -64,7 +63,7 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
         'student_capacity': capacity,
         if (_openingDateController.text.trim().isNotEmpty)
           'opening_date': _openingDateController.text.trim(),
-        'grade_levels': _selectedGrades.toList(),
+        'grade_levels': _gradeLevels.where(_selectedGrades.contains).toList(),
         if (_managerEmailController.text.trim().isNotEmpty)
           'manager_email': _managerEmailController.text.trim(),
         if (_managerNameController.text.trim().isNotEmpty)
@@ -90,7 +89,7 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
       activeNav: 'Branches',
       title: 'Add branch',
       subtitle: 'Branches / Add branch',
-      child: Row(
+      child: content(() => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
@@ -267,7 +266,7 @@ class _DirectorAddBranchScreenState extends State<DirectorAddBranchScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 

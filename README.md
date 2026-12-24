@@ -8,7 +8,9 @@ School management in three parts:
 | `Frontend/management_web/` | Web portal (Flutter) | School Directors and Branch Managers |
 | `Frontend/mobile_app/` | Mobile app (Flutter) | Teachers and students |
 
-The apps only talk to the API, never to the database.
+The apps only talk to the API, never to the database. Everything people see or enter is stored in the database.
+There is no sample data: the migrations only add what the app needs to start, which is the help articles and
+the defaults for permissions, grade levels, the grading scale and security.
 
 ## How people get in
 
@@ -28,9 +30,10 @@ You need PHP 8.2 or newer, Composer, Flutter 3.50.1 and a Postgres database.
 ```bash
 cd Backend
 composer install
-cp .env.example .env            # fill in the DB_ and SEED_ values
+cp .env.example .env            # fill in the DB_ values
 php artisan key:generate
-php artisan migrate --seed      # creates the Director from the SEED_ values
+php artisan migrate
+php artisan school:create-director you@example.com   # asks for a name and a password
 php artisan storage:link
 php artisan serve
 ```

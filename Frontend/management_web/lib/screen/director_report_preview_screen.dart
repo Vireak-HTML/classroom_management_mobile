@@ -89,8 +89,8 @@ class _DirectorReportPreviewScreenState extends State<DirectorReportPreviewScree
               ),
               const SizedBox(height: 18),
             ],
-            if (summary['grade_distribution'] is Map) ...[
-              GradeDistributionCard(distribution: asMap(summary['grade_distribution'])),
+            if (summary['grade_distribution'] is List) ...[
+              GradeDistributionCard(distribution: asMaps(summary['grade_distribution'])),
               const SizedBox(height: 18),
             ],
             DirectorCard(

@@ -73,7 +73,7 @@ class _DirectorAcademicsScreenState extends State<DirectorAcademicsScreen> with 
                   ),
                 ),
                 const SizedBox(width: 16),
-                Expanded(child: GradeDistributionCard(distribution: asMap(_academics['grade_distribution']))),
+                Expanded(child: GradeDistributionCard(distribution: asMaps(_academics['grade_distribution']))),
               ],
             ),
             const SizedBox(height: 18),
@@ -124,19 +124,14 @@ class _DirectorAcademicsScreenState extends State<DirectorAcademicsScreen> with 
   }
 }
 
-/// How many percent of graded work got each letter.
+/// How many percent of graded work got each grade of the school's grading scale, best grade first.
 class GradeDistributionCard extends StatelessWidget {
-  final Map<String, dynamic> distribution;
+  final List<Map<String, dynamic>> distribution;
 
   const GradeDistributionCard({super.key, required this.distribution});
 
-  static const _grades = [
-    (letter: 'A', label: 'A (90 to 100)', color: DirectorColors.greenText),
-    (letter: 'B', label: 'B (80 to 89)', color: DirectorColors.primaryBlue),
-    (letter: 'C', label: 'C (70 to 79)', color: Color(0xFFB45309)),
-    (letter: 'D', label: 'D (60 to 69)', color: DirectorColors.redText),
-    (letter: 'F', label: 'F (below 60)', color: DirectorColors.redText),
-  ];
+  /// For the best grades; every grade after these is red.
+  static const _colors = [DirectorColors.greenText, DirectorColors.primaryBlue, Color(0xFFB45309)];
 
   @override
   Widget build(BuildContext context) => DirectorCard(
@@ -145,12 +140,13 @@ class GradeDistributionCard extends StatelessWidget {
           children: [
             const DirectorHeading('Grade distribution'),
             const SizedBox(height: 16),
-            for (final g in _grades)
+            if (distribution.isEmpty) const Text('No grading scale saved.', style: kMutedStyle),
+            for (final (i, g) in distribution.indexed)
               DirectorBarRow(
-                label: g.label,
-                progress: (asNum(distribution[g.letter]) ?? 0) / 100,
-                value: percentText(distribution[g.letter]),
-                color: g.color,
+                label: '${g['grade']} (${g['min']} to ${g['max']})',
+                progress: (asNum(g['percent']) ?? 0) / 100,
+                value: percentText(g['percent']),
+                color: i < _colors.length ? _colors[i] : DirectorColors.redText,
               ),
           ],
         ),
