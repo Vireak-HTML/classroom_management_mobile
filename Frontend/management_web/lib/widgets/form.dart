@@ -79,12 +79,22 @@ class AppFormState extends State<AppForm> {
     if (widget.busy) return;
     final wrong = _form.currentState!.validateGranularly();
     if (wrong.isEmpty) return send();
-    final field = wrong.first;
+    final field = wrong.reduce((a, b) => _comesFirst(a, b) ? a : b);
     Scrollable.ensureVisible(field.context, alignment: 0.3);
     FocusManager.instance.rootScope.traversalDescendants
         .where((node) => node.context?.findAncestorStateOfType<FormFieldState<dynamic>>() == field)
         .firstOrNull
         ?.requestFocus();
+  }
+
+  /// By the place on the screen. The form lists its fields in the order they were built, and those
+  /// side by side in a row are built after the ones below them.
+  static bool _comesFirst(FormFieldState<Object?> a, FormFieldState<Object?> b) {
+    Offset placeOf(FormFieldState<Object?> field) =>
+        (field.context.findRenderObject()! as RenderBox).localToGlobal(Offset.zero);
+    final (first, second) = (placeOf(a), placeOf(b));
+    final sameRow = (first.dy - second.dy).abs() < 8;
+    return sameRow ? first.dx < second.dx : first.dy < second.dy;
   }
 
   @override

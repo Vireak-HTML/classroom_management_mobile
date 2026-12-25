@@ -57,7 +57,8 @@ The app ID is `com.yourschool.classmaster`. It can't be changed once the app is 
    - [ ] https://classroom-management-mobile.onrender.com/api/health answers `"status": "ok"`
    - [ ] The Director signs in on the portal and the dashboard shows data
    - [ ] An invite to your own address arrives, and its link opens the portal
-   - [ ] A teacher signs in on a phone, opens a class and submits attendance
+   - [ ] A new teacher signs in on a phone with the password you chose, opens a class and submits attendance
+   - [ ] Signing in as that teacher on a second device signs out the first one
    - [ ] A student uploads a file for an assignment, and the teacher can open it
 
 ### Android app

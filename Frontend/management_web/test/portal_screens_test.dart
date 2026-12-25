@@ -224,7 +224,7 @@ void main() {
       'GET /branches': [
         {'id': 1, 'name': 'Siem Reap'},
       ],
-      'POST /staff': {'id': 9, 'invite_sent': true},
+      'POST /staff': {'id': 9},
     };
     Map<String, dynamic> sent(List<http.Request> requests, String path) =>
         jsonDecode(requests.lastWhere((r) => r.method == 'POST' && r.url.path.endsWith(path)).body)
@@ -275,11 +275,20 @@ void main() {
         final form = find.byType(TextField).hitTestable();
         await tester.enterText(form.at(1), 'New Teacher');
         await tester.enterText(form.at(2), 'new@school.test');
+        await tester.enterText(form.at(3), 'short');
+        await tester.tap(find.text('Add staff').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Use at least 8 characters.'), findsOneWidget);
+        await tester.enterText(form.at(3), 'first-password');
         await tester.tap(find.text('Add staff').last);
         await tester.pumpAndSettle();
         final staff = sent(requests, '/staff');
         expect([staff['approval_id'], staff['subject'], staff['branch_id'], staff['email']], [7, 'Physics', 1, 'new@school.test']);
-        expect(find.textContaining('We emailed new@school.test'), findsOneWidget);
+        expect(staff['password'], 'first-password');
+        expect(
+          find.text('New Teacher can now sign in to the mobile app with new@school.test and the password you chose.'),
+          findsOneWidget,
+        );
       },
     );
   });
@@ -336,6 +345,57 @@ void main() {
         expect(find.text('Grade 3'), findsNothing);
       },
     );
+  });
+
+  testWidgets('a new student without an email signs in with the student number and the chosen password', (tester) async {
+    await openPortal(
+      tester,
+      role: 'branch_manager',
+      route: '/director/students/add',
+      permissions: {'manage_students_enrollment': 'edit'},
+      routes: {
+        'GET /branches': [
+          {'id': 1, 'name': 'Kampot', 'grade_levels': ['Grade 1']},
+        ],
+        'GET /settings/school': <String, Object?>{},
+        'POST /students': {'id': 5, 'student_code': '10422'},
+        'GET /students': <Object>[],
+        'GET /students/summary': <String, Object?>{},
+      },
+      body: (requests) async {
+        final field = find.byType(TextField).hitTestable();
+        await tester.enterText(field.at(1), 'Ana');
+        await tester.enterText(field.at(2), 'Chan');
+        await tester.tap(find.byWidgetPredicate((w) => w is DropdownButton).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Grade 1').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add student').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Password is required.'), findsOneWidget);
+        await tester.enterText(field.at(4), 'first-password');
+        await tester.tap(find.text('Add student').last);
+        await tester.pumpAndSettle();
+        final sent = jsonDecode(requests.singleWhere((r) => r.method == 'POST').body) as Map<String, dynamic>;
+        expect([sent['email'], sent['password']], [null, 'first-password']);
+        expect(
+          find.text('Ana Chan can now sign in to the mobile app with student number 10422 and the password you chose.'),
+          findsOneWidget,
+        );
+      },
+    );
+  });
+
+  testWidgets('editing someone does not ask for a password', (tester) async {
+    await openPortal(tester, role: 'school_director', route: '/director/staff/2/edit', routes: {
+      'GET /branches': [
+        {'id': 1, 'name': 'Kampot'},
+      ],
+      'GET /staff/2': {'id': 2, 'name': 'Dara', 'email': 'dara@school.test', 'role': 'teacher', 'branch_id': 1},
+    }, body: (_) async {
+      expect(find.text('Save changes'), findsOneWidget);
+      expect(find.byTooltip('Show password'), findsNothing);
+    });
   });
 
   testWidgets('a new branch offers the grade levels of the school', (tester) async {

@@ -99,7 +99,7 @@ void main() {
       await tester.enterText(find.byType(TextField).last, 'secret');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
-      expect(jsonDecode(requests.first.body), {'email': 'a@b.test', 'password': 'secret'});
+      expect(jsonDecode(requests.first.body), {'email': 'a@b.test', 'password': 'secret', 'device_id': isA<String>()});
       expect(_address(tester), '/director/staff?branch=8');
       expect(find.text('Dara Sok'), findsOneWidget);
       expect(find.text('Sokunthea Chanthavong-Rattanakosin'), findsNothing);
@@ -167,8 +167,14 @@ void main() {
       await tester.enterText(find.byType(EditableText).at(2), 'not an email');
       await _tap(tester, find.widgetWithText(FilledButton, 'Add staff'));
       expect(find.text('Enter an email address like name@school.edu.'), findsOneWidget);
+      expect(find.text('Password is required.'), findsOneWidget);
       expect(find.text('Branch is required.'), findsOneWidget);
       expect(tester.widget<EditableText>(find.byType(EditableText).at(2)).focusNode.hasFocus, isTrue);
+
+      // Of two mistakes side by side, the left one comes first.
+      await tester.enterText(find.byType(EditableText).at(1), '');
+      await _tap(tester, find.widgetWithText(FilledButton, 'Add staff'));
+      expect(tester.widget<EditableText>(find.byType(EditableText).at(1)).focusNode.hasFocus, isTrue);
       expect(requests.where((r) => r.method == 'POST'), isEmpty);
     });
   });

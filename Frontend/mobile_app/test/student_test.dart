@@ -113,7 +113,8 @@ void main() {
     api.answers['GET /classes'] = [biology];
     await tapText(tester, 'Join class');
     expect(api.bodyOf('POST /classes/join'), {'class_code': 'abc-123'});
-    expect(find.text('Class page').evaluate().length + find.text('Enter class').evaluate().length, 1);
+    expect(find.text(biology['name']! as String), findsOneWidget);
+    expect(find.textContaining('You joined'), findsOneWidget);
   });
 
   testWidgets('does not call a class ongoing when nobody knows when it ends', (tester) async {
@@ -127,14 +128,12 @@ void main() {
     });
     expect(find.text('Open end'), findsOneWidget);
     expect(find.text('Ongoing'), findsOneWidget); // only the class with an end time
-    expect(find.text('Enter class'), findsOneWidget);
-    expect(find.text('Class page'), findsOneWidget);
   });
 
   testWidgets('sees work by status and turns in an overdue essay', (tester) async {
     final api = await startApp(tester, user: student, answers: {..._answers(), 'POST /uploads': {'url': 'https://files.test/uploads/2/e.pdf'}, 'POST /assignments/22/submit': {'id': 1}});
     await tapText(tester, biology['name']! as String);
-    expect(find.text('94%  A', findRichText: true), findsOneWidget);
+    expect(find.text('94% A'), findsOneWidget);
     expect(find.text('1 overdue'), findsOneWidget);
     await tapText(tester, 'Assignments');
     expect(find.text('2 overdue'), findsOneWidget);
@@ -192,7 +191,7 @@ void main() {
     expect(find.text('Avery Anderson'), findsNothing); // not listed as their own classmate
     await tapText(tester, 'Join');
     expect(api.called('POST /study-groups/6/join'), isTrue);
-    await tapText(tester, 'Message');
+    await tapOn(tester, find.byTooltip('Message Chloe Kim'));
     expect(find.text('Say hello.'), findsOneWidget);
     expect(api.unknown, isEmpty);
   });
@@ -205,7 +204,40 @@ void main() {
     await tapText(tester, biology['name']! as String);
     await tapText(tester, 'Grade Breakdown');
     expect(find.textContaining('hidden grades'), findsOneWidget);
-    expect(find.text('Current grade'), findsNothing);
+    expect(find.textContaining('%'), findsNothing);
+    expect(find.text('Graded work'), findsNothing);
+  });
+
+  testWidgets('starts a study group, and says why when that fails', (tester) async {
+    final api = await startApp(tester, user: student, answers: {..._answers(), 'POST /classes/7/study-groups': 500});
+    await tapText(tester, biology['name']! as String);
+    await tapText(tester, 'Classmates');
+    await tapText(tester, 'New group');
+    await tapText(tester, 'Create group');
+    expect(find.text('Enter a name for the group.'), findsOneWidget);
+    expect(api.called('POST /classes/7/study-groups'), isFalse);
+    await tester.enterText(field('Name'), 'Exam prep');
+    await tapText(tester, 'Thu');
+    await tapText(tester, 'Create group');
+    expect(find.text('Error 500'), findsOneWidget); // what was typed is still there
+    api.answers['POST /classes/7/study-groups'] = {'id': 7};
+    await tapText(tester, 'Create group');
+    expect(api.bodyOf('POST /classes/7/study-groups'), {'name': 'Exam prep', 'meets_on': 'Thursday'});
+    expect(find.text('Create group'), findsNothing);
+  });
+
+  testWidgets('asks before leaving work that was not submitted', (tester) async {
+    await startApp(tester, user: student, answers: _answers());
+    await tapText(tester, biology['name']! as String);
+    await tapText(tester, 'Reading guide'); // straight from "Up next"
+    await tester.enterText(field('Note to teacher (optional)'), 'Page 2 is missing');
+    await tester.pump();
+    await goBack(tester);
+    await tapText(tester, 'Keep editing');
+    expect(find.text('Page 2 is missing'), findsOneWidget);
+    await goBack(tester);
+    await tapText(tester, 'Discard');
+    expect(find.text('Class Details'), findsOneWidget);
   });
 
   testWidgets('an error offers to try again', (tester) async {

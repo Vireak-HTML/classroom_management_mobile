@@ -2,8 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
-import '../../widgets/main_shell.dart';
 import '../../widgets/ui.dart';
 import '../message/notifications_screen.dart';
 import 'edit_profile_screen.dart';
@@ -19,10 +17,9 @@ class AccountScreen extends StatefulWidget {
 
 class _AccountScreenState extends State<AccountScreen> with Loads {
   List<(String, String)> _stats = [];
-  int _news = 0;
 
   @override
-  int get tab => accountTab;
+  AppTab get tab => AppTab.account;
 
   @override
   Future<VoidCallback> fetch() async {
@@ -47,7 +44,7 @@ class _AccountScreenState extends State<AccountScreen> with Loads {
     }
     return () {
       _stats = stats;
-      _news = asMaps(notifications).where((n) => n['read_at'] == null).length;
+      unread.update(notifications: notifications);
     };
   }
 
@@ -63,39 +60,25 @@ class _AccountScreenState extends State<AccountScreen> with Loads {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: Api.instance, builder: (context, _) => _page(context));
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([Api.instance, unread]),
+        builder: (context, _) => _page(context),
+      );
 
   Widget _page(BuildContext context) {
     final user = Api.instance.user ?? const <String, dynamic>{};
-    final c = context.colors;
     return AppPage(
       title: 'Account',
-      logo: Icons.person_outline,
+      tab: tab,
       onRefresh: reload,
       children: [
-        AppCard(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              const SelfAvatar(size: 68),
-              const SizedBox(height: 14),
-              Text(
-                textOr(user['name']),
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: c.onSurface),
-              ),
-              const SizedBox(height: 6),
-              Note(
-                [
-                  Api.instance.isTeacher ? 'Teacher' : 'Student ${textOr(user['student_code'])}'.trim(),
-                  ownEmail(user),
-                ].where((t) => t.isNotEmpty).join(' · '),
-                center: true,
-              ),
-              const SizedBox(height: 16),
-              AppButton('Edit profile', compact: true, onPressed: () => push<void>(context, const EditProfileScreen())),
-            ],
-          ),
+        ProfileCard(
+          user,
+          detail: joinText([
+            Api.instance.isTeacher ? 'Teacher' : 'Student ${textOr(user['student_code'])}',
+            ownEmail(user),
+          ]),
+          action: AppButton('Edit profile', compact: true, onPressed: () => push<void>(context, const EditProfileScreen())),
         ),
         // The rest of the page still works when these can't load.
         if (loaded) EvenRow(children: [for (final (value, label) in _stats) StatTile(value: value, label: label)]),
@@ -103,14 +86,14 @@ class _AccountScreenState extends State<AccountScreen> with Loads {
           children: [
             RowTile(
               title: 'Notifications',
-              value: _news > 0 ? '$_news new' : null,
+              value: unread.news > 0 ? '${unread.news} new' : null,
               onTap: () => open<void>(const NotificationsScreen()),
             ),
             RowTile(title: 'Settings', onTap: () => push<void>(context, const SettingsScreen())),
             RowTile(title: 'Help & support', onTap: () => push<void>(context, const HelpSupportScreen())),
           ],
         ),
-        ListCard(children: [RowTile(title: 'Sign out', titleColor: c.danger, onTap: _signOut)]),
+        ListCard(children: [RowTile(title: 'Sign out', titleColor: context.colors.danger, onTap: _signOut)]),
       ],
     );
   }

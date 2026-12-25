@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/api.dart';
 import '../../services/data.dart';
 import '../../services/files.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -51,11 +50,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with Busy {
 
   Future<void> _save() async {
     final email = _email.text.trim();
-    if (_name.text.trim().isEmpty) return showMessage(context, 'Enter your name.');
-    if (email.isEmpty ? ownEmail(_user).isNotEmpty : !email.contains('@')) {
-      return showMessage(context, 'Enter your email address.');
-    }
-    final ok = await run(() async {
+    final ok = await send(() async {
       Api.instance.updateUser(
         await Api.instance.patch('/account/profile', {
           'name': _name.text.trim(),
@@ -69,18 +64,34 @@ class _EditProfileScreenState extends State<EditProfileScreen> with Busy {
   }
 
   @override
-  Widget build(BuildContext context) => AppPage(
+  Widget build(BuildContext context) => FormPage(
         title: 'Edit Profile',
-        bottom: AppButton('Save changes', busy: busy, onPressed: _save),
+        action: 'Save changes',
+        onSubmit: _save,
+        busy: busy,
+        problem: problem,
         children: [
           Column(
             children: [
-              const SelfAvatar(size: 80),
+              ListenableBuilder(
+                listenable: Api.instance,
+                builder: (_, _) => Avatar.of(Api.instance.user ?? const {}, size: 80),
+              ),
               LinkButton('Change photo', onPressed: busy ? null : _changePhoto),
             ],
           ),
-          AppField(controller: _name, label: 'Full name', capitals: TextCapitalization.words),
-          AppField(controller: _email, label: 'Email', hint: 'you@school.edu', keyboard: TextInputType.emailAddress),
+          AppField(
+            controller: _name,
+            label: 'Full name',
+            check: need('Enter your name.'),
+            capitals: TextCapitalization.words,
+          ),
+          AppField.email(
+            controller: _email,
+            label: 'Email',
+            // Someone who signs in with a student number may not have one.
+            check: ownEmail(_user).isEmpty ? checkEmail : need('Enter your email address.', and: checkEmail),
+          ),
           AppField(controller: _phone, label: 'Phone', hint: 'Add phone number', keyboard: TextInputType.phone),
           if (Api.instance.isTeacher)
             AppField(controller: _subject, label: 'Subject', hint: 'Subject taught', capitals: TextCapitalization.words),

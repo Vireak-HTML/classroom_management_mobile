@@ -8,9 +8,10 @@ class AuthPage extends StatelessWidget {
     required this.title,
     required this.message,
     required this.children,
-    this.role,
+    this.role = '',
     this.back = true,
     this.bottom = const [],
+    this.onSubmit,
     super.key,
   });
 
@@ -19,81 +20,76 @@ class AuthPage extends StatelessWidget {
   final List<Widget> children;
 
   /// Small text beside the app name, "Teacher" or "Student".
-  final String? role;
+  final String role;
   final bool back;
   final List<Widget> bottom;
 
+  /// Makes the page a form that this sends, with [FormActions] in [bottom].
+  final VoidCallback? onSubmit;
+
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: CustomScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              slivers: [
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                    child: AutofillGroup(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              if (back) ...[const AppBackButton(), const SizedBox(width: 12)],
-                              const LogoBox(),
-                              const SizedBox(width: 10),
-                              Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text.rich(
-                                    TextSpan(
-                                      text: 'ClassMaster',
-                                      style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600, color: c.onSurface),
-                                      children: [
-                                        if (role != null)
-                                          TextSpan(
-                                            text: '   ${role!.toUpperCase()}',
-                                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.primaryText),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 28),
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              title,
-                              style: TextStyle(fontSize: 28, height: 1.2, fontWeight: FontWeight.w600, color: c.onSurface),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(message, style: TextStyle(fontSize: 15, height: 1.4, color: c.onSurfaceVariant)),
-                          const SizedBox(height: 24),
-                          ...children,
-                          const Spacer(),
-                          const SizedBox(height: 24),
-                          ...bottom,
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+    final page = PageFrame(
+      back: back,
+      centerTitle: false,
+      barHeight: 64,
+      title: _AppName(role: role),
+      body: CustomScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, Space.l, 20, Space.l),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(header: true, child: Text(title, style: context.text.headlineMedium)),
+                  const SizedBox(height: Space.xs),
+                  Text(message, style: context.text.bodyLarge!.copyWith(color: context.colors.onSurfaceVariant)),
+                  const SizedBox(height: Space.xl),
+                  Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: Space.l, children: children),
+                  const Spacer(),
+                  const SizedBox(height: Space.xl),
+                  Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: Space.s, children: bottom),
+                ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
+    return onSubmit == null ? page : AppForm(onSubmit: onSubmit!, child: page);
   }
+}
+
+class _AppName extends StatelessWidget {
+  const _AppName({required this.role});
+
+  final String role;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        spacing: Space.s,
+        children: [
+          const LogoBox(),
+          const Flexible(child: Text('ClassMaster', maxLines: 1, overflow: TextOverflow.ellipsis)),
+          if (role.isNotEmpty) Pill(role),
+        ],
+      );
+}
+
+/// The app's logo.
+class LogoBox extends StatelessWidget {
+  const LogoBox({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(color: context.colors.primary, borderRadius: BorderRadius.circular(Corner.s)),
+        child: const Icon(Icons.school_outlined, color: Colors.white),
+      );
 }
 
 /// "New to ClassMaster? Sign up"

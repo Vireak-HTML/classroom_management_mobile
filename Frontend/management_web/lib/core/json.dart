@@ -27,6 +27,6 @@ Map<String, dynamic> asMap(dynamic value) => value is Map ? value.cast<String, d
 String relationName(dynamic relation, [String fallback = '—']) =>
     relation is Map ? textOr(relation['name'], fallback) : fallback;
 
-/// Someone who was invited but has not chosen a password yet.
+/// Someone who was emailed an invite but has not used their account yet.
 bool isInvitePending(Map<String, dynamic> person) =>
     person['invited_at'] != null && person['email_verified_at'] == null;

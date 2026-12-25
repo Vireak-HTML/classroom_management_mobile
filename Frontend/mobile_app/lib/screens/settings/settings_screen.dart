@@ -3,7 +3,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 import 'appearance_screen.dart';
 import 'change_password_screen.dart';
@@ -56,7 +55,7 @@ class _SettingsScreenState extends State<SettingsScreen> with Busy {
             children: [
               // Only students get these two.
               if (!Api.instance.isTeacher) ...[
-                const SectionLabel('Notifications'),
+                const SectionTitle('Notifications'),
                 ListCard(
                   children: [
                     for (final (key, title) in const [
@@ -71,7 +70,7 @@ class _SettingsScreenState extends State<SettingsScreen> with Busy {
                   ],
                 ),
               ],
-              const SectionLabel('Preferences'),
+              const SectionTitle('Preferences'),
               ListCard(
                 children: [
                   const RowTile(title: 'Language', value: 'English'),
@@ -82,7 +81,7 @@ class _SettingsScreenState extends State<SettingsScreen> with Busy {
                   ),
                 ],
               ),
-              const SectionLabel('Privacy & security'),
+              const SectionTitle('Privacy & security'),
               ListCard(
                 children: [
                   RowTile(title: 'Change password', onTap: () => push<void>(context, const ChangePasswordScreen())),
@@ -90,7 +89,7 @@ class _SettingsScreenState extends State<SettingsScreen> with Busy {
                   RowTile(title: 'Sign out of all devices', onTap: busy ? null : _signOutEverywhere),
                 ],
               ),
-              const SectionLabel('About'),
+              const SectionTitle('About'),
               ListCard(
                 children: [
                   RowTile(title: 'Terms & privacy', onTap: () => push<void>(context, const TermsPrivacyScreen())),

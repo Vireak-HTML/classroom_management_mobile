@@ -1,14 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/api.dart';
 import '../services/data.dart';
 import '../services/files.dart';
-import 'loads.dart';
 import 'ui.dart';
-
-bool isWebLink(String text) {
-  final uri = Uri.tryParse(text.trim());
-  return uri != null && const ['http', 'https'].contains(uri.scheme) && uri.host.contains('.');
-}
 
 /// The last part of an address, shown when the original file name isn't known.
 String fileNameOf(String url) {
@@ -35,17 +30,7 @@ class FileBadge extends StatelessWidget {
       'png' || 'jpg' || 'jpeg' || 'webp' => ('IMG', Tone.warning),
       _ => ('LINK', Tone.info),
     };
-    return Container(
-      width: 44,
-      height: 44,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: tone.background(context.colors), borderRadius: BorderRadius.circular(12)),
-      child: Text(
-        label,
-        textScaler: TextScaler.noScaling,
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: tone.foreground(context.colors)),
-      ),
-    );
+    return SquareBadge(tone: tone, child: Text(label));
   }
 }
 
@@ -64,12 +49,18 @@ class FileAttachment extends StatefulWidget {
 class _FileAttachmentState extends State<FileAttachment> with Busy {
   String? _name;
 
+  void _change(String? url) {
+    widget.onChanged(url);
+    AppForm.changed(context);
+  }
+
   Future<void> _add() => run(() async {
         final file = await Files.instance.pick();
         if (file == null) return;
         final url = await upload(file);
+        if (!mounted) return;
         _name = file.name;
-        widget.onChanged(url);
+        _change(url);
       });
 
   @override
@@ -77,36 +68,41 @@ class _FileAttachmentState extends State<FileAttachment> with Busy {
     final c = context.colors;
     final url = widget.url;
     if (url != null) {
-      return AppCard(
-        padding: EdgeInsets.zero,
-        child: RowTile(
-          leading: FileBadge(_name ?? url),
-          title: _name ?? fileNameOf(url),
-          subtitle: 'Uploaded',
-          trailing: IconButton(
-            tooltip: 'Remove file',
-            onPressed: () => widget.onChanged(null),
-            icon: const Icon(Icons.close, size: 20),
+      return ListCard(
+        children: [
+          RowTile(
+            leading: FileBadge(_name ?? url),
+            title: _name ?? fileNameOf(url),
+            subtitle: 'Uploaded',
+            trailing: IconButton(
+              tooltip: 'Remove file',
+              onPressed: () => _change(null),
+              icon: const Icon(Icons.close, size: 20),
+            ),
           ),
-        ),
+        ],
       );
     }
     return Semantics(
       button: true,
       child: InkWell(
         onTap: busy ? null : _add,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(Corner.m),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(border: Border.all(color: c.border, width: 1.5), borderRadius: BorderRadius.circular(16)),
+          padding: const EdgeInsets.all(Space.l),
+          decoration: BoxDecoration(border: Border.all(color: c.fieldBorder), borderRadius: BorderRadius.circular(Corner.m)),
           child: Column(
+            spacing: Space.xs,
             children: [
+              if (busy)
+                const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2.4))
+              else
+                Icon(Icons.upload_file, color: c.primaryText),
               Text(
                 busy ? 'Uploading…' : 'Tap to upload a file',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.primaryText),
+                style: context.text.labelLarge!.copyWith(color: c.primaryText),
               ),
-              const SizedBox(height: 4),
               Note(widget.hint, center: true),
             ],
           ),
@@ -120,8 +116,15 @@ class _FileAttachmentState extends State<FileAttachment> with Busy {
 class AttachedLinks extends StatefulWidget {
   const AttachedLinks({this.fileUrl, this.linkUrl, super.key});
 
+  /// Those of something the API sent with these two under [fileKey] and `google_doc_url`.
+  AttachedLinks.of(Json source, {String fileKey = 'file_url', super.key})
+      : fileUrl = source[fileKey],
+        linkUrl = source['google_doc_url'];
+
   final Object? fileUrl;
   final Object? linkUrl;
+
+  bool get isEmpty => textOr(fileUrl).isEmpty && textOr(linkUrl).isEmpty;
 
   @override
   State<AttachedLinks> createState() => _AttachedLinksState();
@@ -140,7 +143,7 @@ class _AttachedLinksState extends State<AttachedLinks> with Busy {
               leading: FileBadge(url),
               title: title,
               subtitle: url == file ? fileNameOf(url) : 'Opens in your browser',
-              trailing: Icon(Icons.open_in_new, size: 18, color: context.colors.primaryText),
+              trailing: Icon(Icons.open_in_new, size: 20, color: context.colors.primaryText),
               onTap: () => run(() => Files.instance.openLink(url)),
             ),
       ],

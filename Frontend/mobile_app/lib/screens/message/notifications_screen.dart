@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 import '../shared/announcement_screen.dart';
 import '../student/class_details_student_screen.dart';
@@ -26,7 +25,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> with Loads {
   @override
   Future<VoidCallback> fetch() async {
     final items = asMaps(await Api.instance.get('/notifications'));
-    return () => _items = items;
+    return () {
+      _items = items;
+      unread.update(notifications: items);
+    };
   }
 
   static _Kind _kindOf(Json n) => switch ('${n['type']}') {
@@ -67,11 +69,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> with Loads {
     return AppPage(
       title: 'Notifications',
       onRefresh: reload,
-      trailing: CircleButton(
-        icon: Icons.done_all,
-        tooltip: 'Mark all as read',
-        onPressed: _items.any((n) => n['read_at'] == null) ? _readAll : null,
-      ),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.done_all),
+          tooltip: 'Mark all as read',
+          onPressed: _items.any((n) => n['read_at'] == null) ? _readAll : null,
+        ),
+      ],
       children: content(() => [
             FilterPills(
               options: const {
@@ -90,7 +94,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with Loads {
               ('Earlier', shown.where((n) => !isToday(n)).toList()),
             ])
               if (items.isNotEmpty) ...[
-                SectionLabel(label),
+                SectionTitle(label),
                 ListCard(children: [for (final n in items) _row(n)]),
               ],
           ]),
@@ -104,9 +108,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> with Loads {
       _ => (Icons.campaign_outlined, Tone.warning),
     };
     return RowTile(
-      leading: IconBox(icon, tone: tone),
+      leading: SquareBadge(tone: tone, child: Icon(icon)),
       title: textOr(n['title']),
-      subtitle: [textOr(n['body']), agoText(n['created_at'])].where((t) => t.isNotEmpty).join('\n'),
+      subtitle: joinText([n['body'], agoText(n['created_at'])], '\n'),
       trailing: Semantics(
         label: n['read_at'] == null ? 'Unread' : null,
         child: CircleAvatar(radius: 4.5, backgroundColor: n['read_at'] == null ? context.colors.primary : Colors.transparent),

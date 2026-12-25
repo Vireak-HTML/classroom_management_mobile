@@ -28,9 +28,10 @@ class TwoStepTest extends TestCase
         $this->manager = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $branch->id]);
     }
 
+    /** Always from the same browser: a sign-in on another device would end the sessions before it. */
     private function signIn(User $user): TestResponse
     {
-        return $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'password']);
+        return $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'password', 'device_id' => 'browser']);
     }
 
     /** Each request signs in by its own token, as the portal does. */
@@ -91,6 +92,21 @@ class TwoStepTest extends TestCase
         // Neither the challenge nor the code works a second time.
         $this->postJson('/api/v1/auth/two-factor', ['challenge' => $challenge, 'code' => $codes[0]])->assertUnauthorized();
         $this->postJson('/api/v1/auth/two-factor', ['challenge' => $this->signIn($this->director)->json('challenge'), 'code' => $code])->assertStatus(422);
+    }
+
+    public function test_the_other_device_stays_signed_in_until_the_code_is_right(): void
+    {
+        $this->setUpFor($this->director);
+        $old = $this->director->createToken('old laptop')->plainTextToken;
+        $challenge = $this->signIn($this->director)->json('challenge');
+        $body = ['challenge' => $challenge, 'device_id' => 'browser'];
+        $this->postJson('/api/v1/auth/two-factor', [...$body, 'code' => $this->wrongCode($this->director)])->assertStatus(422);
+        $this->with($old)->getJson('/api/v1/auth/me')->assertOk(); // knowing the password is not enough to sign someone out
+
+        $this->flushHeaders();
+        $new = $this->postJson('/api/v1/auth/two-factor', [...$body, 'code' => $this->appCode($this->director)])->assertOk()->json('token');
+        $this->with($old)->getJson('/api/v1/auth/me')->assertUnauthorized()->assertJsonPath('signed_in_elsewhere', true);
+        $this->with($new)->getJson('/api/v1/auth/me')->assertOk();
     }
 
     public function test_a_backup_code_works_once(): void

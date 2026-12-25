@@ -2,16 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 
-const _topics = {
-  'Account and sign-in': 'Account and sign-in',
-  'Classes': 'Classes',
-  'Attendance': 'Attendance',
-  'Assignments and grades': 'Assignments and grades',
-  'Something else': 'Something else',
-};
+const _topics = ['Account and sign-in', 'Classes', 'Attendance', 'Assignments and grades', 'Something else'];
 
 class ContactSupportScreen extends StatefulWidget {
   const ContactSupportScreen({super.key});
@@ -23,7 +16,7 @@ class ContactSupportScreen extends StatefulWidget {
 class _ContactSupportScreenState extends State<ContactSupportScreen> with Busy {
   final _subject = TextEditingController();
   final _message = TextEditingController();
-  String _topic = _topics.keys.first;
+  String _topic = _topics.first;
 
   @override
   void dispose() {
@@ -33,10 +26,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> with Busy {
   }
 
   Future<void> _send() async {
-    if (_subject.text.trim().isEmpty || _message.text.trim().isEmpty) {
-      return showMessage(context, 'Enter a subject and a message.');
-    }
-    final ok = await run(
+    final ok = await send(
       () => Api.instance.post('/support/tickets', {
         'topic': _topic,
         'subject': _subject.text.trim(),
@@ -49,23 +39,31 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> with Busy {
   @override
   Widget build(BuildContext context) {
     final email = ownEmail(Api.instance.user);
-    return AppPage(
+    return FormPage(
       title: 'Contact Support',
-      bottom: AppButton('Send message', busy: busy, onPressed: _send),
+      action: 'Send message',
+      onSubmit: _send,
+      busy: busy,
+      problem: problem,
       children: [
-        PickerField(
+        ChoiceField(
           label: 'Topic',
+          options: {for (final topic in _topics) topic: topic},
           value: _topic,
-          onTap: () async {
-            final topic = await choose(context, title: 'Topic', options: _topics, selected: _topic);
-            if (topic != null && mounted) setState(() => _topic = topic);
-          },
+          onChanged: (topic) => setState(() => _topic = topic),
         ),
-        AppField(controller: _subject, label: 'Subject', hint: 'Short summary', capitals: TextCapitalization.sentences),
+        AppField(
+          controller: _subject,
+          label: 'Subject',
+          hint: 'Short summary',
+          check: need('Enter a subject.'),
+          capitals: TextCapitalization.sentences,
+        ),
         AppField(
           controller: _message,
           label: 'Message',
           hint: 'Tell us what happened',
+          check: need('Enter a message.'),
           lines: 5,
           capitals: TextCapitalization.sentences,
         ),

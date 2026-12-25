@@ -106,7 +106,7 @@ class _SignInScreenState extends State<SignInScreen> with FormSending {
     return AuthPage(
       key: const ValueKey('password'),
       title: 'Welcome back',
-      message: widget.notice ?? 'Sign in to manage your school.',
+      message: widget.notice ?? ApiService.instance.endedReason ?? 'Sign in to manage your school.',
       children: [
         AppForm.narrow(
           action: 'Sign in',

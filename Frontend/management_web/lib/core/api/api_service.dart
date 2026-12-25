@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -157,9 +158,12 @@ class ApiService {
   Future<dynamic> _send(String method, String path, {Map<String, dynamic>? query, Object? body}) async {
     final token = _token;
     final response = await _request(method, path, query: query, body: body);
-    // The session ended on the server: signed out elsewhere, or idle for too long.
+    // The session ended on the server: a sign-in on another device, or idle for too long.
     if (response.statusCode == 401 && token != null && token == _token && !path.startsWith('/v1/auth/log')) {
       endSession();
+      if (response.body.contains('"signed_in_elsewhere":true')) {
+        endedReason = (jsonDecode(response.body) as Map<String, dynamic>)['message'] as String?;
+      }
       onSessionEnded?.call();
     }
     // The Director has just made two-step verification a requirement.
@@ -200,6 +204,7 @@ class ApiService {
     final data = await post('/v1/auth/login', body: {
       'email': email,
       'password': password,
+      'device_id': _deviceId,
     }) as Map<String, dynamic>;
     if (data['two_factor_required'] == true) return data['challenge'] as String;
     await _startSession(data);
@@ -207,8 +212,19 @@ class ApiService {
   }
 
   Future<void> loginWithCode({required String challenge, required String code}) async {
-    final data = await post('/v1/auth/two-factor', body: {'challenge': challenge, 'code': code});
+    final data = await post('/v1/auth/two-factor', body: {'challenge': challenge, 'code': code, 'device_id': _deviceId});
     await _startSession(data as Map<String, dynamic>);
+  }
+
+  /// Tells this browser apart from other devices: an account works on one device at a time, but in
+  /// as many tabs as someone likes. It is random and says nothing about the person.
+  static String get _deviceId {
+    final saved = readPreference('device');
+    if (saved != null) return saved;
+    final random = Random.secure();
+    final id = [for (var i = 0; i < 16; i++) random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+    writePreference('device', id);
+    return id;
   }
 
   Future<void> _startSession(Map<String, dynamic> data) async {
@@ -228,6 +244,7 @@ class ApiService {
 
     writeToken(_token);
     currentUser = user;
+    endedReason = null;
   }
 
   static bool _isPortalRole(Map<String, dynamic>? user) =>
@@ -257,6 +274,9 @@ class ApiService {
 
   /// Called when the server no longer accepts the session.
   VoidCallback? onSessionEnded;
+
+  /// What the sign-in page says after a sign-in on another device ended this session.
+  String? endedReason;
 
   /// Called when the server wants two-step verification set up before anything else.
   VoidCallback? onTwoStepRequired;

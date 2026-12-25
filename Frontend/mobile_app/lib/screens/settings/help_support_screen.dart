@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 import 'contact_support_screen.dart';
 import 'help_article_screen.dart';
@@ -26,12 +25,12 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> with Loads {
 
   @override
   Widget build(BuildContext context) {
-    final shown = _articles.where((a) => '${a['title']} ${a['content']}'.toLowerCase().contains(_search)).toList();
+    final shown = _articles.where((a) => matches(_search, [a['title'], a['content']])).toList();
     return AppPage(
       title: 'Help & Support',
       children: [
-        SearchField(hint: 'Search help articles', onChanged: (v) => setState(() => _search = v.toLowerCase())),
-        const SectionLabel('Topics'),
+        SearchField(hint: 'Search help articles', onChanged: (v) => setState(() => _search = v)),
+        const SectionTitle('Topics'),
         ...content(() => [
               if (shown.isEmpty)
                 const Note('No article matches. Your school can help you below.')
@@ -44,17 +43,12 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> with Loads {
                 ),
             ]),
         AppCard(
-          padding: const EdgeInsets.all(18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Still need help?',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: context.colors.onSurface),
-              ),
-              const SizedBox(height: 4),
+              const CardTitle('Still need help?'),
               const Note('Send a message to your School Director.'),
-              const SizedBox(height: 14),
+              const SizedBox(height: Space.m),
               AppButton('Contact support', onPressed: () => push<void>(context, const ContactSupportScreen())),
             ],
           ),

@@ -33,7 +33,7 @@ class Invites
     public function respond(User $user): JsonResponse
     {
         if ($user->email_verified_at) {
-            return response()->json(['message' => 'This person has already chosen a password.'], 422);
+            return response()->json(['message' => 'This person already uses their account.'], 422);
         }
         if (! $user->routeNotificationForMail()) {
             return response()->json(['message' => 'Add an email address or a guardian email first.'], 422);

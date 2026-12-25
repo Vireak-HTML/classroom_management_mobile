@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 import 'chat_screen.dart';
 
@@ -57,7 +56,7 @@ class _NewMessageScreenState extends State<NewMessageScreen> with Loads {
                 if (_classes.isEmpty && _people.isEmpty)
                   Note(_search.isEmpty ? 'Join or create a class to find people to write to.' : 'Nobody matches.', center: true),
                 if (_classes.isNotEmpty) ...[
-                  const SectionLabel('Classes'),
+                  const SectionTitle('Classes'),
                   ListCard(
                     children: [
                       for (final c in _classes)
@@ -70,13 +69,12 @@ class _NewMessageScreenState extends State<NewMessageScreen> with Loads {
                   ),
                 ],
                 if (_people.isNotEmpty) ...[
-                  SectionLabel(Api.instance.isTeacher ? 'Students' : 'People'),
+                  SectionTitle(Api.instance.isTeacher ? 'Students' : 'People'),
                   ListCard(
                     children: [
                       for (final p in _people)
-                        RowTile(
-                          leading: Avatar(name: p['name'], url: p['avatar_url'], size: 38),
-                          title: textOr(p['name']),
+                        PersonTile(
+                          p,
                           subtitle: p['role'] == 'teacher' ? 'Teacher' : null,
                           onTap: () => _chat(ChatScreen(person: p)),
                         ),

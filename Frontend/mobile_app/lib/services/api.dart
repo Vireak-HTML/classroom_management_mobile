@@ -85,9 +85,13 @@ class Api extends ChangeNotifier {
     }
     if (response.statusCode >= 200 && response.statusCode < 300) return response;
 
-    // Signed out elsewhere, for example by changing the password on another device.
-    if (response.statusCode == 401 && token != null && token == _token && user != null) {
-      await _forget('You were signed out. Sign in again to continue.');
+    // The server ended the session. An account works on one device at a time, so mostly because of a
+    // sign-in on another one, and then the server's message says so.
+    if (response.statusCode == 401 && token != null && token == _token) {
+      final elsewhere = response.body.contains('"signed_in_elsewhere":true');
+      if (elsewhere || user != null) {
+        await _forget(elsewhere ? _errorMessage(response) : 'You were signed out. Sign in again to continue.');
+      }
     }
     throw ApiException(response.statusCode, _errorMessage(response));
   }
@@ -161,7 +165,7 @@ class Api extends ChangeNotifier {
       _setReady();
     } on ApiException catch (e) {
       if (e.statusCode != 401) rethrow;
-      await _forget();
+      if (_token != null) await _forget(); // otherwise already done, with a reason
     }
   }
 

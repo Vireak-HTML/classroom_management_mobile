@@ -154,11 +154,11 @@ void main() {
     await tapText(tester, 'Dark');
     expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.light);
     expect(api.bodyOf('PATCH /account/preferences'), {'appearance': 'dark'});
-    expect(Theme.of(tester.element(find.text('Theme'.toUpperCase()))).brightness, Brightness.dark);
+    expect(Theme.of(tester.element(find.text('Theme'))).brightness, Brightness.dark);
 
     api.answers['PATCH /account/preferences'] = 500;
     await tapText(tester, 'Light');
-    expect(Theme.of(tester.element(find.text('Theme'.toUpperCase()))).brightness, Brightness.dark); // not saved, so undone
+    expect(Theme.of(tester.element(find.text('Theme'))).brightness, Brightness.dark); // not saved, so undone
   });
 
   testWidgets('settings, profile, password and help work', (tester) async {
@@ -227,6 +227,52 @@ void main() {
       expect(find.text(tab), findsWidgets);
     }
     // An overflow anywhere above fails the test by itself.
+  });
+
+  testWidgets('a message does not cover the button to add something', (tester) async {
+    await startApp(tester, user: teacher, answers: {..._answers(), 'POST /calendar-events': {'id': 9}});
+    await tapText(tester, 'Calendar');
+    await tapOn(tester, find.byTooltip('New event'));
+    await tester.enterText(field('Title'), 'Study');
+    await tester.pump();
+    await tapText(tester, 'Save event');
+    final message = find.descendant(of: find.byType(SnackBar), matching: find.byType(Material)).first;
+    expect(tester.getRect(message).bottom, lessThanOrEqualTo(tester.getRect(find.byType(FloatingActionButton)).top));
+    await tapOn(tester, find.byTooltip('New event')); // and it can be tapped right away
+    expect(find.text('New Event'), findsOneWidget);
+  });
+
+  testWidgets('scrolling past the end does not stretch the page, and pulling down still refreshes', (tester) async {
+    final api = await startApp(tester, user: teacher, answers: _answers());
+    expect(find.byType(StretchingOverscrollIndicator), findsNothing);
+    expect(find.byType(GlowingOverscrollIndicator), findsNothing);
+    int loads() => api.calls.where((c) => c.$1 == 'GET /classes').length;
+    final before = loads();
+    await tester.fling(find.byType(SingleChildScrollView).first, const Offset(0, 300), 1000);
+    await tester.pumpAndSettle();
+    expect(loads(), greaterThan(before));
+  });
+
+  testWidgets('a short page starts at the top', (tester) async {
+    await startApp(tester, user: teacher, answers: _answers());
+    await tapText(tester, 'Inbox');
+    expect(tester.getTopLeft(find.byType(SearchBar)).dy, lessThan(100));
+  });
+
+  testWidgets('with large text the answers for attendance go below the name', (tester) async {
+    final answers = {
+      ..._answers(),
+      'GET /classes/7/students': {'students': [student]},
+      'GET /classes/7/attendance': {'records': <Object>[]},
+    };
+    for (final (scale, below) in [(1.0, false), (1.5, true)]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await startApp(tester, user: teacher, answers: answers, size: const Size(320, 640));
+      await tapText(tester, 'Take attendance');
+      final name = tester.getRect(find.text('Avery Anderson'));
+      expect(tester.getRect(find.byTooltip('Late')).top >= name.bottom, below, reason: 'text scale $scale');
+    }
   });
 
   test('times and dates', () {

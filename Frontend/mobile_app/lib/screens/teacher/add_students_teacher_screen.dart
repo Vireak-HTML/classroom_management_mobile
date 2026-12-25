@@ -3,9 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/api.dart';
 import '../../services/data.dart';
 import '../../services/files.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
-import 'class_settings_teacher_screen.dart';
+
+/// As many as one invite accepts.
+const _maxInvites = 20;
+
+List<String> _split(String text) => text.split(RegExp(r'[\s,;]+')).where((e) => e.isNotEmpty).toList();
 
 class AddStudentsTeacherScreen extends StatefulWidget {
   const AddStudentsTeacherScreen({required this.schoolClass, super.key});
@@ -27,18 +30,25 @@ class _AddStudentsTeacherScreenState extends State<AddStudentsTeacherScreen> wit
     super.dispose();
   }
 
+  static String? _checkEmails(String text) {
+    final emails = _split(text);
+    if (emails.isEmpty) return 'Enter one or more email addresses, separated by commas.';
+    if (emails.length > _maxInvites) return 'Enter at most $_maxInvites addresses at a time.';
+    final wrong = emails.where((e) => checkEmail(e) != null).firstOrNull;
+    return wrong == null ? null : '"$wrong" is not an email address.';
+  }
+
   Future<void> _invite() async {
-    final emails = _emails.text.split(RegExp(r'[\s,;]+')).where((e) => e.isNotEmpty).toList();
-    if (emails.isEmpty || emails.any((e) => !e.contains('@'))) {
-      return showMessage(context, 'Enter one or more email addresses, separated by commas.');
-    }
-    Json? result;
-    await run(() async => result = asMap(await Api.instance.post('$_path/invites', {'emails': emails})));
-    if (result == null || !mounted) return;
+    Json result = {};
+    final ok = await send(
+      () async => result = asMap(await Api.instance.post('$_path/invites', {'emails': _split(_emails.text)})),
+    );
+    if (!ok || !mounted) return;
     _emails.clear();
+    final invited = _count(result, 'invited');
     await _showResult([
-      ..._lines(result!),
-      if (_count(result!, 'invited') > 0) '${plural(_count(result!, 'invited'), 'invite email')} sent to people without an account.',
+      ..._lines(result),
+      if (invited > 0) '${plural(invited, 'invite email')} sent to people without an account.',
     ]);
   }
 
@@ -51,13 +61,12 @@ class _AddStudentsTeacherScreenState extends State<AddStudentsTeacherScreen> wit
     });
     if (result == null || !mounted) return;
     final unknown = [for (final e in result!['not_registered'] as List? ?? const []) '$e'];
-    // Ready to send, at most as many as one invite accepts.
-    if (unknown.isNotEmpty) _emails.text = unknown.take(20).join(', ');
+    if (unknown.isNotEmpty) _emails.text = unknown.take(_maxInvites).join(', '); // ready to send
     await _showResult([
       ..._lines(result!),
       if (unknown.isNotEmpty)
         '${plural(unknown.length, 'address has', 'addresses have')} no account and nobody was emailed. '
-            'Send an invite to add them, up to 20 at a time.',
+            'Send an invite to add them, up to $_maxInvites at a time.',
     ]);
   }
 
@@ -95,31 +104,38 @@ class _AddStudentsTeacherScreenState extends State<AddStudentsTeacherScreen> wit
         title: 'Done',
         builder: (context) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.m,
           children: [
-            for (final line in lines) Padding(padding: const EdgeInsets.only(bottom: 10), child: Note(line)),
-            const SizedBox(height: 6),
+            for (final line in lines) Note(line),
             AppButton('OK', onPressed: () => Navigator.pop(context)),
           ],
         ),
       );
 
   @override
-  Widget build(BuildContext context) => AppPage(
+  Widget build(BuildContext context) => FormPage(
         title: 'Add Students',
-        bottom: AppButton('Send invite', busy: busy, onPressed: _invite),
+        subtitle: textOr(widget.schoolClass['name']),
+        action: 'Send invite',
+        onSubmit: _invite,
+        busy: busy,
+        problem: problem,
+        guard: false,
         children: [
-          const SectionLabel('Join code'),
+          const SectionTitle('Join code', subtitle: 'Students tap Join a class in ClassMaster and enter this code.'),
           JoinCodeCard(code: widget.schoolClass['class_code']),
-          const Note('Students open ClassMaster, tap + under Classes and enter this code.'),
-          const SectionLabel('Invite by email'),
+          const SectionTitle('Invite by email'),
           AppField(
             controller: _emails,
             label: 'Student emails',
             hint: 'student@school.edu, …',
+            help: 'People with an account are added right away. Everyone else gets an email with the code. '
+                'Up to $_maxInvites at a time.',
+            check: _checkEmails,
             keyboard: TextInputType.emailAddress,
             lines: 2,
           ),
-          const Note('People with an account are added right away. Everyone else gets an email with the code. Up to 20 at a time.'),
+          const SectionTitle('Other ways'),
           ListCard(
             children: [
               RowTile(title: 'Import from CSV', onTap: busy ? null : _import),

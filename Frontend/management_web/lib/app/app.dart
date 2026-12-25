@@ -28,7 +28,7 @@ class _ClassMasterWebAppState extends State<ClassMasterWebApp> {
   void initState() {
     super.initState();
     ApiService.instance
-      ..onSessionEnded = (() => _showSignIn('You were signed out. Sign in again to continue.'))
+      ..onSessionEnded = (() => _showSignIn(ApiService.instance.endedReason ?? 'You were signed out. Sign in again to continue.'))
       ..onTwoStepRequired = (() => _router.go('/two-step-setup'));
     if (_restoring) _restore();
   }

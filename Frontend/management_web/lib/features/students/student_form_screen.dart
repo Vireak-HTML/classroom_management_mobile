@@ -10,6 +10,7 @@ import '../../widgets/fields.dart';
 import '../../widgets/form.dart';
 import '../../widgets/layout.dart';
 import '../../widgets/page.dart';
+import '../auth/first_password_field.dart';
 import '../branches/branches_api.dart';
 import '../settings/settings_api.dart';
 import 'students_api.dart';
@@ -28,6 +29,7 @@ class _StudentFormScreenState extends State<StudentFormScreen> with ApiScreen {
   final _firstName = TextEditingController();
   final _lastName = TextEditingController();
   final _email = TextEditingController();
+  final _password = TextEditingController();
   final _guardianEmail = TextEditingController();
   final _guardianPhone = TextEditingController();
   String? _grade;
@@ -78,7 +80,7 @@ class _StudentFormScreenState extends State<StudentFormScreen> with ApiScreen {
 
   @override
   void dispose() {
-    for (final c in [_firstName, _lastName, _email, _guardianEmail, _guardianPhone]) {
+    for (final c in [_firstName, _lastName, _email, _password, _guardianEmail, _guardianPhone]) {
       c.dispose();
     }
     super.dispose();
@@ -102,13 +104,9 @@ class _StudentFormScreenState extends State<StudentFormScreen> with ApiScreen {
         await api.updateStudent(widget.studentId!, body);
         return;
       }
-      final created = await api.createStudent(body);
-      final sentTo = optionalText(_email.text) ?? optionalText(_guardianEmail.text);
-      message = asBool(created['invite_sent'])
-          ? '$name was added. We emailed $sentTo a link to choose a password.'
-          : sentTo == null
-              ? '$name was added. Add an email or a guardian email later to invite them.'
-              : '$name was added, but the invite email could not be sent. Open their profile to send it again.';
+      final created = await api.createStudent({...body, 'password': _password.text});
+      final signInName = optionalText(_email.text) ?? 'student number ${created['student_code']}';
+      message = '$name can now sign in to the mobile app with $signInName and the password you chose.';
     });
     if (!saved || !mounted) return;
     showMessage(context, message);
@@ -160,10 +158,11 @@ class _StudentFormScreenState extends State<StudentFormScreen> with ApiScreen {
                 ),
                 AppTextField.email(
                   label: 'Student email',
-                  hint: 'Leave empty to invite the guardian instead',
+                  hint: 'Leave empty to sign in with a student number',
                   controller: _email,
                   enabled: !_emailLocked,
                 ),
+                if (!_editing) FirstPasswordField(_password),
                 AppSplit.fields(
                   children: [
                     AppTextField.email(

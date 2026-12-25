@@ -2,8 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
-import '../../widgets/main_shell.dart';
 import '../../widgets/ui.dart';
 import 'chat_screen.dart';
 import 'new_message_screen.dart';
@@ -18,12 +16,11 @@ class InboxScreen extends StatefulWidget {
 
 class _InboxScreenState extends State<InboxScreen> with Loads {
   List<Json> _conversations = [];
-  int _news = 0;
   bool _unreadOnly = false;
   String _search = '';
 
   @override
-  int get tab => inboxTab;
+  AppTab get tab => AppTab.inbox;
 
   @override
   Future<VoidCallback> fetch() async {
@@ -33,46 +30,49 @@ class _InboxScreenState extends State<InboxScreen> with Loads {
     ]);
     return () {
       _conversations = asMaps(conversations);
-      _news = asMaps(notifications).where((n) => n['read_at'] == null).length;
+      unread.update(conversations: conversations, notifications: notifications);
     };
   }
 
-  static int _unread(Json c) => asInt(c['unread_count']) ?? 0;
-
   @override
   Widget build(BuildContext context) {
-    final unread = _conversations.where((c) => _unread(c) > 0).length;
+    final withNew = _conversations.where((c) => unreadIn(c) > 0).length;
     final shown = _conversations.where((c) {
       final last = asMaps(c['messages']).firstOrNull;
-      return (!_unreadOnly || _unread(c) > 0) && '${conversationTitle(c)} ${last?['body']}'.toLowerCase().contains(_search);
+      return (!_unreadOnly || unreadIn(c) > 0) && matches(_search, [conversationTitle(c), last?['body']]);
     }).toList();
     return AppPage(
       title: 'Inbox',
-      logo: Icons.chat_bubble_outline,
+      tab: tab,
       onRefresh: reload,
-      trailing: Badge(
-        isLabelVisible: _news > 0,
-        label: Text('$_news'),
-        child: CircleButton(
-          icon: Icons.notifications_none,
+      actions: [
+        IconButton(
           tooltip: 'Notifications',
           onPressed: () => open<void>(const NotificationsScreen()),
+          icon: ListenableBuilder(
+            listenable: unread,
+            builder: (_, _) => Badge.count(
+              count: unread.news,
+              isLabelVisible: unread.news > 0,
+              child: const Icon(Icons.notifications_none),
+            ),
+          ),
         ),
-      ),
-      fab: AppFab(tooltip: 'New message', icon: Icons.edit_outlined, onPressed: () => open<void>(const NewMessageScreen())),
+      ],
+      fab: AppFab('New message', icon: Icons.edit_outlined, onPressed: () => open<void>(const NewMessageScreen())),
       children: content(() => [
             if (_conversations.isEmpty)
               EmptyNote(
                 Api.instance.isTeacher
-                    ? 'Write to a student or to a whole class with the pencil button.'
-                    : 'Write to your teachers and classmates with the pencil button.',
+                    ? 'Write to a student or to a whole class.'
+                    : 'Write to your teachers and classmates.',
                 title: 'No messages yet',
                 icon: Icons.chat_bubble_outline,
               )
             else ...[
-              SearchField(hint: 'Search messages', onChanged: (v) => setState(() => _search = v.toLowerCase())),
+              SearchField(hint: 'Search messages', onChanged: (v) => setState(() => _search = v)),
               FilterPills(
-                options: {false: 'All', true: 'Unread $unread'},
+                options: {false: 'All', true: 'Unread $withNew'},
                 value: _unreadOnly,
                 onChanged: (v) => setState(() => _unreadOnly = v),
               ),
@@ -89,16 +89,16 @@ class _InboxScreenState extends State<InboxScreen> with Loads {
     final last = asMaps(c['messages']).firstOrNull;
     final mine = asInt(last?['sender_id']) == Api.instance.userId;
     final person = otherPerson(c);
-    final unread = _unread(c);
+    final count = unreadIn(c);
     return RowTile(
-      leading: Avatar(name: conversationTitle(c), url: c['school_class_id'] == null ? person['avatar_url'] : null, size: 44),
+      leading: Avatar(name: conversationTitle(c), url: c['school_class_id'] == null ? person['avatar_url'] : null),
       title: conversationTitle(c),
       subtitle: last == null ? '' : '${mine ? 'You: ' : ''}${textOr(last['body']).replaceAll('\n', ' ')}',
       trailing: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Note(agoText(last?['created_at'] ?? c['updated_at'])),
-          if (unread > 0) ...[const SizedBox(height: 6), Badge(label: Text('$unread'), backgroundColor: context.colors.primary)],
+          if (count > 0) Badge.count(count: count, backgroundColor: context.colors.primary),
         ],
       ),
       onTap: () => open<void>(ChatScreen(conversation: c)),

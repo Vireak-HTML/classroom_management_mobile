@@ -2,8 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
-import '../../widgets/main_shell.dart';
 import '../../widgets/ui.dart';
 import '../student/class_details_student_screen.dart';
 import '../student/submit_work_screen.dart';
@@ -24,22 +22,23 @@ class _CalendarScreenState extends State<CalendarScreen> with Loads, Busy {
   List<Json> _items = [];
 
   @override
-  int get tab => calendarTab;
-
-  DateTime get _monday => DateTime(_day.year, _day.month, _day.day - _day.weekday + 1);
+  AppTab get tab => AppTab.calendar;
 
   static DateTime _plus(DateTime day, int days) => DateTime(day.year, day.month, day.day + days);
 
+  static DateTime _mondayOf(DateTime day) => _plus(day, 1 - day.weekday);
+
   @override
   Future<VoidCallback> fetch() async {
+    final monday = _mondayOf(_day);
     final feed = asMap(
-      await Api.instance.get('/calendar', {'start': isoDate(_monday), 'end': isoDate(_plus(_monday, 6))}),
+      await Api.instance.get('/calendar', {'start': isoDate(monday), 'end': isoDate(_plus(monday, 6))}),
     );
     return () => _items = asMaps(feed['items']);
   }
 
   void _goTo(DateTime day) {
-    final sameWeek = isSameDay(DateTime(day.year, day.month, day.day - day.weekday + 1), _monday);
+    final sameWeek = isSameDay(_mondayOf(day), _mondayOf(_day));
     setState(() {
       _day = day;
       if (!sameWeek) loaded = false;
@@ -71,56 +70,60 @@ class _CalendarScreenState extends State<CalendarScreen> with Loads, Busy {
     }
   }
 
+  List<Json> _on(DateTime day) => _items.where((i) => i['date'] == isoDate(day)).toList();
+
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
-    final today = DateTime.now();
-    final items = _items.where((i) => i['date'] == isoDate(_day)).toList();
+    final today = DateUtils.dateOnly(DateTime.now());
+    final isToday = isSameDay(_day, today);
+    final items = _on(_day);
+    final monday = _mondayOf(_day);
     return AppPage(
       title: 'Calendar',
-      logo: Icons.calendar_month_outlined,
+      tab: tab,
       onRefresh: reload,
-      fab: AppFab(tooltip: 'New event', onPressed: () => open<void>(EventFormScreen(day: _day))),
+      fab: AppFab('New event', onPressed: () => open<void>(EventFormScreen(day: _day))),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${monthNames[_day.month - 1]} ${_day.year}',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: c.onSurface),
-                  ),
-                  if (isSameDay(_day, today))
-                    Note(plural(items.where((i) => i['kind'] == 'class').length, 'class today', 'classes today'))
-                  else
-                    LinkButton('Back to today', onPressed: () => _goTo(DateUtils.dateOnly(today))),
-                ],
+        SectionTitle(
+          '${monthNames[_day.month - 1]} ${_day.year}',
+          action: Row(
+            children: [
+              IconButton(
+                tooltip: 'Previous week',
+                onPressed: () => _goTo(_plus(_day, -7)),
+                icon: const Icon(Icons.chevron_left),
               ),
-            ),
-            CircleButton(icon: Icons.chevron_left, tooltip: 'Previous week', onPressed: () => _goTo(_plus(_day, -7))),
-            const SizedBox(width: 8),
-            CircleButton(icon: Icons.chevron_right, tooltip: 'Next week', onPressed: () => _goTo(_plus(_day, 7))),
-          ],
+              IconButton(
+                tooltip: 'Next week',
+                onPressed: () => _goTo(_plus(_day, 7)),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
         ),
         AppCard(
           padding: const EdgeInsets.all(6),
           child: Row(
             children: [
-              for (var i = 0; i < 7; i++)
+              for (final day in [for (var i = 0; i < 7; i++) _plus(monday, i)])
                 Expanded(
                   child: _DayButton(
-                    day: _plus(_monday, i),
-                    selected: isSameDay(_plus(_monday, i), _day),
-                    busy: loaded && _items.any((item) => item['date'] == isoDate(_plus(_monday, i))),
-                    onTap: () => _goTo(_plus(_monday, i)),
+                    day: day,
+                    selected: isSameDay(day, _day),
+                    busy: loaded && _on(day).isNotEmpty,
+                    onTap: () => _goTo(day),
                   ),
                 ),
             ],
           ),
         ),
-        SectionLabel(isSameDay(_day, today) ? 'Today' : dayText(_day)),
+        SectionTitle(
+          isToday ? 'Today' : dayText(_day),
+          subtitle: isToday && loaded
+              ? plural(items.where((i) => i['kind'] == 'class').length, 'class today', 'classes today')
+              : null,
+          action: isToday ? null : LinkButton('Back to today', onPressed: () => _goTo(today)),
+        ),
         ...content(() => [
               if (items.isEmpty) const EmptyNote('Nothing planned for this day.', icon: Icons.event_available_outlined),
               for (final item in items) _itemRow(item),
@@ -129,16 +132,21 @@ class _CalendarScreenState extends State<CalendarScreen> with Loads, Busy {
     );
   }
 
+  /// The time beside a card. The edge of the card has a color, and its first line says what it is.
   Widget _itemRow(Json item) {
     final c = context.colors;
     final due = item['kind'] == 'assignment';
-    final (label, detail) = switch (item['kind']) {
+    final (kind, detail, accent) = switch (item['kind']) {
       'class' => (
-          textOr(item['room'], 'Class'),
-          Api.instance.isTeacher ? plural(asInt(item['students_count']) ?? 0, 'student') : textOr(item['teacher']),
+          'Class',
+          joinText([
+            item['room'],
+            Api.instance.isTeacher ? plural(asInt(item['students_count']) ?? 0, 'student') : item['teacher'],
+          ]),
+          classColor(item['color']),
         ),
-      'assignment' => (textOr(item['class']), 'Assignment due'),
-      _ => (eventTypes[item['type']] ?? 'Event', ''),
+      'assignment' => ('Assignment due', textOr(item['class']), c.danger),
+      _ => (eventTypes[item['type']] ?? 'Event', '', c.warningAccent),
     };
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -146,42 +154,28 @@ class _CalendarScreenState extends State<CalendarScreen> with Loads, Busy {
         SizedBox(
           width: 72,
           child: Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.only(top: Space.l),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  textOr(item['starts_at'], 'All day'),
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: due ? c.danger : c.onSurface),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  due ? 'Due' : textOr(item['ends_at']),
-                  style: TextStyle(fontSize: 12, color: due ? c.danger : c.onSurfaceVariant),
-                ),
+                Text(textOr(item['starts_at'], 'All day'), style: context.text.labelMedium),
+                if (!due && textOr(item['ends_at']).isNotEmpty)
+                  Text(textOr(item['ends_at']), style: context.text.bodySmall!.copyWith(color: c.onSurfaceVariant)),
               ],
             ),
           ),
         ),
         Expanded(
           child: AppCard(
-            color: due ? c.dangerContainer : null,
-            accent: due ? null : (item['kind'] == 'class' ? classColor(item['color']) : c.warningAccent),
-            padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+            accent: accent,
+            padding: const EdgeInsets.fromLTRB(20, Space.m, Space.l, Space.m),
             onTap: busy ? null : () => _openItem(item),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  label.toUpperCase(),
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: due ? c.danger : c.primaryText),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  textOr(item['title']),
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: due ? c.danger : c.onSurface),
-                ),
-                if (detail.isNotEmpty) ...[const SizedBox(height: 4), Note(detail)],
+                Text(kind, style: context.text.labelMedium!.copyWith(color: due ? c.danger : c.primaryText)),
+                Text(textOr(item['title']), style: context.text.titleMedium),
+                if (detail.isNotEmpty) Note(detail),
               ],
             ),
           ),
@@ -204,42 +198,39 @@ class _DayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final color = selected ? Colors.white : c.onSurface;
+    final isToday = isSameDay(day, DateTime.now());
+    final color = selected ? Colors.white : (isToday ? c.primaryText : c.onSurface);
     return Semantics(
       button: true,
       selected: selected,
-      label: dayText(day),
+      label: joinText([dayText(day), if (isToday) 'today', if (busy) 'something planned'], ', '),
       excludeSemantics: true,
+      onTap: onTap,
       child: Material(
         color: selected ? c.primary : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(Corner.s),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 9),
+            padding: const EdgeInsets.symmetric(vertical: Space.s),
             child: Column(
+              spacing: 3,
               children: [
                 Text(
-                  weekdays[day.weekday - 1].toUpperCase(),
+                  weekdays[day.weekday - 1],
                   textScaler: TextScaler.noScaling,
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: color),
+                  style: context.text.labelMedium!.copyWith(color: color),
                 ),
-                const SizedBox(height: 3),
                 Text(
                   '${day.day}',
                   textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: isSameDay(day, DateTime.now()) ? FontWeight.w700 : FontWeight.w400,
+                  style: context.text.titleMedium!.copyWith(
+                    fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
                     color: color,
                   ),
                 ),
-                const SizedBox(height: 3),
-                CircleAvatar(
-                  radius: 2.5,
-                  backgroundColor: busy ? (selected ? Colors.white : c.primaryText) : Colors.transparent,
-                ),
+                CircleAvatar(radius: 2.5, backgroundColor: busy ? color : Colors.transparent),
               ],
             ),
           ),

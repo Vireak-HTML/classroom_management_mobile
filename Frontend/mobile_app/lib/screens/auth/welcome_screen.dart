@@ -29,33 +29,29 @@ class WelcomeScreen extends StatelessWidget {
       message: teacher ? 'More time to teach. Less time to manage.' : 'Your classes. Your progress. Your next step.',
       bottom: [
         AppButton('Sign in', onPressed: () => context.go('/auth/${teacher ? 'teacher' : 'student'}/sign-in')),
-        const SizedBox(height: 12),
         if (teacher)
-          const Note('New here? Your school sends you an email with a link to choose your password.', center: true)
+          const Note('New here? Your school makes your account and gives you your first password.', center: true)
         else
           AppButton('Create account', secondary: true, onPressed: () => context.go('/auth/student/sign-up')),
-        const SizedBox(height: 8),
         LinkButton('Change role', onPressed: () => context.go('/')),
       ],
       children: [
         HeroCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                teacher ? 'Your classroom,\nall together.' : 'Your learning,\nall together.',
-                style: const TextStyle(fontSize: 27, height: 1.2, fontWeight: FontWeight.w600),
+          title: teacher ? 'Your classroom,\nall together.' : 'Your learning,\nall together.',
+          detail: teacher ? 'A simpler school day starts here.' : 'Everything you need for a great school day.',
+          children: [
+            for (final (title, text) in points)
+              Padding(
+                padding: const EdgeInsets.only(top: Space.m),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(text),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-              Text(teacher ? 'A simpler school day starts here.' : 'Everything you need for a great school day.'),
-              for (final (title, text) in points) ...[
-                const SizedBox(height: 18),
-                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 3),
-                Text(text, style: const TextStyle(fontSize: 13)),
-              ],
-            ],
-          ),
+          ],
         ),
       ],
     );

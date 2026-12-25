@@ -29,6 +29,17 @@ String numberText(Object? value) {
   return n == n.roundToDouble() ? '${n.toInt()}' : n.toStringAsFixed(1);
 }
 
+/// The parts that aren't empty, such as "Lab 402 · 24 students".
+String joinText(Iterable<Object?> parts, [String separator = ' · ']) =>
+    parts.map((p) => textOr(p)).where((p) => p.isNotEmpty).join(separator);
+
+/// Whether what was typed in a search field is in one of these [texts].
+bool matches(String search, Iterable<Object?> texts) =>
+    joinText(texts, ' ').toLowerCase().contains(search.trim().toLowerCase());
+
+/// "46/50".
+String scoreText(Object? score, Object? points) => '${numberText(score)}/${numberText(points)}';
+
 String percentText(Object? value) => asNum(value) == null ? '–' : '${numberText(value)}%';
 
 String initials(Object? name) {
@@ -63,7 +74,7 @@ int? clockMinutes(Object? text) {
   return hour * 60 + int.parse(match[2]!);
 }
 
-String timeRange(Object? start, Object? end) => [textOr(start), textOr(end)].where((t) => t.isNotEmpty).join(' – ');
+String timeRange(Object? start, Object? end) => joinText([start, end], ' – ');
 
 bool isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
@@ -117,6 +128,11 @@ String ownEmail(Json? user) {
 /// The student's own submission, which the API sends as a list of at most one.
 Json? ownSubmission(Json assignment) => asMaps(assignment['submissions']).firstOrNull;
 
+/// "Due today, …", or how long it is overdue for its student.
+String workDueText(Json assignment) => workStatus(assignment) == 'missing'
+    ? 'Overdue · was ${dueText(assignment['due_at']).replaceFirst('Due', 'due')}'
+    : dueText(assignment['due_at']);
+
 /// How an assignment looks to its student: graded, turned_in, late, missing or to_do.
 String workStatus(Json assignment) {
   final submission = ownSubmission(assignment);
@@ -129,6 +145,23 @@ String workStatus(Json assignment) {
 bool meetsOn(Json schoolClass, DateTime day) {
   final days = schoolClass['repeat_days'];
   return days is List && days.any((d) => '$d'.toLowerCase().startsWith(weekdays[day.weekday - 1].toLowerCase()));
+}
+
+/// "Mon, Wed", from its repeat days.
+String daysText(Json schoolClass) {
+  final days = schoolClass['repeat_days'];
+  if (days is! List) return '';
+  return days.length == 7 ? 'Every day' : days.join(', ');
+}
+
+/// "Mon, Wed · 08:00 AM – 09:30 AM".
+String scheduleText(Json schoolClass) =>
+    joinText([daysText(schoolClass), timeRange(schoolClass['starts_at'], schoolClass['ends_at'])]);
+
+/// The classes in the order of the day. Those without a time come last.
+List<Json> byStartTime(Object? classes) {
+  int start(Json c) => clockMinutes(c['starts_at']) ?? 24 * 60;
+  return asMaps(classes)..sort((a, b) => start(a).compareTo(start(b)));
 }
 
 /// The Appearance slider goes from 0 (small) through 0.5 (default) to 1 (large).

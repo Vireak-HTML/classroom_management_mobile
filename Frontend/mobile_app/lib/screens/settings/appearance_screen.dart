@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/api.dart';
 import '../../services/data.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 
 const themeNames = {'light': 'Light', 'dark': 'Dark', 'system': 'System'};
@@ -35,7 +34,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> with Busy {
   Widget build(BuildContext context) => AppPage(
         title: 'Appearance',
         children: [
-          const SectionLabel('Theme'),
+          const SectionTitle('Theme'),
           EvenRow(
             children: [
               for (final theme in themeNames.entries)
@@ -52,7 +51,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> with Busy {
                 ),
             ],
           ),
-          const SectionLabel('Text size'),
+          const SectionTitle('Text size'),
           AppCard(
             child: Column(
               children: [
@@ -68,11 +67,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> with Busy {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [Note('Small'), Note('Default'), Note('Large')],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: Space.l),
                 MediaQuery.withNoTextScaling(
                   child: Text(
                     'Preview: Your next class starts in 15 minutes.',
-                    style: TextStyle(fontSize: 15 * textScaleFor(_size), color: context.colors.onSurface),
+                    style: context.text.bodyLarge!.copyWith(fontSize: 16 * textScaleFor(_size)),
                   ),
                 ),
               ],
@@ -103,7 +102,7 @@ class _ThemeChoice extends StatelessWidget {
           child: Text(
             'Aa',
             textScaler: TextScaler.noScaling,
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface),
+            style: context.text.titleMedium!.copyWith(color: colors.onSurface),
           ),
         ),
       );
@@ -114,13 +113,13 @@ class _ThemeChoice extends StatelessWidget {
       selected: selected,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(Corner.m),
         child: Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: c.card,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: selected ? c.primary : c.border, width: selected ? 2 : 1),
+            borderRadius: BorderRadius.circular(Corner.m),
+            border: Border.all(color: selected ? c.primary : c.fieldBorder, width: selected ? 2 : 1),
           ),
           child: Column(
             children: [
@@ -133,9 +132,9 @@ class _ThemeChoice extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
-              Text(name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.onSurface)),
-              const SizedBox(height: 6),
+              const SizedBox(height: Space.s),
+              Text(name, style: context.text.labelLarge),
+              const SizedBox(height: Space.xs),
               Icon(
                 selected ? Icons.radio_button_checked : Icons.radio_button_off,
                 size: 20,

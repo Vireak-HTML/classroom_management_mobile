@@ -75,7 +75,7 @@ Map<String, Object?> _answers() => {
 void main() {
   testWidgets('takes attendance: everybody is present until tapped', (tester) async {
     final api = await startApp(tester, user: teacher, answers: _answers());
-    await tapText(tester, 'Start class');
+    await tapText(tester, 'Take attendance');
     await tapText(tester, 'Avery Anderson');
     await tapText(tester, 'Avery Anderson');
     await tapText(tester, 'Submit attendance');
@@ -83,10 +83,22 @@ void main() {
       {'student_id': 2, 'status': 'absent'},
       {'student_id': 3, 'status': 'present'},
     ]);
-    expect(find.text('Attendance submitted'), findsOneWidget);
-    await tapText(tester, 'Back to class');
-    expect(find.text('ClassMaster'), findsOneWidget);
+    expect(find.text('Attendance submitted.'), findsOneWidget);
+    expect(find.text('My Classes'), findsOneWidget);
     expect(api.unknown, isEmpty);
+  });
+
+  testWidgets('one tap on a letter marks a student, and unsaved marks are not lost by accident', (tester) async {
+    final api = await startApp(tester, user: teacher, answers: _answers());
+    await tapText(tester, 'Take attendance');
+    await tapOn(tester, find.byTooltip('Late').first);
+    await goBack(tester);
+    await tapText(tester, 'Keep editing');
+    await tapText(tester, 'Submit attendance');
+    expect(api.bodyOf('POST /classes/7/attendance')['records'], [
+      {'student_id': 2, 'status': 'late'},
+      {'student_id': 3, 'status': 'present'},
+    ]);
   });
 
   testWidgets('every class page opens and shows its data', (tester) async {
@@ -201,7 +213,7 @@ void main() {
     final api = await startApp(tester, user: teacher, answers: {..._answers(), 'PATCH /classes/7': 500});
     await tapText(tester, biology['name']! as String);
     await tapOn(tester, find.byTooltip('Class settings'));
-    CheckboxListTile grades() => tester.widget(find.widgetWithText(CheckboxListTile, 'Show grades to students'));
+    SwitchListTile grades() => tester.widget(find.widgetWithText(SwitchListTile, 'Show grades to students'));
     await tapText(tester, 'Show grades to students');
     expect(api.bodyOf('PATCH /classes/7'), {'show_grades_to_students': false});
     expect(grades().value, isTrue);
@@ -213,7 +225,7 @@ void main() {
     await tapText(tester, 'Delete class');
     await tapText(tester, 'Delete');
     expect(api.called('DELETE /classes/7'), isTrue);
-    expect(find.text('ClassMaster'), findsOneWidget); // back at the list
+    expect(find.text('My Classes'), findsOneWidget); // back at the list
   });
 
   testWidgets('exports grades', (tester) async {

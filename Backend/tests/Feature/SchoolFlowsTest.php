@@ -107,28 +107,53 @@ class SchoolFlowsTest extends TestCase
         $this->assertDatabaseMissing('branches', ['name' => 'Kep']);
     }
 
-    public function test_students_are_invited_directly_or_through_their_guardian(): void
+    public function test_new_staff_and_students_sign_in_with_the_password_the_school_gave_them(): void
+    {
+        $teacher = ['name' => 'Dara Sok', 'email' => 'Dara@example.test', 'branch_id' => $this->branch->id, 'role' => 'teacher'];
+        $this->as($this->director)->postJson('/api/v1/staff', $teacher)->assertJsonValidationErrorFor('password');
+        $this->postJson('/api/v1/staff', [...$teacher, 'password' => 'short'])->assertJsonValidationErrorFor('password');
+        $this->postJson('/api/v1/staff', [...$teacher, 'password' => 'first-password'])->assertCreated()->assertJsonMissingPath('password');
+        $signIn = fn (string $name, string $password) => $this->postJson('/api/v1/auth/login', ['email' => $name, 'password' => $password]);
+        $signIn('dara@example.test', 'first-password')->assertOk()->assertJsonPath('user.role', 'teacher');
+
+        $student = ['first_name' => 'Ana', 'last_name' => 'Chan', 'grade_level' => 'Grade 7', 'branch_id' => $this->branch->id];
+        $this->as($this->manager)->postJson('/api/v1/students', $student)->assertJsonValidationErrorFor('password');
+        // A young student without any email address.
+        $code = $this->postJson('/api/v1/students', [...$student, 'password' => 'first-password'])->assertCreated()->assertJsonMissingPath('password')->json('student_code');
+        $signIn($code, 'first-password')->assertOk()->assertJsonPath('user.name', 'Ana Chan');
+
+        // They can choose their own password later.
+        $ana = User::where('student_code', $code)->first();
+        $this->as($ana)->postJson('/api/v1/account/password', ['current_password' => 'first-password', 'password' => 'my-own-one', 'password_confirmation' => 'my-own-one'])->assertOk();
+        $signIn($code, 'first-password')->assertUnauthorized();
+        $signIn($code, 'my-own-one')->assertOk();
+        Notification::assertNothingSent();
+    }
+
+    public function test_a_student_can_be_invited_directly_or_through_a_guardian_until_they_sign_in(): void
     {
         $this->as($this->manager);
-        $student = ['first_name' => 'Ana', 'last_name' => 'Chan', 'grade_level' => 'Grade 7', 'branch_id' => $this->branch->id];
-        $own = $this->postJson('/api/v1/students', [...$student, 'email' => 'ana@example.test'])->assertCreated()->assertJsonPath('invite_sent', true)->json('id');
-        $this->assertSame('ana@example.test', User::find($own)->routeNotificationForMail());
+        $add = fn (array $extra) => User::find($this->postJson('/api/v1/students', ['first_name' => 'Ana', 'last_name' => 'Chan', 'grade_level' => 'Grade 7', 'branch_id' => $this->branch->id, 'password' => 'first-password', ...$extra])->assertCreated()->json('id'));
+        $own = $add(['email' => 'ana@example.test']);
+        $this->patchJson("/api/v1/students/{$own->id}", ['email' => 'ana.new@example.test'])->assertJsonPath('email', 'ana.new@example.test'); // a typing mistake
+        $this->assertSame('ana.new@example.test', $own->refresh()->routeNotificationForMail());
 
-        $young = User::find($this->postJson('/api/v1/students', [...$student, 'guardian_email' => 'mum@example.test'])->assertJsonPath('invite_sent', true)->json('id'));
-        $this->assertSame('mum@example.test', $young->routeNotificationForMail());
+        $young = $add([]);
+        $this->postJson("/api/v1/students/{$young->id}/invite")->assertStatus(422); // no address to send it to
+        $this->patchJson("/api/v1/students/{$young->id}", ['guardian_email' => 'mum@example.test'])->assertOk();
+        $this->postJson("/api/v1/students/{$young->id}/invite")->assertOk();
+        $this->postJson("/api/v1/students/{$young->id}/invite")->assertStatus(429);
+        $this->assertSame('mum@example.test', $young->refresh()->routeNotificationForMail());
         $this->postJson('/api/v1/auth/reset-password', [...$this->inviteLink($young), 'password' => 'my-password', 'password_confirmation' => 'my-password'])->assertOk()->assertJsonPath('sign_in', $young->student_code);
         $this->postJson('/api/v1/auth/login', ['email' => $young->student_code, 'password' => 'my-password'])->assertOk()->assertJsonPath('user.id', $young->id);
 
-        $none = $this->as($this->manager)->postJson('/api/v1/students', $student)->assertCreated()->assertJsonPath('invite_sent', false)->json('id');
-        Notification::assertNotSentTo(User::find($none), AccountInvite::class);
-        $this->postJson("/api/v1/students/$none/invite")->assertStatus(422);
-        $this->patchJson("/api/v1/students/$none", ['guardian_email' => 'dad@example.test'])->assertOk();
-        $this->postJson("/api/v1/students/$none/invite")->assertOk();
-        $this->postJson("/api/v1/students/$none/invite")->assertStatus(429);
-        $this->postJson("/api/v1/students/{$young->id}/invite")->assertStatus(422); // already signed up
-
-        $this->patchJson("/api/v1/students/$own", ['email' => 'ana.new@example.test'])->assertJsonPath('email', 'ana.new@example.test');
-        $this->patchJson("/api/v1/students/{$young->id}", ['email' => 'taken-over@example.test'])->assertStatus(422);
+        // Once they use the account, nobody else can take it over through its email address.
+        $this->postJson('/api/v1/auth/login', ['email' => 'ana.new@example.test', 'password' => 'first-password'])->assertOk();
+        foreach ([$own, $young] as $student) {
+            $this->as($this->manager)->patchJson("/api/v1/students/{$student->id}", ['email' => 'taken-over@example.test'])->assertStatus(422);
+            $this->travel(2)->minutes();
+            $this->postJson("/api/v1/students/{$student->id}/invite")->assertStatus(422);
+        }
     }
 
     public function test_a_teacher_who_has_not_signed_in_yet_can_be_invited_again(): void
@@ -157,8 +182,9 @@ class SchoolFlowsTest extends TestCase
     public function test_an_account_is_still_created_when_the_email_fails(): void
     {
         Notification::shouldReceive('sendNow')->andThrow(new RuntimeException('mail is down'));
-        $this->as($this->director)->postJson('/api/v1/staff', ['name' => 'T', 'email' => 't@example.test', 'branch_id' => $this->branch->id, 'role' => 'teacher'])
+        $this->as($this->director)->postJson('/api/v1/branches', ['name' => 'Kampot', 'city' => 'Kampot', 'address' => 'River Rd', 'student_capacity' => 100, 'manager_email' => 'm@example.test'])
             ->assertCreated()->assertJsonPath('invite_sent', false);
+        $this->assertDatabaseHas('users', ['email' => 'm@example.test', 'role' => 'branch_manager']);
     }
 
     public function test_sign_in_is_limited_per_account_not_per_school_network(): void
@@ -244,7 +270,7 @@ class SchoolFlowsTest extends TestCase
 
     public function test_a_hire_request_goes_back_and_forth_and_allows_one_new_teacher(): void
     {
-        $teacher = ['name' => 'New Teacher', 'email' => 'new@example.test', 'branch_id' => $this->branch->id, 'role' => 'teacher'];
+        $teacher = ['name' => 'New Teacher', 'email' => 'new@example.test', 'branch_id' => $this->branch->id, 'role' => 'teacher', 'password' => 'first-password'];
         $this->as($this->manager)->postJson('/api/v1/staff', $teacher)->assertForbidden();
         $id = $this->postJson('/api/v1/approvals', ['branch_id' => $this->branch->id, 'type' => 'hire', 'title' => 'Physics teacher'])->assertCreated()->json('id');
         Notification::assertSentTo($this->director, PortalEmail::class);

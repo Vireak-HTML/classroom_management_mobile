@@ -1,5 +1,6 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 
 import 'support.dart';
 
@@ -41,7 +42,7 @@ void main() {
       'POST /auth/login': {'token': 'new', 'user': {'id': 9, 'name': 'Boss', 'role': 'branch_manager'}},
     });
     await tapText(tester, 'Continue as teacher');
-    expect(find.text('Create account'), findsNothing); // teachers are invited
+    expect(find.text('Create account'), findsNothing); // teachers get theirs from the school
     await tapText(tester, 'Sign in');
     await tester.enterText(field('Email address'), 'boss@school.edu');
     await tester.enterText(field('Password'), 'secret123');
@@ -112,5 +113,19 @@ void main() {
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.textContaining('You were signed out'), findsOneWidget);
     expect(api.unknown, isEmpty);
+  });
+
+  testWidgets('a sign-in on another device is explained, also after a restart', (tester) async {
+    final elsewhere = http.Response('{"message":"Your account was used to sign in on another device.","signed_in_elsewhere":true}', 401);
+    await startApp(tester, user: teacher, answers: {'GET /classes': [biology], 'GET /classes/7/overview': elsewhere});
+    await tapText(tester, biology['name']! as String);
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Your account was used to sign in on another device.'), findsOneWidget);
+
+    await startApp(tester, user: teacher, answers: {'GET /auth/me': elsewhere});
+    await tapText(tester, 'Continue as teacher');
+    await tapText(tester, 'Sign in');
+    expect(find.text('Your account was used to sign in on another device.'), findsOneWidget);
+    expect(await const FlutterSecureStorage().read(key: 'classmaster.token'), isNull);
   });
 }

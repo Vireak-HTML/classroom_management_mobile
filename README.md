@@ -14,13 +14,20 @@ the defaults for permissions, grade levels, the grading scale and security.
 
 ## How people get in
 
-1. The School Director adds branches and invites Branch Managers by email.
-2. Managers and the Director invite teachers. An invite is an email with a link to choose a password.
-3. Students make their own account in the mobile app, or the school adds them. They join a class with
-   its code, or a teacher adds or invites them.
+1. The School Director adds Branch Managers, teachers and students in the portal, and managers add teachers
+   and students of their own branch. Whoever adds someone chooses their first password and gives it to them;
+   no email is sent. A student without an email signs in with their student number.
+2. A Branch Manager entered while adding a branch gets an email with a link to choose a password instead.
+3. Students can also make their own account in the mobile app. They join a class with its code, or a
+   teacher adds or invites them.
+
+Everyone can change their password in their settings.
 
 Directors and managers sign in on the portal; teachers and students in the mobile app. The portal has two-step
 verification with an authenticator app, which managers must use unless the Director switches that off.
+
+An account works on one device at a time. Signing in on another device signs out the one before it, which then
+says why. Several tabs of the same browser count as one device.
 
 ## Run it on your computer
 

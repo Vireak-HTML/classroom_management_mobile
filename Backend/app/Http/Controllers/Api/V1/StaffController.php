@@ -12,7 +12,6 @@ use App\Services\TwoStep;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class StaffController extends Controller
@@ -47,12 +46,13 @@ class StaffController extends Controller
      * Adding someone needs the "Hire new teachers" permission, or an approved hire request,
      * which can be used once.
      */
-    public function store(Request $request, Invites $invites, BranchPermissions $permissions): JsonResponse
+    public function store(Request $request, BranchPermissions $permissions): JsonResponse
     {
         $user = $request->user();
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:8'], // handed over by the school; they can change it later
             'branch_id' => ['required', 'exists:branches,id'],
             'role' => ['required', Rule::in(self::STAFF_ROLES)],
             'subject' => ['nullable', 'string', 'max:120'],
@@ -77,12 +77,10 @@ class StaffController extends Controller
         $staff = DB::transaction(function () use ($data, $approval) {
             $approval?->update(['fulfilled_at' => now()]);
 
-            // Nobody knows this password: the invite email lets them choose their own.
-            return User::create([...$data, 'password' => Str::random(40)]);
+            return User::create($data);
         });
-        $sent = $invites->send($staff);
 
-        return response()->json([...$staff->load('branch')->toArray(), 'invite_sent' => $sent], 201);
+        return response()->json($staff->load('branch'), 201);
     }
 
     public function show(Request $request, User $staff, SchoolMetrics $metrics): JsonResponse

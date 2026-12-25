@@ -2,11 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 import '../message/chat_screen.dart';
 
-const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+/// The days a study group can meet on, as the API stores them.
+const _days = {
+  'Monday': 'Mon',
+  'Tuesday': 'Tue',
+  'Wednesday': 'Wed',
+  'Thursday': 'Thu',
+  'Friday': 'Fri',
+  'Saturday': 'Sat',
+  'Sunday': 'Sun',
+};
 
 class ClassmatesScreen extends StatefulWidget {
   const ClassmatesScreen({required this.schoolClass, super.key});
@@ -43,71 +51,83 @@ class _ClassmatesScreenState extends State<ClassmatesScreen> with Loads, Busy {
       });
 
   Future<void> _newGroup() async {
-    final group = await showSheet<Json>(context, title: 'New study group', builder: (_) => const _GroupForm());
-    if (group == null) return;
-    await run(() async {
-      await Api.instance.post('$_path/study-groups', group);
-      await reload(quiet: true);
-    });
+    final made = await showSheet<bool>(
+      context,
+      title: 'New study group',
+      isForm: true,
+      builder: (_) => _GroupForm(path: '$_path/study-groups'),
+    );
+    if ((made ?? false) && mounted) await reload(quiet: true);
   }
 
   @override
   Widget build(BuildContext context) {
-    final shown = _students.where((s) => '${s['name']}'.toLowerCase().contains(_search)).toList();
+    final shown = _students.where((s) => matches(_search, [s['name']])).toList();
     return AppPage(
       title: 'Classmates',
+      subtitle: textOr(widget.schoolClass['name']),
       onRefresh: reload,
       children: content(() => [
-            SearchField(hint: 'Search classmates', onChanged: (v) => setState(() => _search = v.toLowerCase())),
-            SectionLabel('Study groups', action: LinkButton('New group +', onPressed: busy ? null : _newGroup)),
-            if (_groups.isEmpty) const Note('No study groups yet. Start one and your classmates can join.'),
-            for (final g in _groups)
-              AppCard(
-                padding: EdgeInsets.zero,
-                child: RowTile(
-                  title: textOr(g['name']),
-                  subtitle: '${plural(asInt(g['members_count']) ?? 0, 'member')}'
-                      '${g['meets_on'] == null ? '' : ' · meets ${g['meets_on']}s'}',
-                  trailing: AppButton(
-                    asBool(g['joined']) ? 'Leave' : 'Join',
-                    compact: true,
-                    secondary: asBool(g['joined']),
-                    onPressed: busy ? null : () => _toggle(g),
-                  ),
-                ),
-              ),
-            SectionLabel('Classmates · ${_students.length}'),
-            if (shown.isEmpty)
-              Note(_students.isEmpty ? 'Nobody else has joined yet.' : 'No classmate matches.')
+            SectionTitle('Study groups', action: LinkButton('New group', icon: Icons.add, onPressed: _newGroup)),
+            if (_groups.isEmpty)
+              const Note('No study groups yet. Start one and your classmates can join.')
             else
-              ListCard(
-                children: [
-                  for (final s in shown)
-                    RowTile(
-                      leading: Avatar(name: s['name'], url: s['avatar_url']),
-                      title: textOr(s['name']),
-                      trailing: AppButton(
-                        'Message',
-                        compact: true,
-                        secondary: true,
-                        onPressed: () => push<void>(context, ChatScreen(person: s)),
+              ListCard(children: [for (final g in _groups) _groupRow(g)]),
+            SectionTitle('Classmates', subtitle: plural(_students.length, 'person', 'people')),
+            if (_students.isEmpty)
+              const Note('Nobody else has joined yet.')
+            else ...[
+              SearchField(hint: 'Search classmates', onChanged: (v) => setState(() => _search = v)),
+              if (shown.isEmpty)
+                const Note('No classmate matches.', center: true)
+              else
+                ListCard(
+                  children: [
+                    for (final s in shown)
+                      PersonTile(
+                        s,
+                        trailing: IconButton(
+                          tooltip: 'Message ${s['name']}',
+                          onPressed: () => push<void>(context, ChatScreen(person: s)),
+                          icon: const Icon(Icons.chat_bubble_outline),
+                        ),
                       ),
-                    ),
-                ],
-              ),
+                  ],
+                ),
+            ],
           ]),
+    );
+  }
+
+  Widget _groupRow(Json g) {
+    final joined = asBool(g['joined']);
+    return RowTile(
+      title: textOr(g['name']),
+      subtitle: joinText([
+        plural(asInt(g['members_count']) ?? 0, 'member'),
+        if (g['meets_on'] != null) 'meets ${g['meets_on']}s',
+      ]),
+      end: AppButton(
+        joined ? 'Leave' : 'Join',
+        compact: true,
+        secondary: joined,
+        onPressed: busy ? null : () => _toggle(g),
+      ),
     );
   }
 }
 
+/// Closes with true after the group is made.
 class _GroupForm extends StatefulWidget {
-  const _GroupForm();
+  const _GroupForm({required this.path});
+
+  final String path;
 
   @override
   State<_GroupForm> createState() => _GroupFormState();
 }
 
-class _GroupFormState extends State<_GroupForm> {
+class _GroupFormState extends State<_GroupForm> with Busy {
   final _name = TextEditingController();
   String? _day;
 
@@ -117,39 +137,34 @@ class _GroupFormState extends State<_GroupForm> {
     super.dispose();
   }
 
+  Future<void> _create() async {
+    if (await send(() => Api.instance.post(widget.path, {'name': _name.text.trim(), 'meets_on': _day})) && mounted) {
+      popWith(context, 'Study group created.', true);
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => SheetForm(
+        action: 'Create group',
+        onSubmit: _create,
+        busy: busy,
+        problem: problem,
         children: [
           AppField(
             controller: _name,
             label: 'Name',
             hint: 'e.g. Lab partners',
+            check: need('Enter a name for the group.'),
             capitals: TextCapitalization.sentences,
-            onChanged: (_) => setState(() {}),
+            last: true,
           ),
-          const SizedBox(height: 14),
           FieldLabel(
             'Meets on (optional)',
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final day in _days)
-                  ChoicePill(
-                    day.substring(0, 3),
-                    selected: _day == day,
-                    onTap: () => setState(() => _day = _day == day ? null : day),
-                  ),
-              ],
+            child: ChoicePills(
+              options: _days,
+              selected: {?_day},
+              onTap: (day) => setState(() => _day = _day == day ? null : day),
             ),
-          ),
-          const SizedBox(height: 20),
-          AppButton(
-            'Create group',
-            onPressed: _name.text.trim().isEmpty
-                ? null
-                : () => Navigator.pop(context, <String, dynamic>{'name': _name.text.trim(), 'meets_on': _day}),
           ),
         ],
       );

@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
+import 'auth_page.dart';
 
 /// Shown while the saved session is looked up. The router moves on by itself.
 class StartScreen extends StatefulWidget {
@@ -30,28 +30,22 @@ class _StartScreenState extends State<StartScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: _error == null
-                ? const Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [LogoBox(), SizedBox(height: 24), CircularProgressIndicator()],
-                  )
-                : EmptyNote(
-                    describeError(_error!),
-                    icon: Icons.cloud_off_outlined,
-                    action: Column(
-                      children: [
-                        AppButton('Try again', compact: true, onPressed: () {
-                          setState(() => _error = null);
-                          _restore();
-                        }),
-                        LinkButton('Sign out', onPressed: Api.instance.signOut),
-                      ],
-                    ),
-                  ),
-          ),
+  Widget build(BuildContext context) => PageFrame(
+        body: Center(
+          child: _error == null
+              ? const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: Space.xl,
+                  children: [LogoBox(), CircularProgressIndicator(semanticsLabel: 'Starting'), SlowNote()],
+                )
+              : LoadFailed(
+                  _error!,
+                  onRetry: () {
+                    setState(() => _error = null);
+                    _restore();
+                  },
+                  other: LinkButton('Sign out', onPressed: Api.instance.signOut),
+                ),
         ),
       );
 }

@@ -49,6 +49,9 @@ class _Labelled extends StatelessWidget {
 String? checkEmail(String text) =>
     text.isEmpty || RegExp(r'^[^@\s]+@[^@\s]+$').hasMatch(text) ? null : 'Enter an email address like name@school.edu.';
 
+/// The one rule for a new password, or null when it is fine.
+String? checkNewPassword(String text) => text.length < 8 ? 'Use at least 8 characters.' : null;
+
 class AppTextField extends StatefulWidget {
   final String label;
   final String hint;

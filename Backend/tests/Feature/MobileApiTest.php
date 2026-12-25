@@ -118,8 +118,8 @@ class MobileApiTest extends TestCase
 
     public function test_sessions_list_marks_the_current_device(): void
     {
-        $login = ['email' => $this->teacher->email, 'password' => 'password'];
-        $this->postJson('/api/v1/auth/login', [...$login, 'device_name' => 'Pixel 9'])->assertOk();
+        $login = ['email' => $this->teacher->email, 'password' => 'password', 'device_id' => 'same-browser'];
+        $this->postJson('/api/v1/auth/login', [...$login, 'device_name' => 'First tab'])->assertOk();
         $token = $this->postJson('/api/v1/auth/login', [...$login, 'device_name' => 'Chrome on Mac'])->json('token');
 
         $sessions = collect($this->withToken($token)->getJson('/api/v1/account/sessions')->assertOk()->assertJsonCount(2)->json());
@@ -423,6 +423,39 @@ class MobileApiTest extends TestCase
         $this->app['auth']->forgetGuards(); // or the person of the previous request would still count
 
         return $this->json($method, "/api/v1/$path", $body, ['Authorization' => "Bearer $token"]);
+    }
+
+    public function test_an_account_works_on_one_device_at_a_time(): void
+    {
+        $signIn = fn (array $extra = [], ?User $user = null) => $this->postJson('/api/v1/auth/login', ['email' => ($user ?? $this->student)->email, 'password' => 'password', ...$extra])->assertOk()->json('token');
+        $phone = $signIn(['device_name' => 'Old phone']);
+        $someoneElse = $signIn(user: $this->classmate);
+        $this->postJson('/api/v1/auth/login', ['email' => $this->student->email, 'password' => 'wrong'])->assertUnauthorized();
+        $this->device($phone, 'GET', 'auth/me')->assertOk(); // a failed attempt changes nothing
+
+        $new = $signIn(['device_name' => 'New phone']);
+        $this->device($phone, 'GET', 'auth/me')->assertUnauthorized()->assertJsonPath('signed_in_elsewhere', true)
+            ->assertJsonPath('message', fn (string $message) => str_contains($message, 'another device'));
+        $this->device($new, 'GET', 'auth/me')->assertOk();
+        $this->device($someoneElse, 'GET', 'auth/me')->assertOk();
+        $this->assertSame(['New phone'], $this->student->tokens()->pluck('name')->all());
+
+        // Signing out yourself is not a sign-in elsewhere.
+        $this->device($new, 'POST', 'auth/logout')->assertOk();
+        $this->device($new, 'GET', 'auth/me')->assertUnauthorized()->assertJsonMissingPath('signed_in_elsewhere');
+    }
+
+    public function test_tabs_of_one_browser_stay_signed_in_together(): void
+    {
+        $signIn = fn (string $device) => $this->postJson('/api/v1/auth/login', ['email' => $this->teacher->email, 'password' => 'password', 'device_id' => $device])->assertOk()->json('token');
+        [$firstTab, $secondTab] = [$signIn('office'), $signIn('office')];
+        $this->device($firstTab, 'GET', 'auth/me')->assertOk();
+        $this->device($secondTab, 'GET', 'auth/me')->assertOk();
+
+        $home = $signIn('home');
+        $this->device($firstTab, 'GET', 'auth/me')->assertUnauthorized();
+        $this->device($secondTab, 'GET', 'auth/me')->assertUnauthorized();
+        $this->device($home, 'GET', 'auth/me')->assertOk();
     }
 
     public function test_changing_the_password_signs_out_the_other_devices(): void

@@ -4,6 +4,8 @@ use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureTwoStepIsSetUp;
 use App\Http\Middleware\NormalizeEmail;
+use App\Services\OneDevice;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -30,4 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson()
         );
+        $exceptions->render(fn (AuthenticationException $e, Request $request) => OneDevice::replaced($request->bearerToken())
+            ? response()->json(['message' => OneDevice::SIGNED_OUT, 'signed_in_elsewhere' => true], 401)
+            : null);
     })->create();
