@@ -83,6 +83,35 @@ void main() {
     );
   });
 
+  testWidgets('a manager can turn permissions off, but not on', (tester) async {
+    Map<String, Object?> permission(String key, bool allowed) =>
+        {'permission_key': key, 'label': key, 'allowed': allowed, 'default_allowed': false, 'is_override': true};
+    await openPortal(
+      tester,
+      role: 'branch_manager',
+      permissions: {'manage_roles_permissions': 'edit'},
+      route: '/director/branches/1/permissions',
+      routes: {
+        'GET /branches/1': {'id': 1, 'name': 'Kampot'},
+        'GET /branches/1/permissions': [permission('view_finance', true), permission('export_reports', false)],
+        'PUT /branches/1/permissions': [permission('view_finance', false), permission('export_reports', false)],
+      },
+      body: (requests) async {
+        expect(find.text('Reset to default'), findsNothing);
+        await tester.tap(find.text('export_reports'));
+        await tester.tap(find.text('view_finance'));
+        await tester.pump();
+        await tester.tap(find.text('Save permissions'));
+        await tester.pumpAndSettle();
+        expect(jsonDecode(requests.last.body), {
+          'permissions': [
+            {'permission_key': 'view_finance', 'allowed': false},
+          ],
+        });
+      },
+    );
+  });
+
   testWidgets('a failed load shows the error, and Retry recovers', (tester) async {
     final routes = <String, Object?>{};
     await openPortal(
@@ -164,6 +193,27 @@ void main() {
         Size cardOf(String text) =>
             tester.getSize(find.ancestor(of: find.text(text), matching: find.byType(AppCard)).first);
         expect(cardOf('Change password').width, cardOf('Active sessions').width);
+      },
+    );
+  });
+
+  testWidgets('the dashboard does not show 0% before attendance is marked', (tester) async {
+    await openPortal(
+      tester,
+      role: 'school_director',
+      route: '/director/dashboard',
+      routes: {
+        'GET /director/dashboard': {
+          'kpis': {'students': 3, 'teachers': 1, 'attendance_today': null, 'average_grade': null, 'attendance_target': 95},
+          'branches': <Object>[],
+          'pending_approvals': <Object>[],
+          'pending_approvals_count': 0,
+        },
+      },
+      body: (_) async {
+        expect(find.text('not marked yet'), findsOneWidget);
+        expect(find.text('—'), findsNWidgets(2));
+        expect(find.text('0%'), findsNothing);
       },
     );
   });

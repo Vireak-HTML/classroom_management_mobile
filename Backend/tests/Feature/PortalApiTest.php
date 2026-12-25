@@ -13,6 +13,7 @@ use App\Models\SchoolClass;
 use App\Models\Submission;
 use App\Models\Term;
 use App\Models\User;
+use App\Support\SchoolTime;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -100,6 +101,19 @@ class PortalApiTest extends TestCase
         $this->as($this->director)->deleteJson("/api/v1/branches/{$this->branch->id}")->assertOk();
         $this->as($this->manager->fresh())->getJson('/api/v1/director/dashboard')->assertForbidden();
         $this->getJson('/api/v1/students')->assertForbidden();
+    }
+
+    public function test_dashboard_figures_stay_empty_until_there_is_something_to_count(): void
+    {
+        $kpis = fn (User $user) => $this->as($user)->getJson('/api/v1/director/dashboard')->assertOk()->json('kpis');
+        $today = SchoolTime::today();
+        AttendanceRecord::query()->update(['attendance_date' => $today]);
+        $this->assertEquals([50, 78], [$kpis($this->director)['attendance_today'], $kpis($this->director)['average_grade']]);
+        $this->assertEquals([100, 96], [$kpis($this->manager)['attendance_today'], $kpis($this->manager)['average_grade']]);
+
+        AttendanceRecord::query()->delete();
+        Submission::query()->update(['score' => null]);
+        $this->assertSame([null, null], [$kpis($this->director)['attendance_today'], $kpis($this->director)['average_grade']]);
     }
 
     public function test_student_figures(): void

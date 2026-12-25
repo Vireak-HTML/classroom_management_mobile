@@ -123,7 +123,7 @@ class ClassRosterController extends Controller
 
         $data = $request->validate([
             'emails' => ['required', 'array', 'min:1', 'max:20'],
-            'emails.*' => ['required', 'email', 'max:255'],
+            'emails.*' => ['required', 'string', 'email', 'max:255'],
         ]);
 
         $result = $this->enrollByEmail($schoolClass, $data['emails']);
@@ -175,9 +175,10 @@ class ClassRosterController extends Controller
     {
         $emails = collect($emails)->map(fn ($email) => mb_strtolower(trim($email)))->unique()->values();
         $users = User::whereIn(DB::raw('LOWER(email)'), $emails)
-            ->get(['id', 'name', 'email', 'role'])
+            ->get(['id', 'name', 'email', 'role', 'branch_id'])
             ->keyBy(fn (User $u) => mb_strtolower($u->email));
-        $students = $users->where('role', 'student');
+        // Like the student list in the portal: nobody from another branch
+        $students = $users->filter(fn (User $u) => $u->role === 'student' && ($u->branch_id === null || (int) $u->branch_id === (int) $schoolClass->branch_id));
 
         $added = $schoolClass->enroll($students->pluck('id')->all());
         app(Notifier::class)->send($added, 'class', "Added to {$schoolClass->name}", 'Your teacher added you to this class.', ['school_class_id' => $schoolClass->id]);
@@ -185,7 +186,7 @@ class ClassRosterController extends Controller
         return [
             'enrolled' => $students->map(fn (User $u) => $u->only(['id', 'name', 'email']))->values(),
             'not_registered' => $emails->reject(fn ($email) => $users->has($email))->values(),
-            'skipped' => $users->where('role', '!=', 'student')->keys(), // not student accounts
+            'skipped' => $users->keys()->diff($students->keys())->values(), // staff, or from another branch
         ];
     }
 

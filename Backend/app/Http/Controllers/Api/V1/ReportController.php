@@ -34,10 +34,10 @@ class ReportController extends Controller
     {
         $data = $request->validate([
             'report_type' => ['required', Rule::in(array_keys(ReportBuilder::TITLES))],
-            'branch_id' => ['nullable', 'exists:branches,id'],
-            'term_id' => ['nullable', 'exists:terms,id'],
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'term_id' => ['nullable', 'integer', 'exists:terms,id'],
             'from' => ['nullable', 'date'],
-            'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'to' => ['bail', 'nullable', 'string', 'date', 'after_or_equal:from'],
         ]);
 
         return response()->json($this->present($this->generate($request->user(), $data, $builder)), 201);
@@ -63,11 +63,11 @@ class ReportController extends Controller
         $data = $request->validate([
             'report_type' => ['required', Rule::in(array_keys(ReportBuilder::TITLES))],
             'format' => ['required', 'in:pdf,xlsx,csv'],
-            'branch_id' => ['nullable', 'exists:branches,id'],
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
             'date_range' => ['nullable', 'string', 'max:100'],
-            'term_id' => ['nullable', 'exists:terms,id'],
+            'term_id' => ['nullable', 'integer', 'exists:terms,id'],
             'from' => ['nullable', 'date'],
-            'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'to' => ['bail', 'nullable', 'string', 'date', 'after_or_equal:from'],
             'include_charts' => ['nullable', 'boolean'],
         ]);
 
@@ -99,7 +99,7 @@ class ReportController extends Controller
     {
         $data = $request->validate([
             'report_type' => ['required', Rule::in(array_keys(ReportBuilder::TITLES))],
-            'branch_id' => ['nullable', 'exists:branches,id'],
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
             'frequency' => ['required', 'in:weekly,monthly,termly'],
             'day' => ['required', 'in:Monday,Tuesday,Wednesday,Thursday,Friday'],
             'time' => ['required', 'date_format:H:i'],

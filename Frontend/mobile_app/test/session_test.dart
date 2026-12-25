@@ -37,6 +37,22 @@ void main() {
     expect(api.unknown, isEmpty);
   });
 
+  testWidgets('a sleeping server is given time to wake up', (tester) async {
+    var tries = 0;
+    final api = await startApp(tester, answers: {
+      'POST /auth/login': (_) => ++tries < 3 ? 502 : {'token': 'new', 'user': student},
+      for (final path in ['classes', 'announcements', 'assignments']) 'GET /$path': <Object>[],
+    });
+    await tapText(tester, 'Continue as student');
+    await tapText(tester, 'Sign in');
+    await tester.enterText(field('Email or student number'), '10422');
+    await tester.enterText(field('Password'), 'secret123');
+    await tapText(tester, 'Sign in');
+    expect(find.text('My Classes'), findsOneWidget);
+    expect(tries, 3);
+    expect(api.unknown, isEmpty);
+  });
+
   testWidgets('a manager is sent to the web portal and no session is kept', (tester) async {
     final api = await startApp(tester, answers: {
       'POST /auth/login': {'token': 'new', 'user': {'id': 9, 'name': 'Boss', 'role': 'branch_manager'}},

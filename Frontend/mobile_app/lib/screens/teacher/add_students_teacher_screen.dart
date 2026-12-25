@@ -96,7 +96,7 @@ class _AddStudentsTeacherScreenState extends State<AddStudentsTeacherScreen> wit
 
   static List<String> _lines(Json result) => [
         if (_count(result, 'enrolled') > 0) '${plural(_count(result, 'enrolled'), 'student')} added to the class.',
-        if (_count(result, 'skipped') > 0) '${_count(result, 'skipped')} skipped, because the address belongs to a staff account.',
+        if (_count(result, 'skipped') > 0) '${_count(result, 'skipped')} skipped, because the address belongs to staff or to another branch.',
       ];
 
   Future<void> _showResult(List<String> lines) => showSheet<void>(

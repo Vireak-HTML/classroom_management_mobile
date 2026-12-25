@@ -120,7 +120,10 @@ class ApiService {
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      String message = 'Request failed (${response.statusCode})';
+      String message = switch (response.statusCode) {
+        502 || 503 || 504 => 'The server isn’t answering. Try again in a minute.',
+        _ => 'Something went wrong (${response.statusCode}). Try again.',
+      };
       if (data is Map) {
         if (data['errors'] is Map && (data['errors'] as Map).isNotEmpty) {
           final first = (data['errors'] as Map).values.first;
@@ -142,16 +145,32 @@ class ApiService {
   /// Free hosting can need a minute to wake up, so this waits longer than usual.
   static const _timeout = Duration(seconds: 90);
 
+  /// It also refuses the first requests while it wakes up. A browser hides that answer from the
+  /// portal, so it looks the same as having no connection.
+  static const _wakingUp = Duration(seconds: 4);
+
   Future<http.Response> _request(String method, String path, {Map<String, dynamic>? query, Object? body}) async {
-    final request = http.Request(method, _uri(path, query))..headers.addAll(_headers);
-    if (body != null) request.body = jsonEncode(body);
-    final client = http.Client();
+    // Only requests that change nothing are sent again. Signing in is one of them when it fails.
+    var triesLeft = method == 'GET' || path == '/v1/auth/login' ? 7 : 0;
     activeRequests.value++;
     try {
-      return await http.Response.fromStream(await client.send(request).timeout(_timeout));
+      while (true) {
+        final request = http.Request(method, _uri(path, query))..headers.addAll(_headers);
+        if (body != null) request.body = jsonEncode(body);
+        final client = http.Client();
+        try {
+          final response = await http.Response.fromStream(await client.send(request).timeout(_timeout));
+          if (triesLeft == 0 || !const [502, 503, 504].contains(response.statusCode)) return response;
+        } on http.ClientException {
+          if (triesLeft == 0) rethrow;
+        } finally {
+          client.close();
+        }
+        triesLeft--;
+        await Future<void>.delayed(_wakingUp);
+      }
     } finally {
       activeRequests.value--;
-      client.close();
     }
   }
 

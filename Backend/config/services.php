@@ -14,6 +14,9 @@ return [
     |
     */
 
+    // Set by Render itself. Its visitors come through Cloudflare, which tells their address.
+    'behind_cloudflare' => (bool) env('RENDER', false),
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

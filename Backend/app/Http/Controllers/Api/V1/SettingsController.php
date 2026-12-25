@@ -73,10 +73,10 @@ class SettingsController extends Controller
     public function storeTerm(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'academic_year_id' => ['required', 'exists:academic_years,id'],
+            'academic_year_id' => ['required', 'integer', 'exists:academic_years,id'],
             'name' => ['required', 'string', 'max:100'],
             'starts_at' => ['required', 'date'],
-            'ends_at' => ['required', 'date', 'after:starts_at'],
+            'ends_at' => ['bail', 'required', 'string', 'date', 'after:starts_at'],
             'status' => ['required', 'in:active,upcoming,completed'],
         ]);
 
@@ -93,15 +93,18 @@ class SettingsController extends Controller
     public function updateSchoolSettings(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'school_profile' => ['sometimes', 'array'],
-            'grade_levels' => ['sometimes', 'array', 'min:1'],
+            'school_profile' => ['sometimes', 'array', 'max:20'],
+            'school_profile.*' => ['nullable', 'string', 'max:500'],
+            'grade_levels' => ['sometimes', 'array', 'between:1,50'],
             'grade_levels.*' => ['required', 'string', 'max:40', 'distinct'],
-            'grading_scale' => ['sometimes', 'array', 'min:1'],
+            'grading_scale' => ['sometimes', 'array', 'between:1,50'],
             'grading_scale.*.grade' => ['required', 'string', 'max:20', 'distinct'],
             'grading_scale.*.min' => ['required', 'numeric', 'between:0,100', 'distinct'],
             'grading_scale.*.max' => ['required', 'numeric', 'between:0,100'],
             'grading_scale.*.meaning' => ['nullable', 'string', 'max:100'],
-            'security' => ['sometimes', 'array'],
+            'security' => ['sometimes', 'array:require_two_factor_for_branch_managers,auto_sign_out_minutes'],
+            'security.require_two_factor_for_branch_managers' => ['sometimes', 'boolean'],
+            'security.auto_sign_out_minutes' => ['sometimes', 'integer', 'between:0,1440'],
         ]);
 
         foreach ($data as $key => $value) {

@@ -27,9 +27,16 @@ class BranchPermissionController extends Controller
         $this->authorizeBranch($request, $branch);
         $data = $request->validate([
             'permissions' => ['required', 'array', 'min:1'],
-            'permissions.*.permission_key' => ['required', 'distinct', 'exists:role_permissions,permission_key'],
+            'permissions.*.permission_key' => ['required', 'string', 'distinct', 'exists:role_permissions,permission_key'],
             'permissions.*.allowed' => ['required', 'boolean'],
         ]);
+
+        if ($request->user()->role === 'branch_manager') {
+            // Managers may only give up what they have. Otherwise one switch would hand them all the others.
+            $have = $this->permissions->effective($branch->id)->where('allowed', true)->pluck('permission_key');
+            $more = collect($data['permissions'])->where('allowed', true)->pluck('permission_key')->diff($have);
+            abort_if($more->isNotEmpty(), 403, 'Only the School Director can turn on more permissions.');
+        }
 
         DB::transaction(function () use ($data, $branch) {
             foreach ($data['permissions'] as $item) {
@@ -46,7 +53,7 @@ class BranchPermissionController extends Controller
     /** "Reset to default" */
     public function reset(Request $request, Branch $branch): JsonResponse
     {
-        $this->authorizeBranch($request, $branch);
+        abort_if($request->user()->role === 'branch_manager', 403, 'Only the School Director can reset permissions.');
         BranchPermission::where('branch_id', $branch->id)->delete();
 
         return response()->json($this->permissions->effective($branch->id));

@@ -183,6 +183,17 @@ void main() {
     expect(api.bodyOf('PATCH /account/profile'), {'name': 'Avery A.', 'phone': ''}); // no made-up email is sent back
     expect(find.text('Avery A.'), findsOneWidget);
 
+    // A new email takes the password, because the email can reset it.
+    await tapText(tester, 'Edit profile');
+    expect(find.text('Your password'), findsNothing);
+    await tester.enterText(field('Email'), 'avery@school.edu');
+    await tester.pump();
+    await tapText(tester, 'Save changes');
+    expect(find.text('Enter your password.'), findsOneWidget);
+    await tester.enterText(field('Your password'), 'secret123');
+    await tapText(tester, 'Save changes');
+    expect(api.bodyOf('PATCH /account/profile'), allOf(containsPair('email', 'avery@school.edu'), containsPair('current_password', 'secret123')));
+
     await tapText(tester, 'Help & support');
     await tapText(tester, 'How do I take attendance?');
     expect(find.text('Tap Attendance.'), findsOneWidget);

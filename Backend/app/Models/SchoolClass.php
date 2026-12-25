@@ -12,6 +12,9 @@ class SchoolClass extends Model
         'allow_late_submissions', 'notify_on_assignments', 'show_grades_to_students',
     ];
 
+    /** Only shown to who manages the class: anyone with the code can join. */
+    protected $hidden = ['class_code'];
+
     protected $casts = [
         'repeat_days' => 'array',
         'is_archived' => 'boolean',

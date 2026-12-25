@@ -21,10 +21,10 @@ class ApprovalController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $status = $request->query('status');
+        $status = $request->validate(['status' => ['nullable', 'in:all,pending,needs_info,approved,rejected']])['status'] ?? null;
         $user = $request->user();
 
-        $approvals = Approval::with(['branch', 'requester', 'staff:id,name'])
+        $approvals = Approval::with(['branch', 'requester:id,name,role', 'staff:id,name'])
             ->when($user->role === 'branch_manager', fn ($q) => $q->where('branch_id', $user->branch_id))
             ->when($status && $status !== 'all', fn ($q) => $q->where('status', $status))
             ->latest()
@@ -37,17 +37,17 @@ class ApprovalController extends Controller
     {
         $user = $request->user();
         $data = $request->validate([
-            'branch_id' => ['required', 'exists:branches,id'],
+            'branch_id' => ['required', 'integer', 'exists:branches,id'],
             'type' => ['required', Rule::in(['hire', 'class', 'leave', 'budget', 'schedule'])],
             'title' => ['required', 'string', 'max:255'],
             'position_or_subject' => ['nullable', 'string', 'max:255'],
             'needed_from' => ['nullable', 'date'],
-            'needed_until' => ['nullable', 'date', 'after_or_equal:needed_from'],
+            'needed_until' => ['bail', 'nullable', 'string', 'date', 'after_or_equal:needed_from'],
             // The teacher a leave request is about
-            'staff_id' => ['nullable', Rule::exists('users', 'id')->where('branch_id', $request->input('branch_id'))->whereIn('role', ['teacher', 'branch_manager', 'staff'])],
-            'reason' => ['nullable', 'string'],
-            'classes_affected' => ['nullable', 'integer', 'min:0'],
-            'amount' => ['nullable', 'numeric', 'min:0'],
+            'staff_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('branch_id', $request->input('branch_id'))->whereIn('role', ['teacher', 'branch_manager', 'staff'])],
+            'reason' => ['nullable', 'string', 'max:5000'],
+            'classes_affected' => ['nullable', 'integer', 'between:0,1000'],
+            'amount' => ['nullable', 'numeric', 'between:0,9999999999'],
         ]);
 
         if ($user->role === 'branch_manager' && (int) $user->branch_id !== (int) $data['branch_id']) {
@@ -61,7 +61,7 @@ class ApprovalController extends Controller
         ]);
         $this->notifyDirectors($approval, 'New request');
 
-        return response()->json($approval->load(['branch', 'requester', 'staff:id,name']), 201);
+        return response()->json($approval->load(['branch', 'requester:id,name,role', 'staff:id,name']), 201);
     }
 
     /** Answers the Director's question and puts the request back in their queue. */
@@ -77,7 +77,7 @@ class ApprovalController extends Controller
         $approval->update([...$data, 'status' => 'pending']);
         $this->notifyDirectors($approval, 'Answer received');
 
-        return response()->json($approval->load(['branch', 'requester', 'staff:id,name']));
+        return response()->json($approval->load(['branch', 'requester:id,name,role', 'staff:id,name']));
     }
 
     public function approve(Request $request, Approval $approval): JsonResponse
@@ -120,7 +120,7 @@ class ApprovalController extends Controller
         $this->notifier->send([$approval->requested_by], 'approval', "{$outcome}: {$approval->title}",
             $approval->director_note ?? 'The School Director reviewed your request.', ['approval_id' => $approval->id]);
 
-        return response()->json($approval->load(['branch', 'requester', 'staff:id,name']));
+        return response()->json($approval->load(['branch', 'requester:id,name,role', 'staff:id,name']));
     }
 
     private function notifyDirectors(Approval $approval, string $heading): void

@@ -105,14 +105,14 @@ class CalendarEventController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'school_class_id' => ['nullable', 'exists:school_classes,id'],
+            'school_class_id' => ['nullable', 'integer', 'exists:school_classes,id'],
             'title' => ['required', 'string', 'max:255'],
             'type' => ['required', 'in:class,exam,meeting,reminder,other'],
             'event_date' => ['required', 'date'],
             'starts_at' => ['nullable', 'string', 'max:20'],
             'ends_at' => ['nullable', 'string', 'max:20'],
             'repeat_rule' => ['sometimes', 'in:does_not_repeat,daily,weekly,monthly'],
-            'remind_minutes_before' => ['nullable', 'integer', 'min:0'],
+            'remind_minutes_before' => ['nullable', 'integer', 'between:0,43200'],
         ]);
 
         $event = CalendarEvent::create([...$data, 'user_id' => $request->user()->id]);

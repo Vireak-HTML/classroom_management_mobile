@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Services\PasswordCheck;
 use App\Services\TwoStep;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 
 /** Two-step verification of the signed-in Director or manager. */
 class TwoStepController extends Controller
@@ -20,13 +20,13 @@ class TwoStepController extends Controller
         return $request->validate(['code' => ['required', 'string', 'max:20']])['code'];
     }
 
-    public function start(Request $request): JsonResponse
+    public function start(Request $request, PasswordCheck $check): JsonResponse
     {
         $data = $request->validate(['password' => ['required', 'string']]);
         $user = $request->user();
         abort_if($user->two_factor_enabled, 422, 'Two-step verification is already on.');
         // An unlocked computer must not be enough to lock its owner out.
-        abort_unless(Hash::check($data['password'], $user->password), 422, 'Your password is incorrect.');
+        abort_unless($check->matches($user, $data['password']), 422, 'Your password is incorrect.');
 
         return response()->json($this->twoStep->start($user));
     }

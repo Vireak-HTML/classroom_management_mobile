@@ -5,11 +5,13 @@ namespace App\Providers;
 use App\Models\SchoolSetting;
 use App\Models\User;
 use App\Notifications\PasswordLink;
+use Closure;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
@@ -27,15 +29,47 @@ class AppServiceProvider extends ServiceProvider
             new Dsn('brevo+api', 'default', config('services.brevo.key'))
         ));
 
-        // A whole classroom can share one internet address, so the strict limit is per account.
-        RateLimiter::for('auth', fn (Request $request) => [
-            Limit::perMinute(10)->by('account:'.mb_strtolower((string) $request->input('email'))),
-            Limit::perMinute(120)->by('address:'.$request->ip()),
-        ]);
+        $this->limitRequests();
+
+        // Without this, PostgreSQL answers an id like "abc" with an error.
+        foreach (['academicYear', 'announcement', 'approval', 'assignment', 'branch', 'calendarEvent', 'conversation', 'helpArticle', 'invoice', 'material',
+            'notification', 'report', 'schedule', 'schoolClass', 'staff', 'student', 'studyGroup', 'submission', 'term'] as $id) {
+            Route::pattern($id, '[0-9]{1,18}');
+        }
 
         Sanctum::authenticateAccessTokensUsing(
             fn (PersonalAccessToken $token, bool $isValid) => $isValid && ! $this->idleTooLong($token)
         );
+    }
+
+    /** Far above what the apps need, and far below what it takes to guess a password or flood the school. */
+    private function limitRequests(): void
+    {
+        // A whole classroom can share one internet address, so the strict limits are per account.
+        RateLimiter::for('auth', function (Request $request) {
+            $account = is_string($request->input('email')) ? mb_strtolower($request->input('email')) : '';
+
+            return [
+                Limit::perMinute(10)->by("account:$account"),
+                Limit::perHour(40)->by("account-hour:$account"),
+                Limit::perMinute(120)->by('address:'.$this->address($request)),
+            ];
+        });
+        RateLimiter::for('sign-up', fn (Request $request) => Limit::perHour(200)->by($this->address($request)));
+        RateLimiter::for('two-step', fn (Request $request) => Limit::perMinute(30)->by($this->address($request)));
+
+        $perPerson = fn (string $name, Closure $limits) => RateLimiter::for($name, fn (Request $request) => $limits($request->user()->id));
+        $perPerson('api', fn (int $id) => Limit::perMinute(300)->by($id));
+        $perPerson('messages', fn (int $id) => Limit::perMinute(30)->by($id));
+        $perPerson('support', fn (int $id) => Limit::perHour(5)->by($id));
+        $perPerson('reports', fn (int $id) => Limit::perMinute(20)->by($id));
+        $perPerson('uploads', fn (int $id) => [Limit::perMinute(20)->by("minute:$id"), Limit::perDay(150)->by("day:$id")]);
+        $perPerson('class-invites', fn (int $id) => [Limit::perMinute(5)->by("minute:$id"), Limit::perDay(30)->by("day:$id")]);
+    }
+
+    private function address(Request $request): string
+    {
+        return (config('services.behind_cloudflare') ? $request->header('CF-Connecting-IP') : null) ?? (string) $request->ip();
     }
 
     /** "Sign out automatically" on the Security settings page. It covers the portal, not the mobile app. */

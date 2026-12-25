@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Validation\Rule;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -16,6 +17,9 @@ class User extends Authenticatable
 
     /** For students without an email. ".invalid" can never belong to anyone, so nothing sent there leaks. */
     public const PLACEHOLDER_DOMAIN = '@students.classmaster.invalid';
+
+    /** What a teacher sees of a student. Contact and guardian details stay with the school. */
+    public const IN_CLASS = ['users.id', 'users.name', 'users.avatar_url', 'users.student_code', 'users.grade_level'];
 
     protected $fillable = [
         'branch_id',
@@ -60,6 +64,12 @@ class User extends Authenticatable
             'text_scale' => 'decimal:2',
             'notification_preferences' => 'array',
         ];
+    }
+
+    /** The rules for an email address that someone signs in with. */
+    public static function emailRules(?self $user = null): array
+    {
+        return ['email', 'max:255', 'doesnt_end_with:'.self::PLACEHOLDER_DOMAIN, Rule::unique('users', 'email')->ignore($user?->id)];
     }
 
     public static function newStudentCode(): string

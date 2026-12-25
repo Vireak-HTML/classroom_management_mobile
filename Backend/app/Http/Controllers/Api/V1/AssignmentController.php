@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Assignment;
 use App\Models\SchoolClass;
 use App\Models\Submission;
+use App\Models\User;
 use App\Services\Notifier;
 use App\Services\SchoolMetrics;
 use App\Support\Csv;
@@ -30,7 +31,7 @@ class AssignmentController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $classId = $request->query('school_class_id');
+        $classId = $request->validate(['school_class_id' => ['nullable', 'integer']])['school_class_id'] ?? null;
 
         $query = Assignment::with('schoolClass')
             ->when($classId, fn ($q) => $q->where('school_class_id', $classId));
@@ -103,8 +104,8 @@ class AssignmentController extends Controller
         $this->authorizeClassTeacher($request, $assignment->schoolClass);
         $data = $request->validate([
             'title' => ['sometimes', 'string', 'max:255'],
-            'instructions' => ['nullable', 'string'],
-            'points' => ['sometimes', 'integer', 'min:1'],
+            'instructions' => ['nullable', 'string', 'max:20000'],
+            'points' => ['sometimes', 'integer', 'between:1,9999'],
             'due_at' => ['nullable', 'date'],
             'attachment_url' => ['nullable', 'url:http,https', 'max:255'],
             'google_doc_url' => ['nullable', 'url:http,https', 'max:255'],
@@ -136,10 +137,10 @@ class AssignmentController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'school_class_id' => ['required', 'exists:school_classes,id'],
+            'school_class_id' => ['required', 'integer', 'exists:school_classes,id'],
             'title' => ['required', 'string', 'max:255'],
-            'instructions' => ['nullable', 'string'],
-            'points' => ['required', 'integer', 'min:1'],
+            'instructions' => ['nullable', 'string', 'max:20000'],
+            'points' => ['required', 'integer', 'between:1,9999'],
             'due_at' => ['nullable', 'date'],
             'attachment_url' => ['nullable', 'url:http,https', 'max:255'],
             'google_doc_url' => ['nullable', 'url:http,https', 'max:255'],
@@ -169,8 +170,8 @@ class AssignmentController extends Controller
     {
         $this->authorizeClassTeacher($request, $assignment->schoolClass);
 
-        $enrolled = $assignment->schoolClass->students()->get();
-        $existing = $assignment->submissions()->with('student')->get()->keyBy('student_id');
+        $enrolled = $assignment->schoolClass->students()->get(User::IN_CLASS);
+        $existing = $assignment->submissions()->with(['student' => fn ($q) => $q->select(User::IN_CLASS)])->get()->keyBy('student_id');
 
         $list = $enrolled->map(function ($student) use ($existing) {
             return $existing->get($student->id) ?? [
@@ -209,7 +210,7 @@ class AssignmentController extends Controller
         $data = $request->validate([
             'file_url' => ['nullable', 'url:http,https', 'max:255'],
             'google_doc_url' => ['nullable', 'url:http,https', 'max:255'],
-            'note_to_teacher' => ['nullable', 'string'],
+            'note_to_teacher' => ['nullable', 'string', 'max:5000'],
         ]);
 
         if (empty($data['file_url']) && empty($data['google_doc_url'])) {
@@ -254,7 +255,7 @@ class AssignmentController extends Controller
 
         $data = $request->validate([
             'score' => ['required', 'numeric', 'min:0', 'max:'.$assignment->points],
-            'feedback' => ['nullable', 'string'],
+            'feedback' => ['nullable', 'string', 'max:5000'],
         ]);
 
         $submission->update([

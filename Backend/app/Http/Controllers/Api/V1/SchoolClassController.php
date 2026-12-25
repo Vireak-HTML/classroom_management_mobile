@@ -39,19 +39,20 @@ class SchoolClassController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
+        $teacher = 'teacher:id,name,avatar_url,subject';
         $classes = match ($user->role) {
             // Today's marks show on the class cards.
-            'teacher' => $user->teachingClasses()->with('teacher')->withCount([
+            'teacher' => $user->teachingClasses()->with($teacher)->withCount([
                 'students',
                 'attendanceRecords as marked_today_count' => fn ($q) => $q->whereDate('attendance_date', SchoolTime::today()),
                 'attendanceRecords as present_today_count' => fn ($q) => $q->whereDate('attendance_date', SchoolTime::today())->where('status', '!=', 'absent'),
-            ])->get(),
-            'student' => $user->enrolledClasses()->with('teacher:id,name,avatar_url')->withCount('students')->get(),
+            ])->get()->makeVisible('class_code'),
+            'student' => $user->enrolledClasses()->with($teacher)->withCount('students')->get(),
             'staff' => [],
-            default => SchoolClass::with('teacher')
+            default => SchoolClass::with($teacher)
                 ->when($user->role === 'branch_manager', fn ($q) => $q->where('branch_id', $user->branch_id))
                 ->withCount('students')
-                ->get(),
+                ->get()->makeVisible('class_code'),
         };
 
         return response()->json($classes);
@@ -67,10 +68,10 @@ class SchoolClassController extends Controller
             'room' => ['nullable', 'string', 'max:80'],
             'starts_at' => ['nullable', 'string', 'max:20'],
             'ends_at' => ['nullable', 'string', 'max:20'],
-            'repeat_days' => ['nullable', 'array'],
+            'repeat_days' => ['nullable', 'array', 'max:7'],
             'repeat_days.*' => ['string', 'max:10'],
             'color' => ['nullable', 'string', 'max:20'],
-            'teacher_id' => [Rule::requiredIf($user->role !== 'teacher'), Rule::exists('users', 'id')->where('role', 'teacher')],
+            'teacher_id' => [Rule::requiredIf($user->role !== 'teacher'), 'integer', Rule::exists('users', 'id')->where('role', 'teacher')],
             'approval_id' => ['nullable', 'integer'],
         ]);
 
@@ -84,7 +85,7 @@ class SchoolClassController extends Controller
             abort_unless($approval || $permissions->allows($user, 'create_classes_schedules'), 403, 'Send a class request first. You can create the class once the School Director approves it.');
         }
         $schoolClass = DB::transaction(function () use ($data, $teacher, $approval) {
-            $approval?->update(['fulfilled_at' => now()]);
+            abort_if($approval && ! $approval->use(), 422, 'This request was already used.');
 
             return SchoolClass::create([
                 'name' => $data['name'],
@@ -100,7 +101,7 @@ class SchoolClassController extends Controller
             ]);
         });
 
-        return response()->json($schoolClass->refresh()->load('teacher'), 201);
+        return response()->json($schoolClass->refresh()->load('teacher:id,name,avatar_url,subject')->makeVisible('class_code'), 201);
     }
 
     public function show(Request $request, SchoolClass $schoolClass): JsonResponse
@@ -118,7 +119,12 @@ class SchoolClassController extends Controller
             ]));
         }
 
-        return response()->json($schoolClass->load(['teacher', 'students', 'materials', 'assignments']));
+        return response()->json($schoolClass->makeVisible('class_code')->load([
+            'teacher:id,name,avatar_url,subject',
+            'students' => fn ($q) => $q->select(User::IN_CLASS),
+            'materials',
+            'assignments',
+        ]));
     }
 
     public function update(Request $request, SchoolClass $schoolClass): JsonResponse
@@ -131,7 +137,7 @@ class SchoolClassController extends Controller
             'room' => ['nullable', 'string', 'max:80'],
             'starts_at' => ['nullable', 'string', 'max:20'],
             'ends_at' => ['nullable', 'string', 'max:20'],
-            'repeat_days' => ['nullable', 'array'],
+            'repeat_days' => ['nullable', 'array', 'max:7'],
             'repeat_days.*' => ['string', 'max:10'],
             'color' => ['nullable', 'string', 'max:20'],
             'is_archived' => ['sometimes', 'boolean'],
@@ -142,7 +148,7 @@ class SchoolClassController extends Controller
 
         $schoolClass->update($data);
 
-        return response()->json($schoolClass);
+        return response()->json($schoolClass->makeVisible('class_code'));
     }
 
     public function destroy(Request $request, SchoolClass $schoolClass): JsonResponse
@@ -158,7 +164,7 @@ class SchoolClassController extends Controller
         $this->authorizeManage($request, $schoolClass);
 
         $data = $request->validate([
-            'student_ids' => ['required', 'array', 'min:1'],
+            'student_ids' => ['required', 'array', 'min:1', 'max:500'],
             'student_ids.*' => ['integer', 'exists:users,id'],
         ]);
 
@@ -174,7 +180,7 @@ class SchoolClassController extends Controller
 
         $schoolClass->enroll($validStudentIds);
 
-        return response()->json(['message' => 'Students enrolled.', 'students' => $schoolClass->students()->get()]);
+        return response()->json(['message' => 'Students enrolled.', 'students' => $schoolClass->students()->get(User::IN_CLASS)]);
     }
 
     public function materials(Request $request, SchoolClass $schoolClass): JsonResponse
@@ -193,7 +199,7 @@ class SchoolClassController extends Controller
         $data = $request->validate([
             'unit_name' => ['required', 'string', 'max:120'],
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:5000'],
             'type' => ['required', 'in:reading,slides,video,handout,syllabus'],
             'file_url' => ['required', 'url:http,https', 'max:255'],
         ]);
@@ -210,7 +216,7 @@ class SchoolClassController extends Controller
         $material->update($request->validate([
             'unit_name' => ['sometimes', 'string', 'max:120'],
             'title' => ['sometimes', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:5000'],
             'type' => ['sometimes', 'in:reading,slides,video,handout,syllabus'],
             'file_url' => ['sometimes', 'url:http,https', 'max:255'],
         ]));

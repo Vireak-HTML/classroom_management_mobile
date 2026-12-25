@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
+use App\Support\NewPassword;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -25,7 +26,7 @@ class CreateDirector extends Command
         $validator = Validator::make($data, [
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'name' => ['required', 'string', 'max:255'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => [...NewPassword::rules(), 'confirmed'],
         ]);
         if ($validator->fails()) {
             foreach ($validator->errors()->all() as $message) {

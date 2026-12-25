@@ -16,12 +16,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> with Busy {
   final _user = Api.instance.user ?? const <String, dynamic>{};
   late final _name = TextEditingController(text: textOr(_user['name']));
   late final _email = TextEditingController(text: ownEmail(_user));
+  final _password = TextEditingController();
   late final _phone = TextEditingController(text: textOr(_user['phone']));
   late final _subject = TextEditingController(text: textOr(_user['subject']));
 
   @override
   void dispose() {
-    for (final c in [_name, _email, _phone, _subject]) {
+    for (final c in [_name, _email, _password, _phone, _subject]) {
       c.dispose();
     }
     super.dispose();
@@ -48,6 +49,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> with Busy {
     });
   }
 
+  /// Someone with this email can reset the password, so the server asks for the password first.
+  bool get _emailChanged {
+    final email = _email.text.trim().toLowerCase();
+    return email.isNotEmpty && email != ownEmail(_user).toLowerCase();
+  }
+
   Future<void> _save() async {
     final email = _email.text.trim();
     final ok = await send(() async {
@@ -55,6 +62,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with Busy {
         await Api.instance.patch('/account/profile', {
           'name': _name.text.trim(),
           if (email.isNotEmpty) 'email': email,
+          if (_emailChanged) 'current_password': _password.text,
           'phone': _phone.text.trim(),
           if (Api.instance.isTeacher) 'subject': _subject.text.trim(),
         }),
@@ -86,11 +94,28 @@ class _EditProfileScreenState extends State<EditProfileScreen> with Busy {
             check: need('Enter your name.'),
             capitals: TextCapitalization.words,
           ),
-          AppField.email(
-            controller: _email,
-            label: 'Email',
-            // Someone who signs in with a student number may not have one.
-            check: ownEmail(_user).isEmpty ? checkEmail : need('Enter your email address.', and: checkEmail),
+          ListenableBuilder(
+            listenable: _email,
+            builder: (_, _) => Column(
+              spacing: Space.l,
+              children: [
+                AppField.email(
+                  controller: _email,
+                  label: 'Email',
+                  // Someone who signs in with a student number may not have one.
+                  check: ownEmail(_user).isEmpty ? checkEmail : need('Enter your email address.', and: checkEmail),
+                ),
+                if (_emailChanged)
+                  AppField(
+                    controller: _password,
+                    label: 'Your password',
+                    help: 'Needed to change your email.',
+                    check: need('Enter your password.'),
+                    password: true,
+                    autofill: AutofillHints.password,
+                  ),
+              ],
+            ),
           ),
           AppField(controller: _phone, label: 'Phone', hint: 'Add phone number', keyboard: TextInputType.phone),
           if (Api.instance.isTeacher)
