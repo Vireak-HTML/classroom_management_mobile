@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:management_web/core/api/api_service.dart';
 import 'package:management_web/core/browser/browser.dart';
 import 'package:material_ui/material_ui.dart';
@@ -116,6 +117,39 @@ void main() {
         expect(ApiService.instance.isAuthenticated, isFalse);
       },
     );
+  });
+
+  testWidgets('a sign-in on another device is explained, also after a refresh', (tester) async {
+    final elsewhere = http.Response(
+      '{"message":"Your account was used to sign in on another device.","signed_in_elsewhere":true}',
+      401,
+    );
+    await openPortal(
+      tester,
+      role: 'school_director',
+      route: '/director/finance',
+      routes: {'GET /finance/summary': elsewhere},
+      body: (_) async {
+        expect(find.text('Your account was used to sign in on another device.'), findsOneWidget);
+        // Signing in again clears it.
+        await ApiService.instance.login(email: 'a@b.test', password: 'x');
+        expect(ApiService.instance.endedReason, isNull);
+        ApiService.instance.endSession();
+      },
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    writeToken('old');
+    await openPortal(
+      tester,
+      route: '/director/finance',
+      routes: {'GET /auth/me': elsewhere},
+      body: (_) async {
+        expect(find.text('Welcome back'), findsOneWidget);
+        expect(find.text('Your account was used to sign in on another device.'), findsOneWidget);
+      },
+    );
+    ApiService.instance.endedReason = null;
   });
 
   testWidgets('idle people are signed out, busy people are not', (tester) async {

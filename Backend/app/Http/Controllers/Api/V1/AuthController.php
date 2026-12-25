@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SchoolSetting;
 use App\Models\User;
 use App\Services\BranchPermissions;
+use App\Services\OneDevice;
 use App\Services\TwoStep;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
 {
-    public function __construct(private BranchPermissions $permissions, private TwoStep $twoStep) {}
+    public function __construct(private BranchPermissions $permissions, private TwoStep $twoStep, private OneDevice $oneDevice) {}
 
     /** The signed-in person, plus what the portal needs to know about a Director or manager. */
     private function profile(User $user): array
@@ -37,7 +38,7 @@ class AuthController extends Controller
         ];
     }
 
-    /** Students sign up themselves. Everyone else is invited by the school. */
+    /** Students can sign up themselves. Everyone else gets their account from the school. */
     public function register(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -54,9 +55,7 @@ class AuthController extends Controller
             'role' => 'student', // the branch is set when they join their first class
         ]);
 
-        $token = $user->createToken($this->deviceName($request))->plainTextToken;
-
-        return response()->json(['user' => $this->profile($user->refresh()), 'token' => $token], 201);
+        return $this->startSession($request, $user->refresh(), 201);
     }
 
     public function login(Request $request): JsonResponse
@@ -65,6 +64,7 @@ class AuthController extends Controller
         $credentials = $request->validate([
             'email' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
+            'device_id' => ['nullable', 'string', 'max:64'],
         ]);
 
         $field = str_contains($credentials['email'], '@') ? 'email' : 'student_code';
@@ -87,6 +87,7 @@ class AuthController extends Controller
         $data = $request->validate([
             'challenge' => ['required', 'string', 'max:100'],
             'code' => ['required', 'string', 'max:20'],
+            'device_id' => ['nullable', 'string', 'max:64'],
         ]);
 
         $user = $this->twoStep->challenged($data['challenge']);
@@ -97,11 +98,15 @@ class AuthController extends Controller
         return $this->startSession($request, $user);
     }
 
-    private function startSession(Request $request, User $user): JsonResponse
+    private function startSession(Request $request, User $user, int $status = 200): JsonResponse
     {
-        $token = $user->createToken($this->deviceName($request))->plainTextToken;
+        $token = $this->oneDevice->signIn($user, $this->deviceName($request), $request->input('device_id'));
+        // From now on the account is in use: no more invites, and only its owner changes the email.
+        if (! $user->email_verified_at) {
+            $user->forceFill(['email_verified_at' => now()])->save();
+        }
 
-        return response()->json(['user' => $this->profile($user), 'token' => $token]);
+        return response()->json(['user' => $this->profile($user), 'token' => $token], $status);
     }
 
     public function logout(Request $request): JsonResponse

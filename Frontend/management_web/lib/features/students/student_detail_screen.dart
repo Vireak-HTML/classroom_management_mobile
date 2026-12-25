@@ -155,7 +155,7 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> with ApiScree
                 ? 'Active'
                 : invited
                     ? 'Invited ${formatRelativeTime(s['invited_at'] as String?)}'
-                    : 'Not invited yet',
+                    : 'Not signed in yet',
           ),
           if (canInvite)
             AppButton.soft(invited ? 'Send invite again' : 'Send invite', busy: busy, onPressed: _invite),

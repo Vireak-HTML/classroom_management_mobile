@@ -44,7 +44,10 @@ void main() {
       routes['POST /auth/two-factor'] = {'token': 't', 'user': _manager};
       await tester.enterText(find.byType(TextField), '222 222');
       await _tap(tester, 'Continue');
-      expect(jsonDecode(requests[2].body), {'challenge': 'c1', 'code': '222 222'});
+      // The same browser each time, so the server ends the sessions on other devices only.
+      final device = jsonDecode(requests[0].body)['device_id'];
+      expect(device, hasLength(32));
+      expect(jsonDecode(requests[2].body), {'challenge': 'c1', 'code': '222 222', 'device_id': device});
       expect(readToken(), 't');
       expect(find.text('No branches yet.'), findsOneWidget);
     });

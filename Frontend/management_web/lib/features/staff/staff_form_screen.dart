@@ -12,6 +12,7 @@ import '../../widgets/form.dart';
 import '../../widgets/layout.dart';
 import '../../widgets/page.dart';
 import '../approvals/approvals_api.dart';
+import '../auth/first_password_field.dart';
 import '../branches/branches_api.dart';
 import 'staff_api.dart';
 
@@ -30,6 +31,7 @@ class StaffFormScreen extends StatefulWidget {
 class _StaffFormScreenState extends State<StaffFormScreen> with ApiScreen {
   final _name = TextEditingController();
   final _email = TextEditingController();
+  final _password = TextEditingController();
   final _subject = TextEditingController();
   final _startDate = TextEditingController();
   int? _branchId;
@@ -74,7 +76,7 @@ class _StaffFormScreenState extends State<StaffFormScreen> with ApiScreen {
 
   @override
   void dispose() {
-    for (final c in [_name, _email, _subject, _startDate]) {
+    for (final c in [_name, _email, _password, _subject, _startDate]) {
       c.dispose();
     }
     super.dispose();
@@ -97,10 +99,17 @@ class _StaffFormScreenState extends State<StaffFormScreen> with ApiScreen {
         await api.updateStaff(widget.staffId!, body);
         return;
       }
-      final created = await api.createStaff({...body, 'email': email, 'approval_id': ?widget.approvalId});
-      message = asBool(created['invite_sent'])
-          ? '$name was added. We emailed $email a link to choose a password.'
-          : '$name was added, but the invite email could not be sent. Open their profile to send it again.';
+      await api.createStaff({
+        ...body,
+        'email': email,
+        'password': _password.text,
+        'approval_id': ?widget.approvalId,
+      });
+      message = switch (_role) {
+        'teacher' => '$name can now sign in to the mobile app with $email and the password you chose.',
+        'branch_manager' => '$name can now sign in to this portal with $email and the password you chose.',
+        _ => '$name was added. People with the Staff role can’t sign in to the portal or the mobile app yet.',
+      };
     });
     if (!saved || !mounted) return;
     showMessage(context, message);
@@ -139,6 +148,7 @@ class _StaffFormScreenState extends State<StaffFormScreen> with ApiScreen {
                   AppTextField.email(label: 'Email', controller: _email, required: true, enabled: !_editing),
                 ],
               ),
+              if (!_editing) FirstPasswordField(_password),
               AppSplit.fields(
                 children: [
                   AppDropdown<int>(

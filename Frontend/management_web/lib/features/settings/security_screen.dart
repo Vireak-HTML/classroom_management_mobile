@@ -126,7 +126,7 @@ class _SecurityScreenState extends State<SecurityScreen> with ApiScreen {
               if (ApiService.instance.isDirector) _schoolRules(),
               AppSection(
                 title: 'Password',
-                note: 'You stay signed in here and are signed out on your other devices.',
+                note: 'You stay signed in here. Other tabs are signed out.',
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: AppButton.soft('Change password', onPressed: _changePassword),
@@ -193,6 +193,8 @@ class _SecurityScreenState extends State<SecurityScreen> with ApiScreen {
 
   Widget _devices() => AppSection(
         title: 'Active sessions',
+        note: 'Your account works on one device at a time: signing in on another one signs you out here. '
+            'Each tab you signed in on has its own line.',
         trailing: AppButton.soft('Sign out of all devices', dense: true, onPressed: busy ? null : _signOutEverywhere),
         child: AppTable(
           caption: 'Active sessions',

@@ -91,7 +91,7 @@ List<Widget> newPasswordFields(TextEditingController password, TextEditingContro
         required: true,
         password: true,
         autofillHints: const [AutofillHints.newPassword],
-        check: (text) => text.length < 8 ? 'Use at least 8 characters.' : null,
+        check: checkNewPassword,
       ),
       AppTextField(
         label: 'Repeat the password',

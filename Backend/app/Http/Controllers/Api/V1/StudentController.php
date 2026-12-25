@@ -11,7 +11,6 @@ use App\Services\SchoolMetrics;
 use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class StudentController extends Controller
@@ -64,7 +63,7 @@ class StudentController extends Controller
         ]);
     }
 
-    public function store(Request $request, Invites $invites): JsonResponse
+    public function store(Request $request): JsonResponse
     {
         $user = $request->user();
         $data = $request->validate([
@@ -75,6 +74,7 @@ class StudentController extends Controller
             'guardian_email' => ['nullable', 'email'],
             'guardian_phone' => ['nullable', 'string', 'max:40'],
             'email' => ['nullable', 'email', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:8'], // handed over by the school; they can change it later
         ]);
 
         if ($user->role === 'branch_manager' && (int) $user->branch_id !== (int) $data['branch_id']) {
@@ -89,7 +89,7 @@ class StudentController extends Controller
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'],
             'email' => $email,
-            'password' => Str::random(40), // replaced through the invite email
+            'password' => $data['password'],
             'role' => 'student',
             'student_code' => $studentCode,
             'grade_level' => $data['grade_level'],
@@ -98,9 +98,7 @@ class StudentController extends Controller
             'guardian_phone' => $data['guardian_phone'] ?? null,
         ]);
 
-        $sent = $invites->send($student);
-
-        return response()->json([...$student->load('branch')->toArray(), 'invite_sent' => $sent], 201);
+        return response()->json($student->load('branch'), 201);
     }
 
     public function show(Request $request, User $student, SchoolMetrics $metrics): JsonResponse
