@@ -21,7 +21,8 @@ the defaults for permissions, grade levels, the grading scale and security.
 3. Students can also make their own account in the mobile app. They join a class with its code, or a
    teacher adds or invites them.
 
-Everyone can change their password in their settings.
+Everyone can change their password in their settings. Easy ones such as "password123" or the person's own name are
+refused. Changing the email that someone signs in with asks for their password, and the old address gets a message.
 
 Directors and managers sign in on the portal; teachers and students in the mobile app. The portal has two-step
 verification with an authenticator app, which managers must use unless the Director switches that off.

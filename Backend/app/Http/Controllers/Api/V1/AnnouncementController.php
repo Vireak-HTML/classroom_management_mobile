@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
 use App\Models\AnnouncementRecipient;
+use App\Models\User;
 use App\Services\AnnouncementSender;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,19 +28,17 @@ class AnnouncementController extends Controller
                 }
             });
 
-            if ($user->role === 'teacher') {
-                $query->whereIn('audience', ['all_branches', 'teachers'])
-                    ->where('status', 'sent');
-            } elseif ($user->role === 'student') {
+            if ($user->role !== 'branch_manager') {
+                $query->whereIn('audience', $this->audiences($user))->where('status', 'sent');
+            }
+            if ($user->role === 'student') {
                 $enrolledClassIds = $user->enrolledClasses()->pluck('school_classes.id')->all();
-                $query->whereIn('audience', ['all_branches', 'students'])
-                    ->where('status', 'sent')
-                    ->where(function ($q) use ($enrolledClassIds) {
-                        $q->whereNull('school_class_id');
-                        if (! empty($enrolledClassIds)) {
-                            $q->orWhereIn('school_class_id', $enrolledClassIds);
-                        }
-                    });
+                $query->where(function ($q) use ($enrolledClassIds) {
+                    $q->whereNull('school_class_id');
+                    if (! empty($enrolledClassIds)) {
+                        $q->orWhereIn('school_class_id', $enrolledClassIds);
+                    }
+                });
             }
         }
 
@@ -52,12 +51,12 @@ class AnnouncementController extends Controller
     {
         $user = $request->user();
         $data = $request->validate([
-            'branch_id' => ['nullable', 'exists:branches,id'],
-            'school_class_id' => ['nullable', 'exists:school_classes,id'],
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'school_class_id' => ['nullable', 'integer', 'exists:school_classes,id'],
             'audience' => ['required', Rule::in(['all_branches', 'teachers', 'students', 'parents'])],
             'title' => ['required', 'string', 'max:255'],
-            'message' => ['required', 'string'],
-            'scheduled_at' => ['nullable', 'date', 'after:now'],
+            'message' => ['required', 'string', 'max:10000'],
+            'scheduled_at' => ['bail', 'nullable', 'string', 'date', 'after:now'],
         ]);
 
         if ($user->role === 'branch_manager') {
@@ -123,6 +122,16 @@ class AnnouncementController extends Controller
         return response()->json(['message' => 'Announcement deleted.']);
     }
 
+    /** @return array<int, string> */
+    private function audiences(User $user): array
+    {
+        return match ($user->role) {
+            'teacher' => ['all_branches', 'teachers'],
+            'student' => ['all_branches', 'students'],
+            default => ['all_branches'],
+        };
+    }
+
     private function authorizeManage(Request $request, Announcement $announcement): void
     {
         $user = $request->user();
@@ -139,10 +148,7 @@ class AnnouncementController extends Controller
             if ($announcement->branch_id && (int) $announcement->branch_id !== (int) $user->branch_id) {
                 abort(403, 'Forbidden for this announcement.');
             }
-            if ($user->role === 'teacher' && (! in_array($announcement->audience, ['all_branches', 'teachers'], true) || $announcement->status !== 'sent')) {
-                abort(403, 'Forbidden for this announcement.');
-            }
-            if ($user->role === 'student' && (! in_array($announcement->audience, ['all_branches', 'students'], true) || $announcement->status !== 'sent')) {
+            if ($user->role !== 'branch_manager' && (! in_array($announcement->audience, $this->audiences($user), true) || $announcement->status !== 'sent')) {
                 abort(403, 'Forbidden for this announcement.');
             }
             if ($user->role === 'student' && $announcement->school_class_id && ! $user->enrolledClasses()->whereKey($announcement->school_class_id)->exists()) {

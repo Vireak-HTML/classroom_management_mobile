@@ -46,10 +46,10 @@ class ChatAndNotificationController extends Controller
     public function createConversation(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'recipient_id' => ['required_without:school_class_id', 'prohibits:school_class_id', 'exists:users,id'],
-            'school_class_id' => ['required_without:recipient_id', 'exists:school_classes,id'],
+            'recipient_id' => ['required_without:school_class_id', 'prohibits:school_class_id', 'integer', 'exists:users,id'],
+            'school_class_id' => ['required_without:recipient_id', 'integer', 'exists:school_classes,id'],
             'subject' => ['nullable', 'string', 'max:255'],
-            'body' => ['required', 'string'],
+            'body' => ['required', 'string', 'max:5000'],
         ]);
 
         if (isset($data['school_class_id'])) {
@@ -105,11 +105,16 @@ class ChatAndNotificationController extends Controller
         };
     }
 
+    private function searchText(Request $request): string
+    {
+        return mb_strtolower(trim($request->validate(['q' => ['nullable', 'string', 'max:100']])['q'] ?? ''));
+    }
+
     /** People and classes offered on the New Message screen. */
     public function contacts(Request $request): JsonResponse
     {
         $user = $request->user();
-        $q = mb_strtolower(trim((string) $request->query('q', '')));
+        $q = $this->searchText($request);
         $matches = fn ($query) => $query->when($q !== '', fn ($sub) => $sub->whereRaw('LOWER(name) LIKE ?', ["%{$q}%"]));
 
         return response()->json([
@@ -132,7 +137,9 @@ class ChatAndNotificationController extends Controller
     {
         $this->authorizeParticipant($request, $conversation);
 
-        return response()->json($conversation->messages()->with('sender:id,name,avatar_url,role')->orderBy('created_at')->get());
+        // The app asks every few seconds, so an old conversation must not get heavier forever.
+        return response()->json($conversation->messages()->with('sender:id,name,avatar_url,role')
+            ->latest()->latest('id')->take(500)->get()->reverse()->values());
     }
 
     public function sendMessage(Request $request, Conversation $conversation): JsonResponse
@@ -140,7 +147,7 @@ class ChatAndNotificationController extends Controller
         $this->authorizeParticipant($request, $conversation);
 
         $data = $request->validate([
-            'body' => ['required', 'string'],
+            'body' => ['required', 'string', 'max:5000'],
             'attachment_url' => ['nullable', 'url:http,https', 'max:255'],
         ]);
 
@@ -159,7 +166,7 @@ class ChatAndNotificationController extends Controller
     public function notifications(Request $request): JsonResponse
     {
         return response()->json(
-            AppNotification::where('user_id', $request->user()->id)->latest()->get()
+            AppNotification::where('user_id', $request->user()->id)->latest()->latest('id')->take(200)->get()
         );
     }
 
@@ -183,7 +190,7 @@ class ChatAndNotificationController extends Controller
 
     public function helpArticles(Request $request): JsonResponse
     {
-        $q = mb_strtolower(trim((string) $request->query('q', '')));
+        $q = $this->searchText($request);
 
         return response()->json(HelpArticle::when($q !== '', fn ($query) => $query->where(fn ($match) => $match
             ->whereRaw('LOWER(title) LIKE ?', ["%{$q}%"])
@@ -209,7 +216,7 @@ class ChatAndNotificationController extends Controller
         $data = $request->validate([
             'topic' => ['required', 'string', 'max:120'],
             'subject' => ['required', 'string', 'max:255'],
-            'message' => ['required', 'string'],
+            'message' => ['required', 'string', 'max:5000'],
         ]);
 
         $user = $request->user();

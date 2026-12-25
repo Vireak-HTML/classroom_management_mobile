@@ -76,10 +76,16 @@ class _BranchPermissionsScreenState extends State<BranchPermissionsScreen> with 
         tab: '/permissions',
         child: () {
           final canEdit = ApiService.instance.can('manage_roles_permissions');
+          // A manager may only give up permissions. The server refuses the rest too.
+          final isDirector = ApiService.instance.isDirector;
           final overridden = _permissions.any((p) => asBool(p['is_override']));
           return AppSection(
             title: 'What the Branch Manager can do here',
-            note: canEdit ? null : 'Only the School Director can change these.',
+            note: !canEdit
+                ? 'Only the School Director can change these.'
+                : isDirector
+                    ? null
+                    : 'You can turn off what your branch doesn’t need. Only the School Director can turn it on again.',
             trailing: overridden ? const AppPill('Differs from the default role', tone: Tone.warning) : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -88,7 +94,7 @@ class _BranchPermissionsScreenState extends State<BranchPermissionsScreen> with 
                   AppCheckRow(
                     label: textOr(p['label']),
                     value: _changes['${p['permission_key']}'] ?? asBool(p['allowed']),
-                    onChanged: canEdit && !busy ? (v) => _toggle(p, v) : null,
+                    onChanged: canEdit && !busy && (isDirector || asBool(p['allowed'])) ? (v) => _toggle(p, v) : null,
                   ),
                   const Divider(),
                 ],
@@ -99,7 +105,8 @@ class _BranchPermissionsScreenState extends State<BranchPermissionsScreen> with 
                     runSpacing: 10,
                     children: [
                       AppButton('Save permissions', busy: busy, onPressed: _changes.isEmpty ? null : _save),
-                      AppButton.soft('Reset to default', onPressed: busy || !overridden ? null : _reset),
+                      if (isDirector)
+                        AppButton.soft('Reset to default', onPressed: busy || !overridden ? null : _reset),
                     ],
                   ),
                 ],

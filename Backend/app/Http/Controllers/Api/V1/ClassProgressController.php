@@ -38,6 +38,8 @@ class ClassProgressController extends Controller
 
         $today = $schoolClass->attendanceRecords()->whereDate('attendance_date', SchoolTime::today())->pluck('status');
 
+        $schoolClass->makeVisible('class_code');
+
         return response()->json([
             ...$base,
             'attendance_today' => [

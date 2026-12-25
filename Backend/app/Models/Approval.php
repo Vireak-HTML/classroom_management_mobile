@@ -29,6 +29,12 @@ class Approval extends Model
         ])->first();
     }
 
+    /** Marks the request as used. False when someone else has just used it. */
+    public function use(): bool
+    {
+        return static::whereKey($this->id)->whereNull('fulfilled_at')->update(['fulfilled_at' => now()]) === 1;
+    }
+
     public function branch()
     {
         return $this->belongsTo(Branch::class);

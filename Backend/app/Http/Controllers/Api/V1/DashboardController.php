@@ -21,35 +21,29 @@ class DashboardController extends Controller
         $user = $request->user();
         $wholeSchool = $permissions->allows($user, 'view_school_dashboard', viewOnly: true);
         abort_unless($wholeSchool || $permissions->allows($user, 'view_branch_dashboard', viewOnly: true), 403, 'The School Director has not given your branch this permission.');
-        $branchId = $wholeSchool ? $request->query('branch_id') : $user->branch_id;
+        $asked = $request->validate(['branch_id' => ['nullable', 'integer']])['branch_id'] ?? null;
+        $branchId = $wholeSchool ? $asked : $user->branch_id;
         // Requests stay private to the branch, even for a manager who sees school-wide figures.
         $requestsBranchId = $user->role === 'branch_manager' ? $user->branch_id : $branchId;
 
         $studentsQuery = User::where('role', 'student')->when($branchId, fn ($q) => $q->where('branch_id', $branchId));
         $teachersQuery = User::where('role', 'teacher')->when($branchId, fn ($q) => $q->where('branch_id', $branchId));
 
-        $today = SchoolTime::today();
-        $attendanceToday = AttendanceRecord::whereDate('attendance_date', $today)
+        // Both stay empty until there is something to count: 0% would mean that nobody came.
+        $marked = AttendanceRecord::whereDate('attendance_date', SchoolTime::today())
             ->when($branchId, fn ($q) => $q->whereHas('schoolClass', fn ($c) => $c->where('branch_id', $branchId)))
-            ->get();
+            ->selectRaw("COUNT(*) AS total, SUM(CASE WHEN status IN ('present', 'late') THEN 1 ELSE 0 END) AS present")
+            ->toBase()->first();
+        $attendanceRate = $marked->total > 0 ? round($marked->present / $marked->total * 100, 1) : null;
 
-        $presentCount = $attendanceToday->whereIn('status', ['present', 'late'])->count();
-        $attendanceRate = $attendanceToday->count() > 0
-            ? round(($presentCount / $attendanceToday->count()) * 100, 1)
-            : 0.0;
-
-        $scoredSubmissions = Submission::with('assignment:id,points,school_class_id')
-            ->whereNotNull('score')
+        $avgGrade = Submission::join('assignments', 'assignments.id', '=', 'submissions.assignment_id')
+            ->whereNotNull('submissions.score')
+            ->where('assignments.points', '>', 0)
             ->when($branchId, fn ($q) => $q->whereHas('assignment.schoolClass', fn ($c) => $c->where('branch_id', $branchId)))
-            ->get();
+            ->selectRaw('AVG(submissions.score * 100.0 / assignments.points) AS average')
+            ->toBase()->value('average');
 
-        $percentages = $scoredSubmissions
-            ->filter(fn ($s) => $s->assignment && $s->assignment->points > 0)
-            ->map(fn ($s) => ((float) $s->score / (float) $s->assignment->points) * 100);
-
-        $avgGrade = $percentages->isNotEmpty() ? round((float) $percentages->avg(), 1) : 0.0;
-
-        $pendingApprovals = Approval::with(['branch', 'requester'])
+        $pendingApprovals = Approval::with(['branch', 'requester:id,name,role'])
             ->where('status', 'pending')
             ->when($requestsBranchId, fn ($q) => $q->where('branch_id', $requestsBranchId))
             ->latest()
@@ -66,7 +60,7 @@ class DashboardController extends Controller
                 'teachers' => $teachersQuery->count(),
                 'attendance_today' => $attendanceRate,
                 'attendance_target' => 95.0,
-                'average_grade' => $avgGrade,
+                'average_grade' => $avgGrade === null ? null : round((float) $avgGrade, 1),
             ],
             'pending_approvals_count' => Approval::where('status', 'pending')
                 ->when($requestsBranchId, fn ($q) => $q->where('branch_id', $requestsBranchId))
@@ -78,7 +72,7 @@ class DashboardController extends Controller
 
     public function search(Request $request, BranchPermissions $permissions): JsonResponse
     {
-        $q = trim((string) $request->query('q', ''));
+        $q = trim($request->validate(['q' => ['nullable', 'string', 'max:100']])['q'] ?? '');
         if ($q === '') {
             return response()->json(['students' => [], 'teachers' => [], 'classes' => []]);
         }
@@ -101,7 +95,7 @@ class DashboardController extends Controller
                     ->whereRaw('LOWER(name) LIKE ?', [$pattern])
                     ->orWhereRaw('LOWER(COALESCE(subject, \'\')) LIKE ?', [$pattern]))
                 ->take(10)->get(),
-            'classes' => SchoolClass::with('teacher')
+            'classes' => SchoolClass::with('teacher:id,name')
                 ->when($branchId, fn ($query) => $query->where('branch_id', $branchId))
                 ->where(fn ($query) => $query
                     ->whereRaw('LOWER(name) LIKE ?', [$pattern])

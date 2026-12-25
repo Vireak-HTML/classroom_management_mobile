@@ -17,9 +17,7 @@ class FinanceController extends Controller
 {
     public function summary(Request $request): JsonResponse
     {
-        $branchId = $request->user()->role === 'branch_manager'
-            ? $request->user()->branch_id
-            : $request->query('branch_id');
+        $branchId = $this->branchFilter($request);
 
         $invoices = FeeInvoice::when($branchId, fn ($q) => $q->where('branch_id', $branchId))->get();
         $collected = (float) $invoices->sum('paid_amount');
@@ -52,7 +50,7 @@ class FinanceController extends Controller
             'collection_rate' => $collectionRate,
             'expenses' => $expenses,
             'by_branch' => $byBranch,
-            'monthly_collected' => $this->monthlyCollected($branchId ? (int) $branchId : null),
+            'monthly_collected' => $this->monthlyCollected($branchId),
         ]);
     }
 
@@ -124,10 +122,10 @@ class FinanceController extends Controller
     public function storeInvoice(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'branch_id' => ['required', 'exists:branches,id'],
-            'student_id' => ['required', 'exists:users,id'],
+            'branch_id' => ['required', 'integer', 'exists:branches,id'],
+            'student_id' => ['required', 'integer', 'exists:users,id'],
             'title' => ['required', 'string', 'max:255'],
-            'amount' => ['required', 'numeric', 'min:0.01'],
+            'amount' => ['required', 'numeric', 'between:0.01,9999999999'],
             'due_date' => ['required', 'date'],
         ]);
 
@@ -149,7 +147,7 @@ class FinanceController extends Controller
     public function recordPayment(Request $request, FeeInvoice $invoice): JsonResponse
     {
         $this->authorizeBranch($request, (int) $invoice->branch_id);
-        $data = $request->validate(['paid_amount' => ['required', 'numeric', 'min:0.01']]);
+        $data = $request->validate(['paid_amount' => ['required', 'numeric', 'between:0.01,9999999999']]);
 
         $updated = DB::transaction(function () use ($invoice, $data, $request) {
             $locked = FeeInvoice::lockForUpdate()->findOrFail($invoice->id);

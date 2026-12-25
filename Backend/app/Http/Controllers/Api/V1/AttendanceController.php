@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\SchoolClass;
+use App\Models\User;
 use App\Services\Notifier;
 use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
@@ -23,10 +24,10 @@ class AttendanceController extends Controller
     {
         $this->authorizeAttendanceView($request, $schoolClass);
 
-        $date = $request->query('date', SchoolTime::today());
+        $date = $request->validate(['date' => ['nullable', 'date_format:Y-m-d']])['date'] ?? SchoolTime::today();
         $user = $request->user();
 
-        $records = AttendanceRecord::with('student')
+        $records = AttendanceRecord::with(['student' => fn ($q) => $q->select(User::IN_CLASS)])
             ->where('school_class_id', $schoolClass->id)
             ->whereDate('attendance_date', $date)
             ->when($user->role === 'student', fn ($q) => $q->where('student_id', $user->id))
@@ -51,7 +52,7 @@ class AttendanceController extends Controller
 
         $data = $request->validate([
             'attendance_date' => ['required', 'date'],
-            'records' => ['required', 'array', 'min:1'],
+            'records' => ['required', 'array', 'between:1,500'],
             'records.*.student_id' => ['required', 'integer', 'exists:users,id'],
             'records.*.status' => ['required', 'in:present,late,absent'],
             'records.*.note' => ['nullable', 'string', 'max:255'],

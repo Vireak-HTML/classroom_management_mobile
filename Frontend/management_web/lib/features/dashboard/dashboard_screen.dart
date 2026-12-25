@@ -61,7 +61,7 @@ class _DashboardScreenState extends State<DashboardScreen> with ApiScreen {
     final kpis = asMap(_data['kpis']);
     final branches = asMaps(_data['branches']).length;
     final target = asNum(kpis['attendance_target']) ?? 95;
-    final onTarget = (asNum(kpis['attendance_today']) ?? 0) >= target;
+    final today = asNum(kpis['attendance_today']);
     return AppGrid(
       children: [
         StatCard(
@@ -72,8 +72,11 @@ class _DashboardScreenState extends State<DashboardScreen> with ApiScreen {
         StatCard(label: 'Teachers', value: '${asInt(kpis['teachers']) ?? 0}', note: 'teaching staff'),
         StatCard(
           label: 'Attendance today',
-          value: percentText(kpis['attendance_today']),
-          pill: AppPill('Target ${percentText(target)}', tone: onTarget ? Tone.success : Tone.warning),
+          value: percentText(today),
+          note: today == null ? 'not marked yet' : null,
+          pill: today == null
+              ? null
+              : AppPill('Target ${percentText(target)}', tone: today >= target ? Tone.success : Tone.warning),
         ),
         StatCard(label: 'Average grade', value: percentText(kpis['average_grade']), note: 'all graded work'),
       ],

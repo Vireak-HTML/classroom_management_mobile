@@ -171,7 +171,7 @@ class SchoolFlowsTest extends TestCase
     public function test_only_students_can_sign_up_and_joining_a_class_sets_their_branch(): void
     {
         $class = $this->makeClass();
-        $body = ['name' => 'Self Made', 'email' => 'self@example.test', 'password' => 'password1', 'password_confirmation' => 'password1', 'role' => 'teacher', 'branch_id' => $this->branch->id];
+        $body = ['name' => 'Self Made', 'email' => 'self@example.test', 'password' => 'my-password', 'password_confirmation' => 'my-password', 'role' => 'teacher', 'branch_id' => $this->branch->id];
         $this->postJson('/api/v1/auth/register', $body)->assertCreated()->assertJsonPath('user.role', 'student')->assertJsonPath('user.branch_id', null);
 
         $user = User::where('email', 'self@example.test')->first();

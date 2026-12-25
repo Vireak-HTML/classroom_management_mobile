@@ -29,6 +29,9 @@ class Api extends ChangeNotifier {
   /// Free hosting can need a minute to wake up, so this waits longer than usual.
   static const _timeout = Duration(seconds: 90);
 
+  /// Free hosting sleeps when nobody uses it, and answers 502 for the first seconds of waking up.
+  static const _wakingUp = Duration(seconds: 4);
+
   final _storage = const FlutterSecureStorage();
 
   /// Replaced in tests.
@@ -111,17 +114,28 @@ class Api extends ChangeNotifier {
       }
       if (data['message'] case final String message when message.isNotEmpty) return message;
     }
-    return 'Something went wrong (${response.statusCode}). Try again.';
+    return switch (response.statusCode) {
+      502 || 503 || 504 => "ClassMaster isn't answering. Try again in a minute.",
+      _ => 'Something went wrong (${response.statusCode}). Try again.',
+    };
   }
 
   Future<dynamic> send(String method, String path, {Object? body, Map<String, Object?>? query}) async {
-    final request = http.Request(method, _uri(path, query));
-    if (body != null) {
-      request.headers['Content-Type'] = 'application/json';
-      request.body = jsonEncode(body);
+    // Only requests that change nothing are sent again. Signing in is one of them when it fails.
+    for (var triesLeft = method == 'GET' || path == '/auth/login' ? 7 : 0;; triesLeft--) {
+      final request = http.Request(method, _uri(path, query));
+      if (body != null) {
+        request.headers['Content-Type'] = 'application/json';
+        request.body = jsonEncode(body);
+      }
+      try {
+        final response = await _run(request);
+        return response.body.isEmpty ? null : jsonDecode(response.body);
+      } on ApiException catch (e) {
+        if (triesLeft == 0 || !const [502, 503, 504].contains(e.statusCode)) rethrow;
+      }
+      await Future<void>.delayed(_wakingUp);
     }
-    final response = await _run(request);
-    return response.body.isEmpty ? null : jsonDecode(response.body);
   }
 
   Future<dynamic> get(String path, [Map<String, Object?>? query]) => send('GET', path, query: query);

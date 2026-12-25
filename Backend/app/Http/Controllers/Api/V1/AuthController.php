@@ -5,16 +5,22 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\SchoolSetting;
 use App\Models\User;
+use App\Notifications\SignInEmailChanged;
 use App\Services\BranchPermissions;
+use App\Services\Notifier;
 use App\Services\OneDevice;
+use App\Services\PasswordCheck;
 use App\Services\TwoStep;
+use App\Support\NewPassword;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
@@ -43,8 +49,9 @@ class AuthController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'email' => ['required', ...User::emailRules()],
+            'password' => [...NewPassword::rules(), 'confirmed'],
+            'device_id' => ['nullable', 'string', 'max:64'],
         ]);
 
         $user = User::create([
@@ -70,7 +77,9 @@ class AuthController extends Controller
         $field = str_contains($credentials['email'], '@') ? 'email' : 'student_code';
         $user = User::where($field, $field === 'email' ? $credentials['email'] : mb_strtoupper($credentials['email']))->first();
 
-        if (! $user || ! Hash::check($credentials['password'], $user->password)) {
+        // Without an account this takes just as long, so the time doesn't show who has one.
+        $valid = $user ? Hash::check($credentials['password'], $user->password) : ! Hash::make($credentials['password']);
+        if (! $valid) {
             return response()->json(['message' => 'Invalid email or password.'], 401);
         }
 
@@ -131,8 +140,8 @@ class AuthController extends Controller
     public function forgotPassword(Request $request): JsonResponse
     {
         $request->validate(['email' => ['required', 'email']]);
-        // An error here would show which addresses have an account
-        rescue(fn () => Password::sendResetLink($request->only('email')));
+        // After the answer, because an error or a wait here would show which addresses have an account
+        defer(fn () => rescue(fn () => Password::sendResetLink($request->only('email'))));
 
         return response()->json(['message' => 'If that email exists, a reset link has been sent.']);
     }
@@ -142,7 +151,7 @@ class AuthController extends Controller
         $credentials = $request->validate([
             'token' => ['required', 'string'],
             'email' => ['required', 'email'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => [...NewPassword::rules(), 'confirmed'],
         ]);
 
         // The same page finishes an invite and a forgotten password.
@@ -189,6 +198,7 @@ class AuthController extends Controller
         $path = $request->file('photo')->store("avatars/{$user->id}", $disk);
         abort_if($path === false, 500, 'The photo could not be stored.');
         $user->update(['avatar_url' => Storage::disk($disk)->url($path)]);
+        $this->deletePhotos($user, except: $path);
 
         return response()->json($user->load('branch'));
     }
@@ -196,8 +206,16 @@ class AuthController extends Controller
     public function removeAvatar(Request $request): JsonResponse
     {
         $request->user()->update(['avatar_url' => null]);
+        $this->deletePhotos($request->user());
 
         return response()->json($request->user()->load('branch'));
+    }
+
+    /** Someone who removes a photo expects it to be gone, also for people who still have its link. */
+    private function deletePhotos(User $user, ?string $except = null): void
+    {
+        $disk = Storage::disk(config('filesystems.uploads'));
+        rescue(fn () => $disk->delete(array_diff($disk->files("avatars/{$user->id}"), [$except])));
     }
 
     private function deviceName(Request $request): string
@@ -205,15 +223,15 @@ class AuthController extends Controller
         return Str::limit($request->string('device_name')->toString() ?: ($request->userAgent() ?? 'Unknown device'), 150);
     }
 
-    public function changePassword(Request $request): JsonResponse
+    public function changePassword(Request $request, PasswordCheck $check): JsonResponse
     {
+        $user = $request->user();
         $data = $request->validate([
             'current_password' => ['required', 'string'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => [...NewPassword::rules($user), 'confirmed'],
         ]);
 
-        $user = $request->user();
-        if (! Hash::check($data['current_password'], $user->password)) {
+        if (! $check->matches($user, $data['current_password'])) {
             return response()->json(['message' => 'Current password is incorrect.'], 422);
         }
 
@@ -226,21 +244,34 @@ class AuthController extends Controller
         return response()->json(['message' => 'Password updated successfully.']);
     }
 
-    public function updateProfile(Request $request): JsonResponse
+    public function updateProfile(Request $request, PasswordCheck $check, Notifier $notifier): JsonResponse
     {
         $user = $request->user();
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
             'first_name' => ['nullable', 'string', 'max:100'],
             'last_name' => ['nullable', 'string', 'max:100'],
-            'email' => ['sometimes', 'email', Rule::unique('users', 'email')->ignore($user->id)],
+            'email' => ['sometimes', ...($request->input('email') === $user->email ? [] : User::emailRules($user))],
+            'current_password' => ['nullable', 'string'],
             'phone' => ['nullable', 'string', 'max:40'],
-            'avatar_url' => ['nullable', 'url:http,https', 'max:255'],
             'subject' => ['nullable', 'string', 'max:120'],
             'guardian_phone' => ['nullable', 'string', 'max:40'],
         ]);
 
+        // Whoever controls the email can reset the password, so an unlocked phone must not be enough to change it.
+        $oldEmail = $user->email;
+        $newEmail = ($data['email'] ?? $oldEmail) !== $oldEmail;
+        if ($newEmail && ! $check->matches($user, $data['current_password'] ?? '')) {
+            $message = empty($data['current_password']) ? 'Enter your password to change your email.' : 'Your password is incorrect.';
+            throw ValidationException::withMessages(['current_password' => $message]);
+        }
+        unset($data['current_password']);
+
+        $hadEmail = ! $user->hasPlaceholderEmail();
         $user->update($data);
+        if ($newEmail && $hadEmail) {
+            $notifier->email(Notification::route('mail', $oldEmail), new SignInEmailChanged);
+        }
 
         return response()->json($user->fresh()->load('branch'));
     }
@@ -251,7 +282,8 @@ class AuthController extends Controller
             'appearance' => ['sometimes', Rule::in(['light', 'dark', 'system'])],
             'text_scale' => ['sometimes', 'numeric', 'between:0,1'],
             'language' => ['sometimes', Rule::in(['en', 'km', 'fr', 'es'])],
-            'notification_preferences' => ['sometimes', 'array'],
+            'notification_preferences' => ['sometimes', 'array', 'max:20'],
+            'notification_preferences.*' => ['boolean'],
         ]);
 
         $request->user()->update($data);

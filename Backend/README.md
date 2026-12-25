@@ -9,4 +9,9 @@ Laravel 12. Start with the [README of the project](../README.md) and the [releas
 - **Scheduled work:** `php artisan school:send-due` runs every minute and catches up after a pause.
 - **New tables:** also enable row level security in the migration, or Supabase shows the table to anyone
   with the project's public key. A test on Postgres checks this.
+- **Limits on requests:** `limitRequests()` in `AppServiceProvider`. A new route that sends, uploads or guesses
+  something needs one. On Render they count per visitor with the address that Cloudflare passes on
+  (`services.behind_cloudflare`). Keep that off anywhere without Cloudflare in front, or anyone can fake it.
+- **New routes:** `EveryRouteTest` goes through all of them: signed out, from another branch and with
+  nonsense as input. `SecurityTest` holds the attacks that worked once.
 - **Container:** `Dockerfile` and `docker/start.sh`. It listens on port 10000.

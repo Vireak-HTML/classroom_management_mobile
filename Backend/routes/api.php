@@ -40,15 +40,15 @@ Route::prefix('v1')->group(function () {
 
     // Public Auth (rate limited to protect against brute-force / spam, see AppServiceProvider)
     Route::middleware('throttle:auth')->group(function () {
-        Route::post('/auth/register', [AuthController::class, 'register']);
+        Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:sign-up');
         Route::post('/auth/login', [AuthController::class, 'login']);
         Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
         Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
     });
-    Route::post('/auth/two-factor', [AuthController::class, 'loginWithCode'])->middleware('throttle:30,1,two-step');
+    Route::post('/auth/two-factor', [AuthController::class, 'loginWithCode'])->middleware('throttle:two-step');
 
     // All that a manager can use before setting up the two-step verification their school requires
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::post('/auth/logout-all', [AuthController::class, 'logoutAll']);
         Route::get('/auth/me', [AuthController::class, 'me']);
@@ -60,17 +60,17 @@ Route::prefix('v1')->group(function () {
         });
     });
 
-    Route::middleware(['auth:sanctum', 'two-step'])->group(function () {
+    Route::middleware(['auth:sanctum', 'throttle:api', 'two-step'])->group(function () {
         // Account & Preferences (All roles)
         Route::patch('/account/profile', [AuthController::class, 'updateProfile']);
         Route::post('/account/password', [AuthController::class, 'changePassword']);
         Route::patch('/account/preferences', [AuthController::class, 'updatePreferences']);
-        Route::post('/account/avatar', [AuthController::class, 'updateAvatar'])->middleware('throttle:20,1,uploads');
+        Route::post('/account/avatar', [AuthController::class, 'updateAvatar'])->middleware('throttle:uploads');
         Route::delete('/account/avatar', [AuthController::class, 'removeAvatar']);
         Route::get('/account/sessions', [AuthController::class, 'sessions']);
 
         // File uploads: returns a URL to use as file_url / attachment_url
-        Route::post('/uploads', [UploadController::class, 'store'])->middleware('throttle:20,1,uploads');
+        Route::post('/uploads', [UploadController::class, 'store'])->middleware('throttle:uploads');
 
         // Announcements (readable by all authenticated roles, scoped in controller)
         Route::get('/announcements', [AnnouncementController::class, 'index']);
@@ -132,9 +132,9 @@ Route::prefix('v1')->group(function () {
             Route::get('/academics', [AcademicsController::class, 'index']);
 
             Route::get('/reports', [ReportController::class, 'index']);
-            Route::post('/reports', [ReportController::class, 'store']);
+            Route::post('/reports', [ReportController::class, 'store'])->middleware('throttle:reports');
             Route::middleware('permission:export_reports')->group(function () {
-                Route::post('/reports/export', [ReportController::class, 'export']);
+                Route::post('/reports/export', [ReportController::class, 'export'])->middleware('throttle:reports');
                 Route::get('/reports/schedules', [ReportController::class, 'schedules']); // before /reports/{report}
                 Route::post('/reports/schedules', [ReportController::class, 'storeSchedule']);
                 Route::delete('/reports/schedules/{schedule}', [ReportController::class, 'destroySchedule']);
@@ -183,7 +183,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/classes/{schoolClass}/my-grades', [ClassProgressController::class, 'myGrades'])->middleware('role:student');
         Route::get('/classes/{schoolClass}/students', [ClassRosterController::class, 'index']);
         Route::get('/classes/{schoolClass}/students/{student}', [ClassRosterController::class, 'show'])->middleware('role:teacher,school_director,branch_manager');
-        Route::post('/classes/{schoolClass}/invites', [ClassRosterController::class, 'invite'])->middleware(['role:teacher,school_director,branch_manager', 'permission:manage_students_enrollment', 'throttle:5,1,class-invites']);
+        Route::post('/classes/{schoolClass}/invites', [ClassRosterController::class, 'invite'])->middleware(['role:teacher,school_director,branch_manager', 'permission:manage_students_enrollment', 'throttle:class-invites']);
         Route::post('/classes/{schoolClass}/students/import', [ClassRosterController::class, 'import'])->middleware(['role:teacher,school_director,branch_manager', 'permission:manage_students_enrollment']);
         Route::get('/classes/{schoolClass}/study-groups', [StudyGroupController::class, 'index']);
         Route::post('/classes/{schoolClass}/study-groups', [StudyGroupController::class, 'store'])->middleware('role:student');
@@ -205,7 +205,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/assignments/{assignment}/submissions', [AssignmentController::class, 'submissions'])->middleware('role:teacher');
         Route::post('/assignments/{assignment}/submit', [AssignmentController::class, 'submitWork'])->middleware('role:student');
         Route::delete('/assignments/{assignment}/submit', [AssignmentController::class, 'unsubmitWork'])->middleware('role:student');
-        Route::post('/assignments/{assignment}/remind-missing', [AssignmentController::class, 'remindMissing'])->middleware('role:teacher');
+        Route::post('/assignments/{assignment}/remind-missing', [AssignmentController::class, 'remindMissing'])->middleware(['role:teacher', 'throttle:5,1,remind-missing']);
         Route::post('/submissions/{submission}/grade', [AssignmentController::class, 'gradeSubmission'])->middleware('role:teacher');
         Route::get('/classes/{schoolClass}/grade-report', [AssignmentController::class, 'gradeReport'])->middleware('role:teacher');
 
@@ -219,9 +219,9 @@ Route::prefix('v1')->group(function () {
         // Shared Chat, Notifications & Support
         Route::get('/contacts', [ChatAndNotificationController::class, 'contacts']);
         Route::get('/conversations', [ChatAndNotificationController::class, 'conversations']);
-        Route::post('/conversations', [ChatAndNotificationController::class, 'createConversation']);
+        Route::post('/conversations', [ChatAndNotificationController::class, 'createConversation'])->middleware('throttle:messages');
         Route::get('/conversations/{conversation}/messages', [ChatAndNotificationController::class, 'messages']);
-        Route::post('/conversations/{conversation}/messages', [ChatAndNotificationController::class, 'sendMessage']);
+        Route::post('/conversations/{conversation}/messages', [ChatAndNotificationController::class, 'sendMessage'])->middleware('throttle:messages');
 
         Route::post('/conversations/{conversation}/read', [ChatAndNotificationController::class, 'markConversationRead']);
 
@@ -232,6 +232,6 @@ Route::prefix('v1')->group(function () {
         Route::get('/support/help-articles', [ChatAndNotificationController::class, 'helpArticles']);
         Route::get('/support/help-articles/{helpArticle}', [ChatAndNotificationController::class, 'helpArticle']);
         Route::post('/support/help-articles/{helpArticle}/feedback', [ChatAndNotificationController::class, 'helpArticleFeedback']);
-        Route::post('/support/tickets', [ChatAndNotificationController::class, 'submitTicket']);
+        Route::post('/support/tickets', [ChatAndNotificationController::class, 'submitTicket'])->middleware('throttle:support');
     });
 });

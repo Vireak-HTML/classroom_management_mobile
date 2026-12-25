@@ -9,6 +9,7 @@ use App\Services\BranchPermissions;
 use App\Services\Invites;
 use App\Services\SchoolMetrics;
 use App\Services\TwoStep;
+use App\Support\NewPassword;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,11 +33,10 @@ class StaffController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $user = $request->user();
+        $branchId = $this->branchFilter($request);
         $staff = User::with('branch')->withCount('teachingClasses as classes_count')->withOnLeave()
             ->whereIn('role', self::STAFF_ROLES)
-            ->when($user->role === 'branch_manager', fn ($q) => $q->where('branch_id', $user->branch_id))
-            ->when($request->query('branch_id'), fn ($q, $b) => $q->where('branch_id', $b))
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->get();
 
         return response()->json($staff);
@@ -51,9 +51,9 @@ class StaffController extends Controller
         $user = $request->user();
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8'], // handed over by the school; they can change it later
-            'branch_id' => ['required', 'exists:branches,id'],
+            'email' => ['required', ...User::emailRules()],
+            'password' => NewPassword::rules(), // handed over by the school; they can change it later
+            'branch_id' => ['required', 'integer', 'exists:branches,id'],
             'role' => ['required', Rule::in(self::STAFF_ROLES)],
             'subject' => ['nullable', 'string', 'max:120'],
             'start_date' => ['nullable', 'date'],
@@ -75,7 +75,7 @@ class StaffController extends Controller
         }
 
         $staff = DB::transaction(function () use ($data, $approval) {
-            $approval?->update(['fulfilled_at' => now()]);
+            abort_if($approval && ! $approval->use(), 422, 'This request was already used.');
 
             return User::create($data);
         });
@@ -107,7 +107,7 @@ class StaffController extends Controller
 
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
-            'branch_id' => ['sometimes', 'exists:branches,id'],
+            'branch_id' => ['sometimes', 'integer', 'exists:branches,id'],
             'role' => ['sometimes', Rule::in(self::STAFF_ROLES)],
             'subject' => ['nullable', 'string', 'max:120'],
             'start_date' => ['nullable', 'date'],
@@ -120,6 +120,7 @@ class StaffController extends Controller
             if (isset($data['role']) && $data['role'] === 'branch_manager' && $staff->role !== 'branch_manager') {
                 return response()->json(['message' => 'Only a School Director can assign the Branch Manager role.'], 403);
             }
+            abort_if($staff->is($user) && ($data['role'] ?? $user->role) !== $user->role, 403, 'You cannot change your own role.');
         }
 
         $staff->update($data);

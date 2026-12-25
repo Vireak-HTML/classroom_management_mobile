@@ -61,7 +61,12 @@ class _BranchOverviewScreenState extends State<BranchOverviewScreen> with ApiScr
                   AppInfo('Address', textOr(branch['address'])),
                   AppInfo('Opening date', dateText(branch['opening_date'])),
                   AppInfo('Manager email', textOr(branch['manager_email'])),
-                  AppInfo('Permission preset', textOr(branch['permission_preset'])),
+                  AppInfo(
+                    'Permission preset',
+                    branch['permission_preset'] == 'branch_manager_default'
+                        ? 'Branch Manager (default)'
+                        : textOr(branch['permission_preset']),
+                  ),
                   AppInfo('Grade levels', textOr(asTexts(branch['grade_levels']).join(', '))),
                 ],
               ),

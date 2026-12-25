@@ -8,10 +8,10 @@ use App\Models\Term;
 use App\Models\User;
 use App\Services\Invites;
 use App\Services\SchoolMetrics;
+use App\Support\NewPassword;
 use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class StudentController extends Controller
 {
@@ -29,12 +29,12 @@ class StudentController extends Controller
 
     public function index(Request $request, SchoolMetrics $metrics): JsonResponse
     {
-        $user = $request->user();
+        $branchId = $this->branchFilter($request);
+        $grade = $request->validate(['grade_level' => ['nullable', 'string', 'max:50']])['grade_level'] ?? null;
         $students = User::with('branch')
             ->where('role', 'student')
-            ->when($user->role === 'branch_manager', fn ($q) => $q->where('branch_id', $user->branch_id))
-            ->when($request->query('branch_id'), fn ($q, $b) => $q->where('branch_id', $b))
-            ->when($request->query('grade_level'), fn ($q, $g) => $q->where('grade_level', $g))
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->when($grade, fn ($q) => $q->where('grade_level', $grade))
             ->get();
 
         $stats = $metrics->forStudents($students->pluck('id'));
@@ -45,8 +45,7 @@ class StudentController extends Controller
     /** KPI tiles on the Students screen. */
     public function summary(Request $request, SchoolMetrics $metrics): JsonResponse
     {
-        $user = $request->user();
-        $branchId = $user->role === 'branch_manager' ? $user->branch_id : $request->query('branch_id');
+        $branchId = $this->branchFilter($request);
         $students = User::where('role', 'student')->when($branchId, fn ($q) => $q->where('branch_id', $branchId))->get(['id', 'created_at']);
 
         $today = SchoolTime::today();
@@ -70,11 +69,11 @@ class StudentController extends Controller
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'grade_level' => ['required', 'string', 'max:50'],
-            'branch_id' => ['required', 'exists:branches,id'],
-            'guardian_email' => ['nullable', 'email'],
+            'branch_id' => ['required', 'integer', 'exists:branches,id'],
+            'guardian_email' => ['nullable', 'email', 'max:255'],
             'guardian_phone' => ['nullable', 'string', 'max:40'],
-            'email' => ['nullable', 'email', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8'], // handed over by the school; they can change it later
+            'email' => ['nullable', ...User::emailRules()],
+            'password' => NewPassword::rules(), // handed over by the school; they can change it later
         ]);
 
         if ($user->role === 'branch_manager' && (int) $user->branch_id !== (int) $data['branch_id']) {
@@ -122,10 +121,10 @@ class StudentController extends Controller
             'first_name' => ['sometimes', 'string', 'max:100'],
             'last_name' => ['sometimes', 'string', 'max:100'],
             'grade_level' => ['sometimes', 'string', 'max:50'],
-            'branch_id' => ['sometimes', 'exists:branches,id'],
-            'guardian_email' => ['nullable', 'email'],
+            'branch_id' => ['sometimes', 'integer', 'exists:branches,id'],
+            'guardian_email' => ['nullable', 'email', 'max:255'],
             'guardian_phone' => ['nullable', 'string', 'max:40'],
-            'email' => ['sometimes', 'nullable', 'email', Rule::unique('users', 'email')->ignore($student->id)],
+            'email' => ['sometimes', 'nullable', ...($request->input('email') === $student->email ? [] : User::emailRules($student))],
         ]);
         if (array_key_exists('email', $data)) {
             // Once someone has signed in, only they may change the email they sign in with.
