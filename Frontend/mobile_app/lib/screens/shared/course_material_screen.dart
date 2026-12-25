@@ -4,7 +4,6 @@ import '../../services/api.dart';
 import '../../services/data.dart';
 import '../../services/files.dart';
 import '../../widgets/attachment.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 
 const materialTypes = {
@@ -63,64 +62,59 @@ class _CourseMaterialScreenState extends State<CourseMaterialScreen> with Loads,
 
   Future<void> _openFile(Json m) => run(() => Files.instance.openLink(textOr(m['file_url'])));
 
+  static String _unitOf(Json m) => textOr(m['unit_name'], 'Other');
+
   @override
   Widget build(BuildContext context) {
     final teacher = Api.instance.isTeacher;
     final shown = _materials
-        .where((m) => (_type.isEmpty || m['type'] == _type) && '${m['title']} ${m['description']}'.toLowerCase().contains(_search))
+        .where((m) => (_type.isEmpty || m['type'] == _type) && matches(_search, [m['title'], m['description']]))
         .toList();
-    final units = {for (final m in shown) textOr(m['unit_name'], 'Other')};
+    final units = shown.map(_unitOf).toSet();
     return AppPage(
       title: 'Course Material',
+      subtitle: textOr(widget.schoolClass['name']),
       onRefresh: reload,
       fab: teacher
-          ? AppFab(tooltip: 'Add material', onPressed: () => open<void>(MaterialFormScreen(schoolClass: widget.schoolClass)))
+          ? AppFab('Add material', onPressed: () => open<void>(MaterialFormScreen(schoolClass: widget.schoolClass)))
           : null,
       children: content(() => [
-            SectionLabel(
-              [textOr(widget.schoolClass['name']), textOr(asMap(widget.schoolClass['teacher'])['name'])].where((t) => t.isNotEmpty).join(' · '),
-            ),
             if (_materials.isEmpty)
               EmptyNote(
-                teacher ? 'Tap + to share a syllabus, reading, slides or video.' : 'Your teacher has not shared anything yet.',
+                teacher
+                    ? 'Add a syllabus, reading, slides or video for your class.'
+                    : 'Your teacher has not shared anything yet.',
                 title: 'No material yet',
                 icon: Icons.menu_book_outlined,
               )
             else ...[
-              SearchField(hint: 'Search materials', onChanged: (v) => setState(() => _search = v.toLowerCase())),
+              SearchField(hint: 'Search materials', onChanged: (v) => setState(() => _search = v)),
               FilterPills(
                 options: {
                   '': 'All',
-                  for (final type in materialTypes.entries)
-                    if (_materials.any((m) => m['type'] == type.key)) type.key: type.value,
+                  for (final MapEntry(key: type, value: name) in materialTypes.entries)
+                    if (_materials.any((m) => m['type'] == type)) type: name,
                 },
                 value: _type,
                 onChanged: (t) => setState(() => _type = t),
               ),
               if (shown.isEmpty) const Note('Nothing matches.', center: true),
               for (final unit in units) ...[
-                SectionLabel(unit),
-                ListCard(
-                  children: [
-                    for (final m in shown.where((m) => textOr(m['unit_name'], 'Other') == unit))
-                      RowTile(
-                        leading: FileBadge(textOr(m['file_url'])),
-                        title: textOr(m['title']),
-                        subtitle: textOr(m['description'], materialTypes[m['type']] ?? ''),
-                        trailing: Icon(
-                          teacher ? Icons.more_vert : Icons.open_in_new,
-                          size: 20,
-                          color: context.colors.primaryText,
-                        ),
-                        onTap: busy ? null : () => teacher ? _menu(m) : _openFile(m),
-                      ),
-                  ],
-                ),
+                SectionTitle(unit),
+                ListCard(children: [for (final m in shown.where((m) => _unitOf(m) == unit)) _row(m, teacher: teacher)]),
               ],
             ],
           ]),
     );
   }
+
+  Widget _row(Json m, {required bool teacher}) => RowTile(
+        leading: FileBadge(textOr(m['file_url'])),
+        title: textOr(m['title']),
+        subtitle: textOr(m['description'], materialTypes[m['type']] ?? ''),
+        trailing: Icon(teacher ? Icons.more_vert : Icons.open_in_new, size: 20, color: context.colors.primaryText),
+        onTap: busy ? null : () => teacher ? _menu(m) : _openFile(m),
+      );
 }
 
 class MaterialFormScreen extends StatefulWidget {
@@ -146,6 +140,8 @@ class _MaterialFormScreenState extends State<MaterialFormScreen> with Busy {
   /// Files uploaded here are stored under /uploads/. Anything else is a link.
   bool get _isUpload => _oldUrl.contains('/uploads/');
 
+  bool get _isNew => widget.material == null;
+
   @override
   void dispose() {
     for (final c in [_title, _unit, _description, _link]) {
@@ -155,50 +151,41 @@ class _MaterialFormScreenState extends State<MaterialFormScreen> with Busy {
   }
 
   Future<void> _save() async {
-    final link = _link.text.trim();
-    final url = _file ?? link;
-    final problem = _title.text.trim().isEmpty
-        ? 'Enter a title.'
-        : url.isEmpty
-            ? 'Upload a file or paste a link.'
-            : _file == null && !isWebLink(link)
-                ? 'The link must start with https://'
-                : null;
-    if (problem != null) return showMessage(context, problem);
     final body = {
       'title': _title.text.trim(),
       'unit_name': textOr(_unit.text, _type == 'syllabus' ? 'Syllabus' : 'General'),
       'description': _description.text.trim(),
       'type': _type,
-      'file_url': url,
+      'file_url': _file ?? _link.text.trim(),
     };
     final path = '/classes/${widget.schoolClass['id']}/materials';
-    if (await run(
-          () => widget.material == null ? Api.instance.post(path, body) : Api.instance.patch('$path/${_old['id']}', body),
-        ) &&
-        mounted) {
-      popWith(context, widget.material == null ? 'Material added.' : 'Material updated.');
-    }
+    final ok = await send(
+      () => _isNew ? Api.instance.post(path, body) : Api.instance.patch('$path/${_old['id']}', body),
+    );
+    if (ok && mounted) popWith(context, _isNew ? 'Material added.' : 'Material updated.');
   }
 
   @override
-  Widget build(BuildContext context) => AppPage(
-        title: widget.material == null ? 'Add Material' : 'Edit Material',
-        bottom: AppButton('Save', busy: busy, onPressed: _save),
+  Widget build(BuildContext context) => FormPage(
+        title: _isNew ? 'Add Material' : 'Edit Material',
+        subtitle: textOr(widget.schoolClass['name']),
+        action: _isNew ? 'Add material' : 'Save changes',
+        onSubmit: _save,
+        busy: busy,
+        problem: problem,
         children: [
           AppField(
             controller: _title,
             label: 'Title',
             hint: 'e.g. Chapter 8 Reading',
+            check: need('Enter a title.'),
             capitals: TextCapitalization.sentences,
           ),
-          PickerField(
+          ChoiceField(
             label: 'Type',
-            value: materialTypes[_type],
-            onTap: () async {
-              final type = await choose(context, title: 'Type', options: materialTypes, selected: _type);
-              if (type != null && mounted) setState(() => _type = type);
-            },
+            options: materialTypes,
+            value: _type,
+            onChanged: (type) => setState(() => _type = type),
           ),
           AppField(
             controller: _unit,
@@ -207,15 +194,16 @@ class _MaterialFormScreenState extends State<MaterialFormScreen> with Busy {
             capitals: TextCapitalization.sentences,
           ),
           AppField(controller: _description, label: 'Description (optional)', capitals: TextCapitalization.sentences),
-          const SectionLabel('File'),
+          const SectionTitle('File or link'),
           FileAttachment(url: _file, onChanged: (url) => setState(() => _file = url)),
           if (_file == null)
             AppField(
               controller: _link,
               label: 'Or paste a link',
               hint: 'https://…',
+              check: need('Upload a file or paste a link.', and: checkLink),
               keyboard: TextInputType.url,
-              action: TextInputAction.done,
+              last: true,
             ),
         ],
       );

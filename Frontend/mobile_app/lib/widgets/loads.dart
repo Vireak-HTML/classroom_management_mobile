@@ -1,37 +1,45 @@
 import 'dart:async';
 
-import 'package:http/http.dart' show ClientException;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/api.dart';
-import 'ui.dart';
-
-/// The tab that was just opened, and how many times any tab was opened. The app coming back
-/// to the front counts as opening the current tab.
-final tabVisits = ValueNotifier<(int, int)>((0, 0));
-
-String describeError(Object error) => switch (error) {
-      ApiException(:final message) => message,
-      TimeoutException() => 'ClassMaster is taking too long to answer. Try again.',
-      ClientException() => "Can't reach ClassMaster. Check your internet connection and try again.",
-      _ => 'Something went wrong. Try again.',
-    };
+import 'dialogs.dart';
+import 'states.dart';
+import 'tabs.dart';
 
 /// Runs one action at a time and shows its error.
 mixin Busy<W extends StatefulWidget> on State<W> {
   bool busy = false;
 
+  /// Why [send] didn't work, for the form to show.
+  String? problem;
+
+  /// Shows what went wrong as a message at the bottom.
   Future<bool> run(Future<void> Function() action) async {
     if (busy) return false;
+    final error = await _try(action);
+    if (error != null && mounted) showMessage(context, error);
+    return error == null;
+  }
+
+  /// For a form, which shows its own [problem] until the next try.
+  Future<bool> send(Future<void> Function() action) async {
+    if (busy) return false;
+    final error = await _try(action);
+    if (mounted) setState(() => problem = error);
+    return error == null;
+  }
+
+  /// Returns why it didn't work, or null.
+  Future<String?> _try(Future<void> Function() action) async {
     setState(() => busy = true);
     ScaffoldMessenger.of(context).hideCurrentSnackBar(); // an earlier message is out of date now
     try {
       await action();
-      return true;
+      return null;
     } on Object catch (e, stack) {
       if (e is! ApiException) debugPrint('$e\n$stack');
-      if (mounted) showMessage(context, describeError(e));
-      return false;
+      return describeError(e);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -48,8 +56,8 @@ mixin Loads<W extends StatefulWidget> on State<W> {
   /// Gets the data and returns how to store it, so an old answer can't replace a newer one.
   Future<VoidCallback> fetch();
 
-  /// The number of the tab this screen is the first page of.
-  int? get tab => null;
+  /// The tab this screen is the first page of.
+  AppTab? get tab => null;
 
   @override
   void initState() {
@@ -97,21 +105,15 @@ mixin Loads<W extends StatefulWidget> on State<W> {
     return result;
   }
 
-  /// The content, or a spinner or an error in its place.
+  /// The content, or what stands in for it while it loads or when that fails.
   List<Widget> content(List<Widget> Function() build) {
     if (loaded) return build();
-    if (loadError == null) {
-      return const [Padding(padding: EdgeInsets.only(top: 120), child: Center(child: CircularProgressIndicator()))];
-    }
+    if (loadError == null) return const [LoadingCards()];
     return [
-      EmptyNote(
-        describeError(loadError!),
-        icon: Icons.cloud_off_outlined,
-        action: AppButton('Try again', compact: true, onPressed: () {
-          setState(() => loadError = null);
-          reload();
-        }),
-      ),
+      LoadFailed(loadError!, onRetry: () {
+        setState(() => loadError = null);
+        reload();
+      }),
     ];
   }
 }

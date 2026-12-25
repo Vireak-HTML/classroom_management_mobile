@@ -2,8 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
-import '../../widgets/main_shell.dart';
 import '../../widgets/ui.dart';
 import 'attendance_teacher_screen.dart';
 import 'class_details_teacher_screen.dart';
@@ -21,14 +19,17 @@ class _MyClassesTeacherScreenState extends State<MyClassesTeacherScreen> with Lo
   bool _showArchived = false;
 
   @override
-  int get tab => classesTab;
+  AppTab get tab => AppTab.classes;
 
   @override
   Future<VoidCallback> fetch() async {
-    final classes = asMaps(await Api.instance.get('/classes'))
-      ..sort((a, b) => (clockMinutes(a['starts_at']) ?? 9999).compareTo(clockMinutes(b['starts_at']) ?? 9999));
+    final classes = byStartTime(await Api.instance.get('/classes'));
     return () => _classes = classes;
   }
+
+  static int _students(Json c) => asInt(c['students_count']) ?? 0;
+
+  static bool _isMorning(Json c) => (clockMinutes(c['starts_at']) ?? 0) < 12 * 60;
 
   @override
   Widget build(BuildContext context) {
@@ -37,36 +38,36 @@ class _MyClassesTeacherScreenState extends State<MyClassesTeacherScreen> with Lo
     final archived = _classes.where((c) => asBool(c['is_archived'])).toList();
     final today = active.where((c) => meetsOn(c, now)).toList();
     final others = active.where((c) => !today.contains(c)).toList();
-    bool isMorning(Json c) => (clockMinutes(c['starts_at']) ?? 0) < 12 * 60;
-
     return AppPage(
-      title: 'ClassMaster',
-      logo: Icons.school_outlined,
+      title: 'My Classes',
+      tab: tab,
       onRefresh: reload,
-      fab: AppFab(tooltip: 'New class', onPressed: () => open<void>(const ClassFormScreen())),
+      fab: AppFab('New class', onPressed: () => open<void>(const ClassFormScreen())),
       children: content(() => [
             if (active.isEmpty)
               const EmptyNote(
-                'Tap + to create your first class. Students join it with a code.',
+                'Create your first class. Students join it with a code.',
                 title: 'No classes yet',
                 icon: Icons.school_outlined,
               ),
             for (final (title, classes) in [
-              ('Morning session', today.where(isMorning).toList()),
-              ('Afternoon session', today.where((c) => !isMorning(c)).toList()),
+              ('This morning', today.where(_isMorning).toList()),
+              ('This afternoon', today.where((c) => !_isMorning(c)).toList()),
             ])
               if (classes.isNotEmpty) ...[
                 SectionTitle(
                   title,
-                  subtitle: '${plural(classes.length, 'class', 'classes')} today · '
-                      '${plural(classes.fold(0, (sum, c) => sum + (asInt(c['students_count']) ?? 0)), 'student')}',
+                  subtitle: joinText([
+                    plural(classes.length, 'class', 'classes'),
+                    plural(classes.fold(0, (sum, c) => sum + _students(c)), 'student'),
+                  ]),
                 ),
                 for (final c in classes) _card(c, today: true),
               ],
             if (today.isEmpty && active.isNotEmpty)
               const SectionTitle('No classes today', subtitle: 'Your other classes are below.'),
             if (others.isNotEmpty) ...[
-              const SectionTitle('Other classes'),
+              if (today.isNotEmpty) const SectionTitle('Other classes'),
               for (final c in others) _card(c, today: false),
             ],
             if (archived.isNotEmpty) ...[
@@ -84,67 +85,21 @@ class _MyClassesTeacherScreenState extends State<MyClassesTeacherScreen> with Lo
   }
 
   Widget _card(Json c, {required bool today}) {
-    final colors = context.colors;
-    final time = timeRange(c['starts_at'], c['ends_at']);
-    final days = c['repeat_days'] is List ? (c['repeat_days'] as List).join(', ') : '';
     final taken = (asInt(c['marked_today_count']) ?? 0) > 0;
-    return AppCard(
-      accent: classColor(c['color']),
+    return ClassCard(
+      c,
+      today: today,
+      status: today && taken ? ('${asInt(c['present_today_count']) ?? 0} present', Tone.success) : null,
+      detail: textOr(c['room'], textOr(c['subject'])),
+      note: plural(_students(c), 'student'),
+      action: today && !taken && _students(c) > 0
+          ? AppButton(
+              'Take attendance',
+              compact: true,
+              onPressed: () => open<void>(AttendanceTeacherScreen(schoolClass: c)),
+            )
+          : null,
       onTap: () => open<void>(ClassDetailsTeacherScreen(id: asInt(c['id'])!)),
-      padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (time.isNotEmpty || days.isNotEmpty) ...[
-                      Pill(today ? (time.isEmpty ? 'Today' : time) : [days, time].where((t) => t.isNotEmpty).join(' · ')),
-                      const SizedBox(height: 8),
-                    ],
-                    Text(
-                      textOr(c['name']),
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: colors.onSurface),
-                    ),
-                    const SizedBox(height: 2),
-                    Note(textOr(c['room'], textOr(c['subject']))),
-                  ],
-                ),
-              ),
-              if (today && taken)
-                Column(
-                  children: [
-                    CircleAvatar(
-                      radius: 26,
-                      backgroundColor: colors.successContainer,
-                      child: Text(
-                        '${asInt(c['present_today_count']) ?? 0}',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: colors.success),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Note('Present'),
-                  ],
-                ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1, color: colors.divider),
-          ),
-          Row(
-            children: [
-              Expanded(child: Note('${plural(asInt(c['students_count']) ?? 0, 'student')} enrolled')),
-              if (today && !taken && (asInt(c['students_count']) ?? 0) > 0)
-                AppButton('Start class', compact: true, onPressed: () => open<void>(AttendanceTeacherScreen(schoolClass: c))),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

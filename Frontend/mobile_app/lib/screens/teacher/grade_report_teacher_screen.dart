@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/api.dart';
 import '../../services/data.dart';
 import '../../services/files.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 import 'student_detail_teacher_screen.dart';
 
@@ -70,37 +69,21 @@ class _GradeReportTeacherScreenState extends State<GradeReportTeacherScreen> wit
 
   @override
   Widget build(BuildContext context) => AppPage(
-        title: 'Grade Report',
+        title: 'Grades',
+        subtitle: textOr(widget.schoolClass['name']),
         onRefresh: reload,
         children: content(() {
           final summary = asMap(_data['summary']);
           final students = asMaps(_data['students']);
-          final average = asNum(summary['class_average']);
           return [
-            HeroCard(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(textOr(widget.schoolClass['name']), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
-                        const SizedBox(height: 10),
-                        Text(
-                          average == null ? 'No grades yet' : percentText(average),
-                          style: TextStyle(fontSize: average == null ? 24 : 42, height: 1.1, fontWeight: FontWeight.w600),
-                        ),
-                        if (average != null) const Text('class average', style: TextStyle(fontSize: 13)),
-                      ],
-                    ),
-                  ),
-                  if (students.isNotEmpty)
-                    CircleButton(icon: Icons.download, tooltip: 'Export grades', onPressed: busy ? null : _export),
-                ],
-              ),
+            GradeHero(
+              label: 'Class average',
+              grade: summary['class_average'],
+              trailing: students.isEmpty
+                  ? null
+                  : IconButton(tooltip: 'Export grades', onPressed: busy ? null : _export, icon: const Icon(Icons.download)),
             ),
-            if (average != null)
+            if (asNum(summary['class_average']) != null)
               EvenRow(
                 children: [
                   StatTile(value: percentText(summary['highest']), label: 'Highest'),
@@ -109,43 +92,28 @@ class _GradeReportTeacherScreenState extends State<GradeReportTeacherScreen> wit
               ),
             SectionTitle(
               'Student roster',
-              action: TextButton.icon(
-                onPressed: _chooseSort,
-                iconAlignment: IconAlignment.end,
-                icon: const Icon(Icons.swap_vert, size: 18),
-                label: const Text('Sort'),
-              ),
+              subtitle: _sorts[_sort],
+              action: LinkButton('Sort', icon: Icons.swap_vert, onPressed: _chooseSort),
             ),
             if (students.isEmpty)
               const Note('No students yet.', center: true)
             else
-              ListCard(
-                children: [
-                  for (final s in students)
-                    RowTile(
-                      leading: Avatar(name: s['name'], url: s['avatar_url'], size: 38),
-                      title: textOr(s['name']),
-                      subtitle: (asInt(s['missing_work']) ?? 0) > 0
-                          ? 'Missing ${plural(asInt(s['missing_work'])!, 'assignment')}'
-                          : 'Student ID: ${textOr(s['student_code'], '–')}',
-                      subtitleColor: (asInt(s['missing_work']) ?? 0) > 0 ? context.colors.danger : null,
-                      trailing: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(percentText(s['average_grade']), style: TextStyle(fontSize: 14, color: context.colors.onSurface)),
-                          if (s['letter'] != null) ...[
-                            const SizedBox(height: 4),
-                            Pill('${s['letter']}', tone: _tone(s['average_grade'])),
-                          ],
-                        ],
-                      ),
-                      onTap: () => open<void>(
-                        StudentDetailTeacherScreen(schoolClass: widget.schoolClass, studentId: asInt(s['id'])!),
-                      ),
-                    ),
-                ],
-              ),
+              ListCard(children: [for (final s in students) _row(s)]),
           ];
         }),
+      );
+
+  Widget _row(Json s) => StudentTile(
+        s,
+        detail: StudentTile.idText(s),
+        end: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: Space.xs,
+          children: [
+            Text(percentText(s['average_grade']), style: context.text.titleSmall),
+            if (s['letter'] != null) Pill('${s['letter']}', tone: _tone(s['average_grade'])),
+          ],
+        ),
+        onTap: () => open<void>(StudentDetailTeacherScreen(schoolClass: widget.schoolClass, studentId: asInt(s['id'])!)),
       );
 }

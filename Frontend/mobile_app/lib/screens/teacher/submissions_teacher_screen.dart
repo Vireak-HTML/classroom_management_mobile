@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/api.dart';
 import '../../services/data.dart';
 import '../../widgets/attachment.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 
 enum _Filter { all, toGrade, graded, missing }
@@ -53,6 +52,7 @@ class _SubmissionsTeacherScreenState extends State<SubmissionsTeacherScreen> wit
     final saved = await showSheet<bool>(
       context,
       title: textOr(asMap(work['student'])['name'], 'Student'),
+      isForm: true,
       builder: (_) => _GradeForm(work: work, points: asNum(_assignment['points']) ?? 100),
     );
     if ((saved ?? false) && mounted) {
@@ -67,6 +67,7 @@ class _SubmissionsTeacherScreenState extends State<SubmissionsTeacherScreen> wit
     final shown = _work.where((w) => _filter == _Filter.all || _group(w) == _filter).toList();
     return AppPage(
       title: 'Submissions',
+      subtitle: textOr(widget.schoolClass['name']),
       onRefresh: reload,
       bottom: loaded && missing > 0
           ? AppButton('Remind missing students ($missing)', secondary: true, busy: busy, onPressed: _remind)
@@ -75,19 +76,15 @@ class _SubmissionsTeacherScreenState extends State<SubmissionsTeacherScreen> wit
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  textOr(_assignment['title']),
-                  style: TextStyle(fontSize: 23, fontWeight: FontWeight.w500, color: context.colors.onSurface),
-                ),
-                const SizedBox(height: 4),
-                Note('${widget.schoolClass['name']} · ${dueText(_assignment['due_at']).replaceFirst('Due', 'due')}'),
+                Text(textOr(_assignment['title']), style: context.text.titleLarge),
+                Note(dueText(_assignment['due_at'])),
               ],
             ),
             EvenRow(
               children: [
                 StatTile(value: '${_work.length - missing}', label: 'Turned in'),
-                StatTile(value: '$missing', label: 'Not turned in', valueColor: context.colors.danger),
-                StatTile(value: '${_count(_Filter.graded)}', label: 'Graded', valueColor: context.colors.success),
+                StatTile(value: '$missing', label: 'Not turned in', tone: Tone.danger),
+                StatTile(value: '${_count(_Filter.graded)}', label: 'Graded', tone: Tone.success),
               ],
             ),
             FilterPills(
@@ -109,25 +106,27 @@ class _SubmissionsTeacherScreenState extends State<SubmissionsTeacherScreen> wit
   }
 
   Widget _row(Json w) {
-    final student = asMap(w['student']);
     final group = _group(w);
     final submitted = parseTime(w['submitted_at']);
-    return RowTile(
-      leading: Avatar(name: student['name'], url: student['avatar_url'], size: 38),
-      title: textOr(student['name'], 'Student'),
+    return PersonTile(
+      asMap(w['student']),
       subtitle: group == _Filter.missing
           ? 'Not turned in'
-          : '${w['status'] == 'late' ? 'Late · ' : ''}${submitted == null ? 'Turned in' : momentText(submitted)}',
-      trailing: switch (group) {
-        _Filter.missing => const Pill('Missing', tone: Tone.danger),
-        _Filter.graded => Pill('${numberText(w['score'])}/${numberText(_assignment['points'])}', tone: Tone.success),
-        _ => const Pill('Needs grading'),
-      },
+          : joinText([
+              if (w['status'] == 'late') 'Late',
+              if (submitted == null) 'Turned in' else momentText(submitted),
+            ]),
+      end: WorkPill(
+        group == _Filter.toGrade ? 'to_grade' : w['status'],
+        score: w['score'],
+        points: _assignment['points'],
+      ),
       onTap: group == _Filter.missing ? null : () => _grade(w),
     );
   }
 }
 
+/// Closes with true after the grade is saved.
 class _GradeForm extends StatefulWidget {
   const _GradeForm({required this.work, required this.points});
 
@@ -141,7 +140,6 @@ class _GradeForm extends StatefulWidget {
 class _GradeFormState extends State<_GradeForm> with Busy {
   late final _score = TextEditingController(text: widget.work['score'] == null ? '' : numberText(widget.work['score']));
   late final _feedback = TextEditingController(text: textOr(widget.work['feedback']));
-  String? _problem;
 
   @override
   void dispose() {
@@ -150,40 +148,43 @@ class _GradeFormState extends State<_GradeForm> with Busy {
     super.dispose();
   }
 
+  /// Some phones have a comma on the number keyboard.
+  static num? _number(String text) => num.tryParse(text.trim().replaceAll(',', '.'));
+
+  String? _checkScore(String text) {
+    final score = _number(text);
+    return score == null || score < 0 || score > widget.points ? 'Enter a score from 0 to ${numberText(widget.points)}.' : null;
+  }
+
   Future<void> _save() async {
-    final score = num.tryParse(_score.text.trim().replaceAll(',', '.'));
-    if (score == null || score < 0 || score > widget.points) {
-      return setState(() => _problem = 'Enter a score from 0 to ${numberText(widget.points)}.');
-    }
-    setState(() => _problem = null);
-    try {
-      setState(() => busy = true);
-      await Api.instance.post('/submissions/${widget.work['id']}/grade', {'score': score, 'feedback': _feedback.text.trim()});
-      if (mounted) Navigator.pop(context, true);
-    } on Exception catch (e) {
-      // A message at the bottom of the page would be hidden behind this panel.
-      if (mounted) setState(() => _problem = describeError(e));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
+    final ok = await send(
+      () => Api.instance.post('/submissions/${widget.work['id']}/grade', {
+        'score': _number(_score.text),
+        'feedback': _feedback.text.trim(),
+      }),
+    );
+    if (ok && mounted) Navigator.pop(context, true);
   }
 
   @override
   Widget build(BuildContext context) {
+    final links = AttachedLinks.of(widget.work);
     final note = textOr(widget.work['note_to_teacher']);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SheetForm(
+      action: 'Save grade',
+      onSubmit: _save,
+      busy: busy,
+      problem: problem,
       children: [
-        AttachedLinks(fileUrl: widget.work['file_url'], linkUrl: widget.work['google_doc_url']),
-        if (note.isNotEmpty) ...[const SizedBox(height: 14), Note('Note from the student: $note')],
-        const SizedBox(height: 18),
+        if (!links.isEmpty) links,
+        if (note.isNotEmpty) QuoteBox(note, from: 'Note from the student'),
         AppField(
           controller: _score,
           label: 'Score out of ${numberText(widget.points)}',
           hint: '0–${numberText(widget.points)}',
+          check: _checkScore,
           keyboard: const TextInputType.numberWithOptions(decimal: true),
         ),
-        const SizedBox(height: 14),
         AppField(
           controller: _feedback,
           label: 'Feedback (optional)',
@@ -191,12 +192,6 @@ class _GradeFormState extends State<_GradeForm> with Busy {
           lines: 3,
           capitals: TextCapitalization.sentences,
         ),
-        if (_problem != null) ...[
-          const SizedBox(height: 12),
-          Text(_problem!, style: TextStyle(fontSize: 13, color: context.colors.danger)),
-        ],
-        const SizedBox(height: 18),
-        AppButton('Save grade', busy: busy, onPressed: _save),
       ],
     );
   }

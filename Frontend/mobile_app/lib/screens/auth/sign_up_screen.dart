@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 import '../settings/terms_privacy_screen.dart';
 import 'auth_page.dart';
@@ -31,17 +30,7 @@ class _SignUpScreenState extends State<SignUpScreen> with Busy {
   }
 
   Future<void> _signUp() async {
-    final problem = _name.text.trim().isEmpty
-        ? 'Enter your full name.'
-        : !_email.text.contains('@')
-            ? 'Enter your email address.'
-            : _password.text.length < 8
-                ? 'Use at least 8 characters for your password.'
-                : _password.text != _repeat.text
-                    ? "The two passwords don't match."
-                    : null;
-    if (problem != null) return showMessage(context, problem);
-    if (await run(
+    if (await send(
       () => Api.instance.signUp(name: _name.text.trim(), email: _email.text.trim(), password: _password.text),
     )) {
       TextInput.finishAutofillContext();
@@ -53,15 +42,14 @@ class _SignUpScreenState extends State<SignUpScreen> with Busy {
         role: 'Student',
         title: 'Create your account',
         message: 'Keep classes and coursework in one place.',
+        onSubmit: _signUp,
         bottom: [
           AuthLink(
             text: 'By creating an account you agree to the',
             link: 'Terms and Privacy Policy',
             onPressed: () => push(context, const TermsPrivacyScreen()),
           ),
-          const SizedBox(height: 4),
-          AppButton('Create account', busy: busy, onPressed: _signUp),
-          const SizedBox(height: 8),
+          FormActions(action: 'Create account', busy: busy, problem: problem),
           AuthLink(
             text: 'Already have an account?',
             link: 'Sign in',
@@ -73,37 +61,16 @@ class _SignUpScreenState extends State<SignUpScreen> with Busy {
             controller: _name,
             label: 'Full name',
             hint: 'e.g. Morgan Fisher',
+            check: need('Enter your full name.'),
             capitals: TextCapitalization.words,
             autofill: AutofillHints.name,
           ),
-          const SizedBox(height: 16),
-          AppField(
+          AppField.email(
             controller: _email,
-            label: 'Email address',
-            hint: 'you@school.edu',
-            keyboard: TextInputType.emailAddress,
+            check: need('Enter your email address.', and: checkEmail),
             autofill: AutofillHints.username,
           ),
-          const SizedBox(height: 16),
-          AppField(
-            controller: _password,
-            label: 'Password',
-            hint: 'Create a password',
-            password: true,
-            autofill: AutofillHints.newPassword,
-          ),
-          const SizedBox(height: 6),
-          const Note('Use at least 8 characters.'),
-          const SizedBox(height: 16),
-          AppField(
-            controller: _repeat,
-            label: 'Confirm password',
-            hint: 'Re-enter your password',
-            password: true,
-            autofill: AutofillHints.newPassword,
-            action: TextInputAction.done,
-            onSubmitted: _signUp,
-          ),
+          NewPasswordFields(password: _password, repeat: _repeat),
         ],
       );
 }

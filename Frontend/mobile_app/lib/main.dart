@@ -37,6 +37,7 @@ class _ClassMasterAppState extends State<ClassMasterApp> {
           return MaterialApp.router(
             title: 'ClassMaster',
             debugShowCheckedModeBanner: false,
+            scrollBehavior: const SteadyScrolling(),
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
             themeMode: switch (user?['appearance']) {

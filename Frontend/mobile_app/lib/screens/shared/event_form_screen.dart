@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 
 const eventTypes = {'class': 'Class', 'exam': 'Exam', 'meeting': 'Meeting', 'reminder': 'Reminder', 'other': 'Other'};
@@ -38,31 +37,15 @@ class _EventFormScreenState extends State<EventFormScreen> with Busy {
     super.dispose();
   }
 
-  Future<void> _pickDay() async {
-    final day = await showDatePicker(
-      context: context,
-      initialDate: _day,
-      firstDate: DateTime(DateTime.now().year - 1),
-      lastDate: DateTime(DateTime.now().year + 3),
-    );
-    if (day != null && mounted) setState(() => _day = day);
-  }
-
-  Future<void> _pickTime({required bool start}) async {
-    final minutes = clockMinutes(start ? _starts : _ends ?? _starts) ?? 9 * 60;
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60));
-    if (time == null || !mounted) return;
-    setState(() => start ? _starts = clockText(time.hour, time.minute) : _ends = clockText(time.hour, time.minute));
-  }
+  Future<DateTime?> _pickDay() => showDatePicker(
+        context: context,
+        initialDate: _day,
+        firstDate: DateTime(DateTime.now().year - 1),
+        lastDate: DateTime(DateTime.now().year + 3),
+      );
 
   Future<void> _save() async {
-    if (_title.text.trim().isEmpty) return showMessage(context, 'Enter a title.');
-    final starts = clockMinutes(_starts);
-    final ends = clockMinutes(_ends);
-    if (ends != null && (starts == null || ends <= starts)) {
-      return showMessage(context, 'The event must end after it starts.');
-    }
-    final ok = await run(
+    final ok = await send(
       () => Api.instance.post('/calendar-events', {
         'title': _title.text.trim(),
         'type': _type,
@@ -76,59 +59,49 @@ class _EventFormScreenState extends State<EventFormScreen> with Busy {
   }
 
   @override
-  Widget build(BuildContext context) => AppPage(
+  Widget build(BuildContext context) => FormPage(
         title: 'New Event',
-        bottom: AppButton('Save event', busy: busy, onPressed: _save),
+        action: 'Save event',
+        onSubmit: _save,
+        busy: busy,
+        problem: problem,
         children: [
           AppField(
             controller: _title,
             label: 'Title',
             hint: 'e.g. Parent-teacher meeting',
+            check: need('Enter a title.'),
             capitals: TextCapitalization.sentences,
-            action: TextInputAction.done,
+            last: true,
           ),
           FieldLabel(
             'Type',
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final type in eventTypes.entries)
-                  ChoicePill(type.value, selected: _type == type.key, onTap: () => setState(() => _type = type.key)),
-              ],
-            ),
+            child: ChoicePills(options: eventTypes, selected: {_type}, onTap: (type) => setState(() => _type = type)),
           ),
-          PickerField(label: 'Date', value: dayText(_day), onTap: _pickDay),
-          Row(
-            children: [
-              Expanded(
-                child: PickerField(
-                  label: 'Starts',
-                  value: _starts,
-                  hint: 'All day',
-                  onTap: () => _pickTime(start: true),
-                  onClear: () => setState(() => _starts = _ends = null),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: PickerField(
-                  label: 'Ends',
-                  value: _ends,
-                  hint: 'Optional',
-                  onTap: _starts == null ? null : () => _pickTime(start: false),
-                  onClear: () => setState(() => _ends = null),
-                ),
-              ),
-            ],
+          PickerField<DateTime>(
+            label: 'Date',
+            text: dayText(_day),
+            icon: Icons.calendar_today_outlined,
+            pick: _pickDay,
+            onPicked: (day) => setState(() => _day = day),
           ),
-          PickerField(
+          TimeRangeFields(
+            what: 'event',
+            starts: _starts,
+            ends: _ends,
+            startHint: 'All day',
+            endHint: 'Optional',
+            endOptional: true,
+            onChanged: (starts, ends) => setState(() {
+              _starts = starts;
+              _ends = ends;
+            }),
+          ),
+          ChoiceField(
             label: 'Repeat',
-            value: _repeats[_repeat],
-            onTap: () async {
-              final repeat = await choose(context, title: 'Repeat', options: _repeats, selected: _repeat);
-              if (repeat != null && mounted) setState(() => _repeat = repeat);
-            },
+            options: _repeats,
+            value: _repeat,
+            onChanged: (repeat) => setState(() => _repeat = repeat),
           ),
           const Note('Only you can see your events.'),
         ],

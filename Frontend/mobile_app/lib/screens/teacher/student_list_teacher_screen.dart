@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 import 'add_students_teacher_screen.dart';
 import 'student_detail_teacher_screen.dart';
@@ -27,32 +26,35 @@ class _StudentListTeacherScreenState extends State<StudentListTeacherScreen> wit
     return () => _students = asMaps(data['students']);
   }
 
-  static bool _needsAttention(Json s) => s['status'] == 'at_risk' || (asInt(s['missing_work']) ?? 0) > 0;
+  static bool _needsAttention(Json s) => s['status'] == 'at_risk' || StudentTile.missingWork(s) > 0;
 
   @override
   Widget build(BuildContext context) {
-    final attention = _students.where(_needsAttention).length;
     final shown = _students
-        .where((s) => (!_attentionOnly || _needsAttention(s)) && '${s['name']} ${s['student_code']}'.toLowerCase().contains(_search))
+        .where((s) => (!_attentionOnly || _needsAttention(s)) && matches(_search, [s['name'], s['student_code']]))
         .toList();
     return AppPage(
-      title: 'Students',
+      title: 'Student Directory',
+      subtitle: textOr(widget.schoolClass['name']),
       onRefresh: reload,
       fab: AppFab(
-        tooltip: 'Add students',
+        'Add students',
         onPressed: () => open<void>(AddStudentsTeacherScreen(schoolClass: widget.schoolClass)),
       ),
       children: content(() => [
             if (_students.isEmpty)
               const EmptyNote(
-                'Tap + to share the join code or invite students by email.',
+                'Share the join code or invite students by email.',
                 title: 'No students yet',
                 icon: Icons.people_outline,
               )
             else ...[
-              SearchField(hint: 'Search students', onChanged: (v) => setState(() => _search = v.toLowerCase())),
+              SearchField(hint: 'Search students', onChanged: (v) => setState(() => _search = v)),
               FilterPills(
-                options: {false: 'All students ${_students.length}', true: 'Needs attention $attention'},
+                options: {
+                  false: 'All ${_students.length}',
+                  true: 'Needs attention ${_students.where(_needsAttention).length}',
+                },
                 value: _attentionOnly,
                 onChanged: (v) => setState(() => _attentionOnly = v),
               ),
@@ -62,13 +64,9 @@ class _StudentListTeacherScreenState extends State<StudentListTeacherScreen> wit
                 ListCard(
                   children: [
                     for (final s in shown)
-                      RowTile(
-                        leading: Avatar(name: s['name'], url: s['avatar_url'], size: 38),
-                        title: textOr(s['name']),
-                        subtitle: (asInt(s['missing_work']) ?? 0) > 0
-                            ? 'Missing ${plural(asInt(s['missing_work'])!, 'assignment')}'
-                            : 'Grade ${percentText(s['average_grade'])} · Attendance ${percentText(s['attendance_rate'])}',
-                        subtitleColor: _needsAttention(s) ? context.colors.danger : null,
+                      StudentTile(
+                        s,
+                        detail: 'Grade ${percentText(s['average_grade'])} · Attendance ${percentText(s['attendance_rate'])}',
                         onTap: () => open<void>(
                           StudentDetailTeacherScreen(schoolClass: widget.schoolClass, studentId: asInt(s['id'])!),
                         ),

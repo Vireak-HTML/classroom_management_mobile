@@ -61,7 +61,6 @@ class _TermsPrivacyScreenState extends State<TermsPrivacyScreen> {
   @override
   Widget build(BuildContext context) => AppPage(
         title: 'Terms & Privacy',
-        trailing: const SizedBox(width: 40),
         children: [
           FilterPills(
             options: const {false: 'Terms of Service', true: 'Privacy Policy'},
@@ -72,16 +71,13 @@ class _TermsPrivacyScreenState extends State<TermsPrivacyScreen> {
             children: [
               for (final (i, (title, text)) in (_showPrivacy ? _privacy : _terms).indexed)
                 Padding(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(Space.l),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: Space.xs,
                     children: [
-                      Text(
-                        '${i + 1}. $title',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: context.colors.onSurface),
-                      ),
-                      const SizedBox(height: 6),
-                      SizedBox(width: double.infinity, child: Note(text)),
+                      CardTitle('${i + 1}. $title'),
+                      Note(text),
                     ],
                   ),
                 ),

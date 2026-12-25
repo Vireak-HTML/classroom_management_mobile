@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 import 'inbox_screen.dart';
 
@@ -103,75 +102,57 @@ class _ChatScreenState extends State<ChatScreen> with Loads, Busy {
     final isClass = widget.schoolClass != null || _conversation?['school_class_id'] != null;
     final person = widget.person ?? (_conversation == null ? const <String, dynamic>{} : otherPerson(_conversation!));
     final role = textOr(person['role']).replaceAll('_', ' ');
-    return Scaffold(
-      bottomNavigationBar: BottomArea(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: AppField(
-                controller: _text,
-                hint: 'Message',
-                capitals: TextCapitalization.sentences,
-                action: TextInputAction.send,
-                onSubmitted: _send,
-              ),
-            ),
-            const SizedBox(width: 10),
-            IconButton.filled(
-              tooltip: 'Send',
-              onPressed: busy ? null : _send, // also while messages load: the API finds the conversation
-              style: IconButton.styleFrom(fixedSize: const Size(48, 48), backgroundColor: c.primary, foregroundColor: Colors.white),
-              icon: busy
-                  ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.arrow_upward),
-            ),
-          ],
-        ),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                  child: Row(
-                    children: [
-                      const AppBackButton(),
-                      const SizedBox(width: 12),
-                      Avatar(name: _title, url: isClass ? null : person['avatar_url']),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: c.onSurface),
-                            ),
-                            if (!isClass && role.isNotEmpty) Note(role[0].toUpperCase() + role.substring(1)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(child: _list(isClass)),
-              ],
+    return PageFrame(
+      barHeight: 68,
+      centerTitle: false,
+      title: Row(
+        spacing: Space.m,
+        children: [
+          Avatar(name: _title, url: isClass ? null : person['avatar_url']),
+          Expanded(
+            child: PageTitle(
+              _title,
+              subtitle: isClass || role.isEmpty ? '' : role[0].toUpperCase() + role.substring(1),
             ),
           ),
-        ),
+        ],
       ),
+      bottom: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        spacing: Space.s,
+        children: [
+          Expanded(
+            child: AppField(
+              controller: _text,
+              hint: 'Message',
+              maxLines: 5, // a long message stays readable while it is written
+              capitals: TextCapitalization.sentences,
+              action: TextInputAction.send,
+              onSubmitted: _send,
+            ),
+          ),
+          IconButton.filled(
+            tooltip: 'Send',
+            onPressed: busy ? null : _send, // also while messages load: the API finds the conversation
+            style: IconButton.styleFrom(
+              fixedSize: const Size.square(48),
+              backgroundColor: c.primary,
+              foregroundColor: Colors.white,
+            ),
+            icon: busy
+                ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.arrow_upward),
+          ),
+        ],
+      ),
+      body: _list(isClass),
     );
   }
 
   Widget _list(bool isClass) {
     if (!loaded || _messages.isEmpty) {
       return ListView(
+        padding: const EdgeInsets.all(Space.l),
         children: content(() => [
               EmptyNote(
                 isClass ? 'Everyone in the class gets your message.' : 'Say hello.',
@@ -184,7 +165,7 @@ class _ChatScreenState extends State<ChatScreen> with Loads, Busy {
     // Starts at the newest message and stays there while new ones arrive.
     return ListView.builder(
       reverse: true,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.s),
       itemCount: _messages.length,
       itemBuilder: (context, i) {
         final index = _messages.length - 1 - i;
@@ -220,12 +201,12 @@ class _Bubble extends StatelessWidget {
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
-        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width.clamp(0, 480) * 0.76),
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width.clamp(0, maxPageWidth) * 0.76),
         margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: 10),
         decoration: BoxDecoration(
           color: mine ? c.primary : c.card,
-          borderRadius: BorderRadius.circular(16).copyWith(
+          borderRadius: BorderRadius.circular(Corner.m).copyWith(
             bottomRight: mine ? const Radius.circular(4) : null,
             bottomLeft: mine ? null : const Radius.circular(4),
           ),
@@ -236,18 +217,16 @@ class _Bubble extends StatelessWidget {
             if (showSender && !mine) ...[
               Text(
                 textOr(asMap(message['sender'])['name']),
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.primaryText),
+                style: context.text.labelMedium!.copyWith(color: c.primaryText),
               ),
-              const SizedBox(height: 3),
             ],
             SelectableText(
               textOr(message['body']),
-              style: TextStyle(fontSize: 15, height: 1.35, color: mine ? Colors.white : c.onSurface),
+              style: context.text.bodyLarge!.copyWith(color: mine ? Colors.white : null),
             ),
-            const SizedBox(height: 4),
             Text(
               clockText(at.hour, at.minute),
-              style: TextStyle(fontSize: 11, color: mine ? Colors.white70 : c.onSurfaceVariant),
+              style: context.text.bodySmall!.copyWith(color: mine ? Colors.white : c.onSurfaceVariant),
             ),
           ],
         ),

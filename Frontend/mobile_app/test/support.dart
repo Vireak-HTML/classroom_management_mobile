@@ -42,6 +42,7 @@ class FakeApi {
         }
         final answer = answers[key];
         final value = answer is Function ? answer(body) : answer;
+        if (value is http.Response) return value;
         if (value is int) return http.Response('{"message":"Error $value"}', value);
         return http.Response.bytes(utf8.encode(jsonEncode(value)), 200, headers: {'content-type': 'application/json'});
       });
@@ -83,7 +84,14 @@ Future<FakeApi> startApp(
   FlutterSecureStorage.setMockInitialValues(user == null ? {} : {'classmaster.token': 'saved'});
   Files.instance = FakeFiles();
 
-  final fake = FakeApi({'GET /auth/me': user, 'POST /auth/logout': {}, ...answers});
+  final fake = FakeApi({
+    'GET /auth/me': user,
+    'POST /auth/logout': {},
+    // Every signed-in start counts what is unread, for the Inbox tab.
+    'GET /conversations': <Object>[],
+    'GET /notifications': <Object>[],
+    ...answers,
+  });
   Api.instance
     ..user = null
     ..ready = false

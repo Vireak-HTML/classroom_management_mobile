@@ -12,6 +12,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.onSurface,
     required this.onSurfaceVariant,
     required this.border,
+    required this.fieldBorder,
     required this.success,
     required this.successContainer,
     required this.warningAccent,
@@ -33,8 +34,9 @@ class AppColors extends ThemeExtension<AppColors> {
     onSurface: Color(0xFF0B1C30),
     onSurfaceVariant: Color(0xFF424656),
     border: Color(0xFFD0D6E2),
+    fieldBorder: Color(0xFF7C8AA0),
     success: Color(0xFF007432),
-    successContainer: Color(0xFF6BFF8F),
+    successContainer: Color(0xFFDCFCE7),
     warningAccent: Color(0xFFB45309),
     warning: Color(0xFF7F4F00),
     warningContainer: Color(0xFFFFE2B8),
@@ -54,6 +56,7 @@ class AppColors extends ThemeExtension<AppColors> {
     onSurface: Color(0xFFE8ECF5),
     onSurfaceVariant: Color(0xFFABB3C5),
     border: Color(0xFF3A4458),
+    fieldBorder: Color(0xFF7A859C),
     success: Color(0xFF7FE3A0),
     successContainer: Color(0xFF123D25),
     warningAccent: Color(0xFFE39A4B),
@@ -76,6 +79,9 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color onSurface;
   final Color onSurfaceVariant;
   final Color border;
+
+  /// Around something to type in or choose from: 3:1 against what is behind it, so it can be seen.
+  final Color fieldBorder;
   final Color success;
   final Color successContainer;
   final Color warningAccent;
@@ -94,6 +100,9 @@ class AppColors extends ThemeExtension<AppColors> {
   AppColors lerp(AppColors? other, double t) => t < 0.5 ? this : other ?? this;
 }
 
-extension AppColorsContext on BuildContext {
+extension AppThemeContext on BuildContext {
   AppColors get colors => Theme.of(this).extension<AppColors>()!;
+
+  /// The text sizes of the app, listed in app_theme.dart.
+  TextTheme get text => Theme.of(this).textTheme;
 }

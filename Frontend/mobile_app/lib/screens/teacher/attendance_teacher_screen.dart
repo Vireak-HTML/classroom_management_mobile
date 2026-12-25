@@ -2,12 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 
-const _statuses = ['present', 'late', 'absent'];
-const _labels = {'present': 'Present', 'late': 'Late', 'absent': 'Absent'};
-const _tones = {'present': Tone.success, 'late': Tone.warning, 'absent': Tone.danger};
+const _statuses = {
+  'present': ('Present', Tone.success),
+  'late': ('Late', Tone.warning),
+  'absent': ('Absent', Tone.danger),
+};
 
 /// Marks one day. Everybody starts as present, so only the exceptions need a tap.
 class AttendanceTeacherScreen extends StatefulWidget {
@@ -24,7 +25,9 @@ class _AttendanceTeacherScreenState extends State<AttendanceTeacherScreen> with 
   List<Json> _students = [];
   Map<int, String> _marks = {};
   bool _alreadyTaken = false;
-  bool _submitted = false;
+
+  /// Whether there are marks that aren't saved yet.
+  bool _changed = false;
   String _search = '';
 
   String get _path => '/classes/${widget.schoolClass['id']}';
@@ -41,18 +44,31 @@ class _AttendanceTeacherScreenState extends State<AttendanceTeacherScreen> with 
       _students = students;
       _alreadyTaken = records.isNotEmpty;
       _marks = {for (final s in students) asInt(s['id'])!: records[asInt(s['id'])] ?? 'present'};
+      _changed = false;
     };
   }
 
   Future<void> _pickDay() async {
     final now = DateTime.now();
     final day = await showDatePicker(context: context, initialDate: _day, firstDate: DateTime(now.year - 1), lastDate: now);
-    if (day == null || !mounted) return;
+    if (day == null || !mounted || isSameDay(day, _day)) return;
+    if (_changed && !await confirmDiscard(context) || !mounted) return;
     setState(() {
       _day = day;
       loaded = false;
     });
     await reload();
+  }
+
+  void _mark(int student, String status) => setState(() {
+        _marks[student] = status;
+        _changed = true;
+      });
+
+  /// A tap on a student goes on to the next answer.
+  void _markNext(int student) {
+    final all = _statuses.keys.toList();
+    _mark(student, all[(all.indexOf(_marks[student]!) + 1) % all.length]);
   }
 
   Future<void> _submit() async {
@@ -62,92 +78,63 @@ class _AttendanceTeacherScreenState extends State<AttendanceTeacherScreen> with 
         'records': [for (final e in _marks.entries) {'student_id': e.key, 'status': e.value}],
       }),
     );
-    if (ok && mounted) setState(() => _submitted = _alreadyTaken = true);
+    if (ok && mounted) popWith(context, _alreadyTaken ? 'Attendance updated.' : 'Attendance submitted.');
   }
-
-  Widget _counts() => EvenRow(
-        children: [
-          for (final status in _statuses)
-            StatTile(value: '${_marks.values.where((m) => m == status).length}', label: _labels[status]!, tone: _tones[status]),
-        ],
-      );
 
   @override
   Widget build(BuildContext context) {
-    final day = '${dayText(_day)}, ${_day.year}';
-    if (_submitted) {
-      return AppPage(
+    final shown = _students.where((s) => matches(_search, [s['name'], s['student_code']])).toList();
+    return LeaveGuard(
+      active: _changed,
+      // Can't be pulled down, because that would drop marks that aren't saved yet.
+      child: AppPage(
         title: 'Attendance',
-        bottom: Row(
-          children: [
-            Expanded(
-              child: AppButton('Edit attendance', secondary: true, onPressed: () => setState(() => _submitted = false)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: AppButton('Back to class', onPressed: () => Navigator.pop(context))),
-          ],
-        ),
+        subtitle: textOr(widget.schoolClass['name']),
+        bottom: loaded && _students.isNotEmpty
+            ? AppButton(_alreadyTaken ? 'Update attendance' : 'Submit attendance', busy: busy, onPressed: _submit)
+            : null,
         children: [
-          const SizedBox(height: 80),
-          EmptyNote(
-            '${widget.schoolClass['name']} · $day',
-            title: 'Attendance submitted',
-            icon: Icons.check,
+          SectionTitle(
+            isSameDay(_day, DateTime.now()) ? 'Today' : dayText(_day),
+            subtitle: isSameDay(_day, DateTime.now()) ? dayText(_day) : null,
+            action: LinkButton('Change day', icon: Icons.calendar_today_outlined, onPressed: _pickDay),
           ),
-          _counts(),
-        ],
-      );
-    }
-
-    final search = _search.toLowerCase();
-    final shown = _students.where((s) => '${s['name']} ${s['student_code']}'.toLowerCase().contains(search)).toList();
-    return AppPage(
-      title: 'Attendance',
-      onRefresh: null, // a pull-down would drop marks that aren't saved yet
-      bottom: loaded && _students.isNotEmpty
-          ? AppButton(_alreadyTaken ? 'Update attendance' : 'Submit attendance', busy: busy, onPressed: _submit)
-          : null,
-      children: [
-        SectionTitle(
-          isSameDay(_day, DateTime.now()) ? "Today's attendance" : 'Attendance',
-          action: ActionChip(
-            label: Text(day),
-            tooltip: 'Choose another day',
-            onPressed: _pickDay,
-            side: BorderSide.none,
-            shape: const StadiumBorder(),
-            backgroundColor: context.colors.primaryContainer,
-            labelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: context.colors.primaryText),
-          ),
-        ),
-        ...content(() => [
-              if (_students.isEmpty)
-                const EmptyNote('Add students to this class first.', title: 'No students yet', icon: Icons.people_outline)
-              else ...[
-                _counts(),
-                SearchField(hint: 'Find a student', onChanged: (v) => setState(() => _search = v)),
-                const Note('Tap a student to switch between present, late and absent.'),
-                if (shown.isEmpty)
-                  const Note('No student matches your search.', center: true)
-                else
-                  ListCard(
+          ...content(() => [
+                if (_students.isEmpty)
+                  const EmptyNote('Add students to this class first.', title: 'No students yet', icon: Icons.people_outline)
+                else ...[
+                  EvenRow(
                     children: [
-                      for (final s in shown)
-                        RowTile(
-                          leading: Avatar(name: s['name'], url: s['avatar_url'], size: 38),
-                          title: textOr(s['name']),
-                          subtitle: 'ID: ${textOr(s['student_code'], '–')}',
-                          trailing: Pill(_labels[_marks[asInt(s['id'])]]!, tone: _tones[_marks[asInt(s['id'])]]!),
-                          onTap: () => setState(() {
-                            final id = asInt(s['id'])!;
-                            _marks[id] = _statuses[(_statuses.indexOf(_marks[id]!) + 1) % _statuses.length];
-                          }),
+                      for (final MapEntry(key: status, value: (label, tone)) in _statuses.entries)
+                        StatTile(
+                          value: '${_marks.values.where((m) => m == status).length}',
+                          label: label,
+                          tone: tone,
+                          filled: true,
                         ),
                     ],
                   ),
-              ],
-            ]),
-      ],
+                  SearchField(hint: 'Find a student', onChanged: (v) => setState(() => _search = v)),
+                  if (shown.isEmpty)
+                    const Note('No student matches.', center: true)
+                  else
+                    ListCard(children: [for (final s in shown) _row(s, asInt(s['id'])!)]),
+                ],
+              ]),
+        ],
+      ),
     );
   }
+
+  Widget _row(Json student, int id) => PersonTile(
+        student,
+        subtitle: StudentTile.idText(student),
+        end: LetterChoice(
+          about: textOr(student['name'], 'Student'),
+          options: _statuses,
+          value: _marks[id]!,
+          onChanged: (status) => _mark(id, status),
+        ),
+        onTap: () => _markNext(id),
+      );
 }

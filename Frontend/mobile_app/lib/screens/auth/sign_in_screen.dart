@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
-import '../../widgets/loads.dart';
 import '../../widgets/ui.dart';
 import 'auth_page.dart';
 
@@ -29,61 +28,52 @@ class _SignInScreenState extends State<SignInScreen> with Busy {
   }
 
   Future<void> _signIn() async {
-    final name = _name.text.trim();
-    if (name.isEmpty || _password.text.isEmpty) {
-      return showMessage(context, 'Enter your ${widget.teacher ? 'email' : 'email or student number'} and password.');
-    }
     // The router opens the right tabs as soon as this succeeds.
-    if (await run(() => Api.instance.signIn(name, _password.text))) TextInput.finishAutofillContext();
+    if (await send(() => Api.instance.signIn(_name.text.trim(), _password.text))) TextInput.finishAutofillContext();
   }
 
   @override
   Widget build(BuildContext context) {
-    final role = widget.teacher ? 'teacher' : 'student';
-    final notice = Api.instance.notice;
+    final teacher = widget.teacher;
     return AuthPage(
-      role: role,
+      role: teacher ? 'Teacher' : 'Student',
       title: 'Welcome back',
-      message: 'Sign in to keep your ${widget.teacher ? 'classroom moving' : 'learning on track'}.',
+      message: 'Sign in to keep your ${teacher ? 'classroom moving' : 'learning on track'}.',
+      onSubmit: _signIn,
       bottom: [
-        AppButton('Sign in', busy: busy, onPressed: _signIn),
-        const SizedBox(height: 8),
-        if (widget.teacher)
+        // Why the last session ended, until there is something newer to say.
+        FormActions(action: 'Sign in', busy: busy, problem: problem, notice: Api.instance.notice),
+        if (teacher)
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Note('No account yet? Ask your school to invite you.', center: true),
+            padding: EdgeInsets.symmetric(vertical: Space.s),
+            child: Note('No account yet? Your school makes one for you.', center: true),
           )
         else
           AuthLink(text: 'New to ClassMaster?', link: 'Sign up', onPressed: () => context.go('/auth/student/sign-up')),
       ],
       children: [
-        if (notice != null) ...[
-          AppCard(
-            color: context.colors.warningContainer,
-            child: Text(notice, style: TextStyle(fontSize: 14, color: context.colors.warning)),
-          ),
-          const SizedBox(height: 20),
-        ],
         AppField(
           controller: _name,
-          label: widget.teacher ? 'Email address' : 'Email or student number',
+          label: teacher ? 'Email address' : 'Email or student number',
           hint: 'you@school.edu',
+          check: need('Enter your ${teacher ? 'email address' : 'email or student number'}.'),
           keyboard: TextInputType.emailAddress,
           autofill: AutofillHints.username,
         ),
-        const SizedBox(height: 18),
         AppField(
           controller: _password,
           label: 'Password',
-          hint: 'Enter your password',
+          check: need('Enter your password.'),
           password: true,
           autofill: AutofillHints.password,
-          action: TextInputAction.done,
-          onSubmitted: _signIn,
+          last: true,
         ),
         Align(
           alignment: Alignment.centerRight,
-          child: LinkButton('Forgot password?', onPressed: () => context.go('/auth/$role/forgot-password')),
+          child: LinkButton(
+            'Forgot password?',
+            onPressed: () => context.go('/auth/${teacher ? 'teacher' : 'student'}/forgot-password'),
+          ),
         ),
       ],
     );
