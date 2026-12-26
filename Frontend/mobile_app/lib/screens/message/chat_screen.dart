@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -55,8 +56,14 @@ class _ChatScreenState extends State<ChatScreen> with Loads, Busy {
     final conversation = _conversation ?? await _find();
     if (conversation == null) return () {};
     final path = '/conversations/${conversation['id']}';
-    final messages = asMaps(await Api.instance.get('$path/messages'));
-    if (messages.length > _messages.length) await Api.instance.post('$path/read');
+    // Only what is new. The last few are asked for again, because of two messages sent at the same
+    // moment the older one can arrive last.
+    final after = _messages.isEmpty ? null : asInt(_messages[max(0, _messages.length - 5)]['id'])! - 1;
+    final known = {for (final m in _messages) m['id']};
+    final found = asMaps(await Api.instance.get('$path/messages', {'after': after}));
+    final fresh = found.where((m) => !known.contains(m['id'])).toList();
+    if (fresh.isNotEmpty) await Api.instance.post('$path/read');
+    final messages = [..._messages, ...fresh]..sort((a, b) => asInt(a['id'])!.compareTo(asInt(b['id'])!));
     return () {
       _conversation = conversation;
       _messages = messages;

@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Notifications\SupportRequest;
 use App\Services\Notifier;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -30,7 +31,7 @@ class ChatAndNotificationController extends Controller
     {
         $userId = $request->user()->id;
         $conversations = Conversation::whereHas('participants', fn ($q) => $q->where('users.id', $userId))
-            ->with(['participants:users.id,name,avatar_url,role', 'messages' => fn ($q) => $q->latest()->limit(1)])
+            ->with(['participants:users.id,name,avatar_url,role', 'messages' => $this->newest(...)])
             ->withCount(['messages as unread_count' => fn ($q) => $q
                 ->where('sender_id', '!=', $userId)
                 ->whereNotExists(fn ($read) => $read->from('conversation_participants')
@@ -87,7 +88,13 @@ class ChatAndNotificationController extends Controller
 
         $conversation->touch();
 
-        return response()->json($conversation->load(['participants:users.id,name,avatar_url,role', 'messages']), 201);
+        return response()->json($conversation->load(['participants:users.id,name,avatar_url,role', 'messages' => $this->newest(...)]), 201);
+    }
+
+    /** Only the last message, which is what the inbox shows of a conversation. */
+    private function newest(Relation $messages): void
+    {
+        $messages->latest()->latest('id')->limit(1);
     }
 
     /** The people someone may start a conversation with. */
@@ -136,10 +143,14 @@ class ChatAndNotificationController extends Controller
     public function messages(Request $request, Conversation $conversation): JsonResponse
     {
         $this->authorizeParticipant($request, $conversation);
+        $after = $request->validate(['after' => ['nullable', 'integer', 'min:0']])['after'] ?? null;
+        $messages = $conversation->messages()->with('sender:id,name,avatar_url,role')->take(500);
 
-        // The app asks every few seconds, so an old conversation must not get heavier forever.
-        return response()->json($conversation->messages()->with('sender:id,name,avatar_url,role')
-            ->latest()->latest('id')->take(500)->get()->reverse()->values());
+        // An open chat asks every few seconds, and only for what came after a message it already has.
+        // The oldest of those come first, so after a long break nothing in between is skipped.
+        return response()->json($after === null
+            ? $messages->latest()->latest('id')->get()->reverse()->values()
+            : $messages->where('id', '>', $after)->orderBy('id')->get());
     }
 
     public function sendMessage(Request $request, Conversation $conversation): JsonResponse

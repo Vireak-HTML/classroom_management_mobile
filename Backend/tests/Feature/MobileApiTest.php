@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\ConversationParticipant;
 use App\Models\CourseMaterial;
 use App\Models\HelpArticle;
+use App\Models\Message;
 use App\Models\SchoolClass;
 use App\Models\Submission;
 use App\Models\SupportTicket;
@@ -346,7 +347,8 @@ class MobileApiTest extends TestCase
         $this->getJson('/api/v1/conversations')->assertJsonPath('0.unread_count', 0); // own messages are not unread
         $this->as($this->student)->getJson('/api/v1/conversations')->assertJsonPath('0.unread_count', 1);
         $direct = $this->postJson('/api/v1/conversations', ['recipient_id' => $this->teacher->id, 'body' => 'Can I resubmit?'])->assertCreated()->json('id');
-        $this->postJson('/api/v1/conversations', ['recipient_id' => $this->teacher->id, 'body' => 'Hello?'])->assertJsonPath('id', $direct)->assertJsonCount(2, 'messages');
+        $this->postJson('/api/v1/conversations', ['recipient_id' => $this->teacher->id, 'body' => 'Hello?'])->assertJsonPath('id', $direct)
+            ->assertJsonCount(1, 'messages')->assertJsonPath('messages.0.body', 'Hello?'); // the last one, however long the conversation is
         $stranger = User::factory()->create(['role' => 'teacher']);
         $this->postJson('/api/v1/conversations', ['recipient_id' => $stranger->id, 'body' => 'Hi'])->assertForbidden();
         $this->postJson('/api/v1/conversations', ['body' => 'nobody'])->assertStatus(422);
@@ -589,6 +591,40 @@ class MobileApiTest extends TestCase
         $this->as($this->classmate)->getJson("$url/messages")->assertForbidden();
         $this->postJson("$url/messages", ['body' => 'Hi'])->assertForbidden();
         $this->postJson("$url/read")->assertForbidden();
+    }
+
+    public function test_an_open_chat_asks_only_for_what_is_new(): void
+    {
+        $id = $this->as($this->teacher)->postJson('/api/v1/conversations', ['recipient_id' => $this->student->id, 'body' => 'one'])->assertCreated()->json('id');
+        $url = "/api/v1/conversations/$id/messages";
+        [$two] = array_map(fn (string $body) => $this->postJson($url, ['body' => $body])->assertCreated()->json('id'), ['two', 'three', 'four']);
+        // Another conversation never shows up, although its messages are newer.
+        $this->postJson('/api/v1/conversations', ['recipient_id' => $this->classmate->id, 'body' => 'for Chloe'])->assertCreated();
+
+        $bodies = fn (string $query) => $this->getJson($url.$query)->assertOk()->json('*.body');
+        $this->as($this->student);
+        $this->assertSame(['one', 'two', 'three', 'four'], $bodies(''));
+        $this->assertSame(['three', 'four'], $bodies("?after=$two"));
+        $this->assertSame([], $bodies('?after=999999'));
+        $this->getJson("$url?after=$two")->assertJsonPath('0.sender.name', 'Ms. Frizzle')->assertJsonMissingPath('0.sender.email');
+
+        $this->getJson("$url?after=soon")->assertStatus(422);
+        $this->getJson("$url?after[]=1")->assertStatus(422);
+        $this->as($this->classmate)->getJson("$url?after=0")->assertForbidden();
+    }
+
+    public function test_after_a_long_break_the_messages_come_in_parts_without_a_gap(): void
+    {
+        $id = $this->as($this->teacher)->postJson('/api/v1/conversations', ['recipient_id' => $this->student->id, 'body' => 'first'])->assertCreated()->json('id');
+        $first = Message::where('conversation_id', $id)->value('id');
+        Message::insert(array_map(fn (int $n) => [
+            'conversation_id' => $id, 'sender_id' => $this->teacher->id, 'body' => "$n", 'created_at' => now(), 'updated_at' => now(),
+        ], range(1, 501)));
+
+        $part = $this->as($this->student)->getJson("/api/v1/conversations/$id/messages?after=$first")->assertOk()
+            ->assertJsonCount(500)->assertJsonPath('0.body', '1')->json();
+        $this->getJson("/api/v1/conversations/$id/messages?after={$part[499]['id']}")->assertJsonCount(1)->assertJsonPath('0.body', '501');
+        $this->getJson("/api/v1/conversations/$id/messages")->assertJsonCount(500)->assertJsonPath('499.body', '501');
     }
 
     public function test_notifications_are_private(): void

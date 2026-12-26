@@ -56,6 +56,32 @@ void main() {
     expect(api.unknown, isEmpty);
   });
 
+  testWidgets('an open chat only asks for new messages and keeps the earlier ones', (tester) async {
+    Map<String, Object?> message(int id) =>
+        {'id': id, 'sender_id': 2, 'body': 'Message $id', 'created_at': fromNow(Duration.zero), 'sender': {'id': 2, 'name': 'Avery Anderson'}};
+    const call = 'GET /conversations/5/messages';
+    final api = await startApp(tester, user: teacher, answers: {..._answers(), call: [for (var id = 1; id <= 7; id++) message(id)]}, size: const Size(360, 1200));
+    await tapText(tester, 'Inbox');
+    await tapText(tester, 'Avery Anderson');
+    expect(api.bodyOf(call), isEmpty); // the first time everything
+    int reads() => api.calls.where((c) => c.$1 == 'POST /conversations/5/read').length;
+    expect(reads(), 1);
+
+    // Message 8 was written before 9 but arrives after it.
+    for (final (answer, after) in [([3, 4, 5, 6, 7, 9], '2'), ([4, 5, 6, 7, 8, 9], '3'), ([5, 6, 7, 8, 9], '4')]) {
+      api.answers[call] = [for (final id in answer) message(id)];
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(api.bodyOf(call), {'after': after});
+    }
+    expect(reads(), 3); // nothing was new the last time
+    double top(int id) => tester.getTopLeft(find.text('Message $id')).dy;
+    for (var id = 1; id < 9; id++) {
+      expect(top(id), lessThan(top(id + 1)));
+    }
+    expect(api.unknown, isEmpty);
+  });
+
   testWidgets('a message can be sent before the earlier ones have loaded', (tester) async {
     final api = await startApp(tester, user: teacher, answers: {..._answers(), 'GET /conversations/5/messages': 500});
     await tapText(tester, 'Inbox');

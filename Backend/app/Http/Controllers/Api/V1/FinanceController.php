@@ -8,6 +8,7 @@ use App\Models\Expense;
 use App\Models\FeeInvoice;
 use App\Models\FeePayment;
 use App\Models\User;
+use App\Services\SchoolMetrics;
 use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,43 +16,47 @@ use Illuminate\Support\Facades\DB;
 
 class FinanceController extends Controller
 {
+    public function __construct(private SchoolMetrics $metrics) {}
+
     public function summary(Request $request): JsonResponse
     {
         $branchId = $this->branchFilter($request);
 
-        $invoices = FeeInvoice::when($branchId, fn ($q) => $q->where('branch_id', $branchId))->get();
-        $collected = (float) $invoices->sum('paid_amount');
-        $totalBilled = (float) $invoices->sum('amount');
-        $outstanding = max(0.0, $totalBilled - $collected);
-        $collectionRate = $totalBilled > 0 ? round(($collected / $totalBilled) * 100, 1) : 0.0;
+        // Added up by the database, because a school has thousands of invoices after a few years.
+        $perBranch = FeeInvoice::when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->groupBy('branch_id')
+            ->selectRaw('branch_id, SUM(amount) AS billed, SUM(paid_amount) AS paid')
+            ->selectRaw('SUM(CASE WHEN due_date < ? AND paid_amount < amount THEN amount - paid_amount ELSE 0 END) AS overdue', [SchoolTime::today()])
+            ->toBase()->get()->keyBy('branch_id');
+        $totals = $this->totals($perBranch->sum('billed'), $perBranch->sum('paid'));
         $expenses = (float) Expense::when($branchId, fn ($q) => $q->where('branch_id', $branchId))->sum('amount');
 
         $byBranch = Branch::when($branchId, fn ($q) => $q->where('id', $branchId))
-            ->with('feeInvoices')
-            ->get()
-            ->map(function (Branch $branch) {
-                $billed = (float) $branch->feeInvoices->sum('amount');
-                $paid = (float) $branch->feeInvoices->sum('paid_amount');
-                $overdue = $branch->feeInvoices->filter(fn ($i) => $i->due_date->toDateString() < SchoolTime::today() && $i->paid_amount < $i->amount);
-
-                return [
-                    'branch_id' => $branch->id,
-                    'branch' => $branch->name,
-                    'collected' => $paid,
-                    'outstanding' => max(0.0, $billed - $paid),
-                    'overdue' => round($overdue->sum(fn ($i) => $i->amount - $i->paid_amount), 2),
-                    'collection_rate' => $billed > 0 ? round(($paid / $billed) * 100, 1) : 0.0,
-                ];
-            });
+            ->get(['id', 'name'])
+            ->map(fn (Branch $branch) => [
+                'branch_id' => $branch->id,
+                'branch' => $branch->name,
+                ...$this->totals($perBranch[$branch->id]->billed ?? 0, $perBranch[$branch->id]->paid ?? 0),
+                'overdue' => round((float) ($perBranch[$branch->id]->overdue ?? 0), 2),
+            ]);
 
         return response()->json([
-            'fees_collected' => $collected,
-            'outstanding' => $outstanding,
-            'collection_rate' => $collectionRate,
+            'fees_collected' => $totals['collected'],
+            'outstanding' => $totals['outstanding'],
+            'collection_rate' => $totals['collection_rate'],
             'expenses' => $expenses,
             'by_branch' => $byBranch,
             'monthly_collected' => $this->monthlyCollected($branchId),
         ]);
+    }
+
+    private function totals(float $billed, float $paid): array
+    {
+        return [
+            'collected' => round($paid, 2),
+            'outstanding' => max(0.0, round($billed - $paid, 2)),
+            'collection_rate' => $this->metrics->percent($paid, $billed), // null without anything billed, which isn't 0%
+        ];
     }
 
     /** Branch › Finance tab. */
@@ -59,17 +64,16 @@ class FinanceController extends Controller
     {
         $this->authorizeBranch($request, $branch->id);
 
-        $invoices = $branch->feeInvoices()->with('student:id,grade_level')->get();
-        $totals = fn ($rows) => [
-            'collected' => (float) $rows->sum('paid_amount'),
-            'outstanding' => round($rows->sum('amount') - $rows->sum('paid_amount'), 2),
-            'collection_rate' => $rows->sum('amount') > 0 ? round($rows->sum('paid_amount') / $rows->sum('amount') * 100, 1) : null,
-        ];
+        $perGrade = $branch->feeInvoices()
+            ->join('users', 'users.id', '=', 'fee_invoices.student_id')
+            ->groupBy('users.grade_level')
+            ->selectRaw('users.grade_level, SUM(fee_invoices.amount) AS billed, SUM(fee_invoices.paid_amount) AS paid')
+            ->toBase()->get();
 
         return response()->json([
-            ...$totals($invoices),
-            'by_grade_level' => $invoices->groupBy(fn ($i) => $i->student?->grade_level ?? 'Not set')
-                ->map(fn ($rows, $grade) => ['grade_level' => $grade, ...$totals($rows)])
+            ...$this->totals($perGrade->sum('billed'), $perGrade->sum('paid')),
+            'by_grade_level' => $perGrade
+                ->map(fn ($row) => ['grade_level' => $row->grade_level ?? 'Not set', ...$this->totals($row->billed, $row->paid)])
                 ->sortBy('grade_level', SORT_NATURAL)->values(),
             'monthly_collected' => $this->monthlyCollected($branch->id),
         ]);
@@ -106,17 +110,15 @@ class FinanceController extends Controller
     /** Payments received in each of the last six months, oldest first. */
     private function monthlyCollected(?int $branchId): array
     {
-        $start = now()->startOfMonth()->subMonths(5);
-        $payments = FeePayment::where('paid_at', '>=', $start)
-            ->when($branchId, fn ($q) => $q->whereHas('invoice', fn ($i) => $i->where('branch_id', $branchId)))
-            ->get(['amount', 'paid_at'])
-            ->groupBy(fn ($p) => $p->paid_at->format('Y-m'));
+        $months = collect(range(5, 0))->map(fn (int $ago) => now()->startOfMonth()->subMonths($ago));
+        $query = FeePayment::where('paid_at', '>=', $months[0])
+            ->when($branchId, fn ($q) => $q->whereHas('invoice', fn ($i) => $i->where('branch_id', $branchId)));
+        foreach ($months as $i => $start) {
+            $query->selectRaw("SUM(CASE WHEN paid_at >= ? AND paid_at < ? THEN amount ELSE 0 END) AS month_$i", [$start, $start->copy()->addMonth()]);
+        }
+        $sums = $query->toBase()->first();
 
-        return collect(range(0, 5))->map(function ($offset) use ($start, $payments) {
-            $month = $start->copy()->addMonths($offset)->format('Y-m');
-
-            return ['month' => $month, 'collected' => round((float) $payments->get($month, collect())->sum('amount'), 2)];
-        })->all();
+        return $months->map(fn ($start, $i) => ['month' => $start->format('Y-m'), 'collected' => round((float) $sums->{"month_$i"}, 2)])->all();
     }
 
     public function storeInvoice(Request $request): JsonResponse
