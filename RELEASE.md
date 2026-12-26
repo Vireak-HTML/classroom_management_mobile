@@ -31,7 +31,7 @@ With `UPLOADS_LINK_HOURS=6` a link to an uploaded file works for 6 to 12 hours. 
 works for ever. Do this in order, because files can't be opened when the bucket is private too early:
 
 1. Set `UPLOADS_LINK_HOURS` to 6 on Render and wait for the deploy.
-2. Open a picture and a file in the app and in the portal. Their links now contain `X-Amz-Signature`.
+2. Open a profile picture and a file of a class in the mobile app. The portal shows neither.
 3. Supabase › Storage › `uploads` › Edit bucket: switch off "Public bucket". Open both again.
 
 To go back, make the bucket public first, and then set `UPLOADS_LINK_HOURS` to 0.
