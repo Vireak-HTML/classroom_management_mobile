@@ -126,6 +126,30 @@ final _finance = {
     {'month': '2026-12', 'collected': 0},
   ],
 };
+final _invoice = {
+  'id': 20,
+  'branch': _branch,
+  'branch_id': 3,
+  'student': _student,
+  'student_id': 5,
+  'title': 'Term 2 fees, books and the school uniform',
+  'amount': 1249.5,
+  'paid_amount': 400.25,
+  'due_date': '2026-11-15T00:00:00.000000Z',
+  'status': 'partial',
+  'payments': [
+    {'id': 31, 'amount': 400.25, 'paid_at': '2026-11-02T05:00:00Z', 'recorder': _person},
+  ],
+};
+final _expense = {
+  'id': 41,
+  'branch': _branch,
+  'branch_id': 3,
+  'category': 'Maintenance',
+  'description': 'Repair of the roof above the science laboratory after the storm',
+  'amount': 1249.5,
+  'incurred_on': '2026-11-15T00:00:00.000000Z',
+};
 final _distribution = [
   {'grade': 'A', 'min': 90, 'max': 100, 'percent': 20},
   {'grade': 'B', 'min': 80, 'max': 89, 'percent': 45},
@@ -212,6 +236,12 @@ final sampleRoutes = <String, Object?>{
       },
     ],
   },
+  'GET /finance/invoices': [
+    _invoice,
+    {..._invoice, 'id': 21, 'paid_amount': 1249.5, 'status': 'paid'},
+  ],
+  'GET /finance/invoices/20': _invoice,
+  'GET /finance/expenses': [_expense],
   'GET /reports': [_report],
   'GET /reports/9': _report,
   'GET /reports/schedules': [
@@ -309,6 +339,11 @@ const samplePages = [
   '/director/academics',
   '/director/academics/classes/add',
   '/director/finance',
+  '/director/finance/invoices',
+  '/director/finance/invoices?show=all',
+  '/director/finance/invoices/add',
+  '/director/finance/invoices/20',
+  '/director/finance/expenses',
   '/director/reports',
   '/director/reports/9',
   '/director/announcements',

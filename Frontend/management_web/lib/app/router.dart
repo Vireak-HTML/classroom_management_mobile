@@ -22,7 +22,11 @@ import '../features/branches/branch_students_screen.dart';
 import '../features/branches/branch_teachers_screen.dart';
 import '../features/branches/branches_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
+import '../features/finance/expenses_screen.dart';
 import '../features/finance/finance_screen.dart';
+import '../features/finance/invoice_form_screen.dart';
+import '../features/finance/invoice_screen.dart';
+import '../features/finance/invoices_screen.dart';
 import '../features/permissions/permissions_screen.dart';
 import '../features/reports/report_screen.dart';
 import '../features/reports/reports_screen.dart';
@@ -94,6 +98,11 @@ GoRouter buildRouter({String? initialRoute}) => GoRouter(
               _page('classes/add', (_) => const ClassFormScreen()),
             ]),
             _page('/director/finance', (_) => const FinanceScreen()),
+            _page('/director/finance/invoices', (s) => InvoicesScreen(show: s.uri.queryParameters['show']), below: [
+              _page('add', (_) => const InvoiceFormScreen()),
+              _page(_id, (s) => InvoiceScreen(invoiceId: _idOf(s))),
+            ]),
+            _page('/director/finance/expenses', (_) => const ExpensesScreen()),
             _page('/director/reports', (_) => const ReportsScreen(), below: [
               _page(_id, (s) => ReportScreen(reportId: _idOf(s))),
             ]),

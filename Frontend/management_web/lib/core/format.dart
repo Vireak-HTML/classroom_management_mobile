@@ -93,6 +93,13 @@ String percentText(dynamic value) {
 
 String moneyText(dynamic value) => formatCurrency(asNum(value) ?? 0);
 
+/// "$49.50", for a single invoice or payment. Totals are rounded to whole dollars instead.
+String exactMoneyText(dynamic value) {
+  final cents = ((asNum(value) ?? 0) * 100).round();
+  final dollars = formatCurrency(cents ~/ 100);
+  return cents % 100 == 0 ? dollars : '$dollars.${_two(cents.abs() % 100)}';
+}
+
 /// A date without a time ("Nov 17, 2026"). It is not shifted to the local time zone.
 String dateText(dynamic value) {
   final text = '${value ?? ''}';

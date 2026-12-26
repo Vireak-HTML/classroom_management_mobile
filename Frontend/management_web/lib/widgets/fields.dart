@@ -32,12 +32,12 @@ class FieldLabel extends StatelessWidget {
 const enterAction = TextInputAction.unspecified;
 
 /// Puts the label above a field for the eye, and into the field for screen readers.
-class _Labelled extends StatelessWidget {
+class LabelledField extends StatelessWidget {
   final String label;
   final bool required;
   final Widget child;
 
-  const _Labelled({required this.label, required this.required, required this.child});
+  const LabelledField({super.key, required this.label, required this.required, required this.child});
 
   @override
   Widget build(BuildContext context) => Column(
@@ -140,7 +140,7 @@ class _AppTextFieldState extends State<AppTextField> {
   }
 
   @override
-  Widget build(BuildContext context) => _Labelled(
+  Widget build(BuildContext context) => LabelledField(
         label: widget.label,
         required: widget.required,
         child: TextFormField(
@@ -230,6 +230,44 @@ class AppTimeField extends StatelessWidget {
       );
 }
 
+/// The number in "1,200.50", or null when it is not an amount of money. "49,50" is refused, because
+/// it could mean two very different amounts.
+num? parseAmount(String text) {
+  final clean = text.trim();
+  if (!RegExp(r'^(\d{1,9}|\d{1,3}(,\d{3}){1,2})(\.\d{1,2})?$').hasMatch(clean)) return null;
+  return num.parse(clean.replaceAll(',', ''));
+}
+
+/// An amount in dollars, which always has to be filled in. Read it with [parseAmount].
+class AppAmountField extends StatelessWidget {
+  final String label;
+  final TextEditingController controller;
+  final bool autofocus;
+
+  /// Gets the amount and returns what is wrong with it.
+  final String? Function(num amount)? check;
+
+  const AppAmountField({super.key, required this.label, required this.controller, this.autofocus = false, this.check});
+
+  @override
+  Widget build(BuildContext context) => AppTextField(
+        label: '$label (\$)',
+        hint: 'e.g. 120 or 49.50',
+        controller: controller,
+        required: true,
+        autofocus: autofocus,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        check: (text) {
+          final amount = parseAmount(text);
+          return amount == null || amount <= 0 ? 'Enter an amount like 120 or 49.50.' : check?.call(amount);
+        },
+      );
+}
+
+/// For the date of something that already happened.
+String? checkNotInFuture(String date) =>
+    date.compareTo(isoDate(DateTime.now())) > 0 ? 'Choose today or an earlier day.' : null;
+
 class AppDropdown<V> extends StatelessWidget {
   final String label;
   final V? value;
@@ -251,7 +289,7 @@ class AppDropdown<V> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onChanged = this.onChanged;
-    return _Labelled(
+    return LabelledField(
       label: label,
       required: required,
       child: DropdownButtonFormField<V>(
