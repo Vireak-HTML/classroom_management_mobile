@@ -1,6 +1,6 @@
 # ClassMaster API
 
-Laravel 12. Start with the [README of the project](../README.md) and the [release guide](../RELEASE.md).
+Laravel 13. Start with the [README of the project](../README.md) and the [release guide](../RELEASE.md).
 
 - **Routes:** `routes/api.php`, all under `/api/v1`. `php artisan route:list --path=api` shows them.
 - **Who may do what:** `role_permissions`, edited by the Director in the portal and checked on every request.

@@ -4,7 +4,7 @@ School management in three parts:
 
 | Folder | What it is | Who uses it |
 | --- | --- | --- |
-| `Backend/` | The API (Laravel 12, Postgres on Supabase) | Both apps |
+| `Backend/` | The API (Laravel 13, Postgres on Supabase) | Both apps |
 | `Frontend/management_web/` | Web portal (Flutter) | School Directors and Branch Managers |
 | `Frontend/mobile_app/` | Mobile app (Flutter) | Teachers and students |
 
@@ -32,7 +32,7 @@ says why. Several tabs of the same browser count as one device.
 
 ## Run it on your computer
 
-You need PHP 8.2 or newer, Composer, Flutter 3.50.1 and a Postgres database.
+You need PHP 8.3 or newer, Composer, Flutter 3.50.1 and a Postgres database.
 **Don't use the live database for development or tests.**
 
 ```bash

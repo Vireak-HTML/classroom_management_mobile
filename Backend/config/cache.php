@@ -114,4 +114,16 @@ return [
 
     'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'laravel')).'-cache-'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Classes In The Cache
+    |--------------------------------------------------------------------------
+    |
+    | The app only keeps numbers and yes or no in the cache. Refusing everything
+    | else means a changed cache file can't be used to run code.
+    |
+    */
+
+    'serializable_classes' => false,
+
 ];
