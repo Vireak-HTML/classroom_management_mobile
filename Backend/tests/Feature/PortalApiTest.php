@@ -7,6 +7,7 @@ use App\Models\AppNotification;
 use App\Models\Assignment;
 use App\Models\AttendanceRecord;
 use App\Models\Branch;
+use App\Models\FeeInvoice;
 use App\Models\FeePayment;
 use App\Models\RolePermission;
 use App\Models\SchoolClass;
@@ -274,6 +275,37 @@ class PortalApiTest extends TestCase
         $this->as($this->student)->getJson("/api/v1/announcements/$id")->assertOk();
         $this->postJson("/api/v1/announcements/$id/read")->assertOk();
         $this->as($this->director)->getJson("/api/v1/announcements/$id")->assertJsonPath('delivery', ['delivered' => 1, 'read' => 1, 'not_read' => 0]);
+    }
+
+    public function test_finance_figures_are_added_up_by_the_database(): void
+    {
+        $invoice = fn (User $student, float $amount, float $paid, string $due) => FeeInvoice::create([
+            'branch_id' => $student->branch_id, 'student_id' => $student->id, 'title' => 'Term 1',
+            'amount' => $amount, 'paid_amount' => $paid, 'due_date' => $due, 'status' => 'partial',
+        ]);
+        $newStudent = User::factory()->create(['role' => 'student', 'branch_id' => $this->branch->id, 'grade_level' => null]);
+        $invoice($this->student, 100.10, 50.05, '2026-11-10'); // overdue since today
+        $invoice($this->student, 100.20, 0, '2026-11-11'); // can still be paid today
+        $invoice($this->student, 80, 80, '2026-10-01');
+        $invoice($newStudent, 19.70, 19.70, '2026-10-01');
+
+        $loaded = 0;
+        FeeInvoice::retrieved(function () use (&$loaded) {
+            $loaded++;
+        });
+        $summary = $this->as($this->director)->getJson('/api/v1/finance/summary')->assertOk()
+            ->assertJsonPath('fees_collected', 149.75)->assertJsonPath('outstanding', 150.25)->assertJsonPath('collection_rate', 49.9);
+        $rows = collect($summary->json('by_branch'))->keyBy('branch_id');
+        $this->assertEquals(50.05, $rows[$this->branch->id]['overdue']);
+        $this->assertEquals(150.25, $rows[$this->branch->id]['outstanding']);
+        $this->assertNull($rows[$this->otherBranch->id]['collection_rate']); // nothing billed isn't 0%
+
+        $this->getJson("/api/v1/branches/{$this->branch->id}/finance")->assertOk()->assertJsonPath('collected', 149.75)
+            ->assertJsonPath('by_grade_level.0', ['grade_level' => 'Grade 11', 'collected' => 130.05, 'outstanding' => 150.25, 'collection_rate' => 46.4])
+            ->assertJsonPath('by_grade_level.1.grade_level', 'Not set')->assertJsonPath('by_grade_level.1.collected', 19.7);
+        $this->getJson("/api/v1/branches/{$this->otherBranch->id}/finance")->assertOk()
+            ->assertJsonPath('collection_rate', null)->assertJsonPath('by_grade_level', []);
+        $this->assertSame(0, $loaded);
     }
 
     private function invoice(): int
