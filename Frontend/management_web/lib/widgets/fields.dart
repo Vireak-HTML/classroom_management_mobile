@@ -26,6 +26,11 @@ class FieldLabel extends StatelessWidget {
       );
 }
 
+/// What Enter does in a field of one line: only what `onFieldSubmitted` says. With the usual "done", Flutter
+/// connects the field to the keyboard anew, which fails in a browser when screen readers are supported. A field
+/// that keeps the focus, because there is a mistake to correct, then no longer gets what is typed.
+const enterAction = TextInputAction.unspecified;
+
 /// Puts the label above a field for the eye, and into the field for screen readers.
 class _Labelled extends StatelessWidget {
   final String label;
@@ -150,6 +155,7 @@ class _AppTextFieldState extends State<AppTextField> {
           minLines: widget.multiline ? 4 : null,
           maxLines: widget.multiline ? 10 : 1,
           validator: _validate,
+          textInputAction: widget.multiline ? null : enterAction,
           onFieldSubmitted: widget.multiline ? null : (_) => AppForm.maybeOf(context)?.submit(),
           style: AppText.body.copyWith(color: widget.enabled ? null : AppColors.muted),
           decoration: InputDecoration(
