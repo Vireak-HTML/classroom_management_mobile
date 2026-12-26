@@ -147,11 +147,18 @@ Route::prefix('v1')->group(function () {
             Route::middleware('permission:view_finance,view')->group(function () {
                 Route::get('/finance/summary', [FinanceController::class, 'summary']);
                 Route::get('/finance/invoices', [FinanceController::class, 'invoices']);
+                Route::get('/finance/invoices/{invoice}', [FinanceController::class, 'invoice']);
+                Route::get('/finance/expenses', [FinanceController::class, 'expenses']);
             });
             Route::middleware('permission:edit_fee_structure')->group(function () {
                 Route::post('/finance/invoices', [FinanceController::class, 'storeInvoice']);
+                Route::delete('/finance/invoices/{invoice}', [FinanceController::class, 'destroyInvoice']);
                 Route::post('/finance/invoices/{invoice}/pay', [FinanceController::class, 'recordPayment']);
+                Route::post('/finance/expenses', [FinanceController::class, 'storeExpense']);
+                Route::delete('/finance/expenses/{expense}', [FinanceController::class, 'destroyExpense']);
             });
+            // Taking back a payment hides money that was received, so only the Director can.
+            Route::delete('/finance/payments/{payment}', [FinanceController::class, 'destroyPayment'])->middleware('role:school_director');
 
             Route::middleware('permission:send_announcements')->group(function () {
                 Route::post('/announcements', [AnnouncementController::class, 'store']);

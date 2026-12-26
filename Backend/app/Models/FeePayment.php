@@ -14,4 +14,9 @@ class FeePayment extends Model
     {
         return $this->belongsTo(FeeInvoice::class, 'fee_invoice_id');
     }
+
+    public function recorder()
+    {
+        return $this->belongsTo(User::class, 'recorded_by');
+    }
 }
