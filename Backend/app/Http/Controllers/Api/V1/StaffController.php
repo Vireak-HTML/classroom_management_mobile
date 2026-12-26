@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\BranchPermissions;
 use App\Services\Invites;
 use App\Services\SchoolMetrics;
+use App\Services\SchoolPassword;
 use App\Services\TwoStep;
 use App\Support\NewPassword;
 use Illuminate\Http\JsonResponse;
@@ -126,6 +127,14 @@ class StaffController extends Controller
         $staff->update($data);
 
         return response()->json($staff->load('branch'));
+    }
+
+    public function setPassword(Request $request, User $staff, SchoolPassword $password): JsonResponse
+    {
+        $this->authorizeStaffAccess($request, $staff);
+        abort_if($request->user()->role === 'branch_manager' && $staff->role === 'branch_manager' && ! $staff->is($request->user()), 403, 'Only a School Director can change a Branch Manager.');
+
+        return $password->respond($request, $staff);
     }
 
     /** For a manager who lost their phone and backup codes. They set it up again at their next sign-in. */

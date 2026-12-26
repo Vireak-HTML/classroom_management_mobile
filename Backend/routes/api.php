@@ -114,6 +114,7 @@ Route::prefix('v1')->group(function () {
                 Route::match(['put', 'patch'], '/staff/{staff}', [StaffController::class, 'update']);
                 Route::delete('/staff/{staff}', [StaffController::class, 'destroy']);
                 Route::delete('/staff/{staff}/two-factor', [StaffController::class, 'resetTwoStep'])->middleware('role:school_director');
+                Route::post('/staff/{staff}/password', [StaffController::class, 'setPassword']);
                 Route::post('/staff/{staff}/invite', [StaffController::class, 'invite'])->middleware('throttle:30,1,invites');
             });
 
@@ -126,6 +127,7 @@ Route::prefix('v1')->group(function () {
                 Route::post('/students', [StudentController::class, 'store']);
                 Route::match(['put', 'patch'], '/students/{student}', [StudentController::class, 'update']);
                 Route::delete('/students/{student}', [StudentController::class, 'destroy']);
+                Route::post('/students/{student}/password', [StudentController::class, 'setPassword']);
                 Route::post('/students/{student}/invite', [StudentController::class, 'invite'])->middleware('throttle:30,1,invites');
             });
 

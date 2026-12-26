@@ -8,6 +8,7 @@ use App\Models\Term;
 use App\Models\User;
 use App\Services\Invites;
 use App\Services\SchoolMetrics;
+use App\Services\SchoolPassword;
 use App\Support\NewPassword;
 use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
@@ -155,6 +156,13 @@ class StudentController extends Controller
         $student->delete();
 
         return response()->json(['message' => 'Student removed.']);
+    }
+
+    public function setPassword(Request $request, User $student, SchoolPassword $password): JsonResponse
+    {
+        $this->authorizeStudentAccess($request, $student);
+
+        return $password->respond($request, $student);
     }
 
     public function invite(Request $request, User $student, Invites $invites): JsonResponse
