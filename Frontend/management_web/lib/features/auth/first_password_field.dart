@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme.dart';
 import '../../widgets/fields.dart';
 
-/// The password of an account that the school makes for someone else.
+/// A password that the school chooses for someone else.
 class FirstPasswordField extends StatelessWidget {
   final TextEditingController controller;
+  final String label;
 
-  const FirstPasswordField(this.controller, {super.key});
+  const FirstPasswordField(this.controller, {super.key, this.label = 'Password'});
 
   @override
   Widget build(BuildContext context) => Column(
@@ -15,7 +16,7 @@ class FirstPasswordField extends StatelessWidget {
         spacing: 6,
         children: [
           AppTextField(
-            label: 'Password',
+            label: label,
             hint: 'At least 8 characters',
             controller: controller,
             required: true,

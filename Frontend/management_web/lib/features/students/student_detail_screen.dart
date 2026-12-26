@@ -8,12 +8,14 @@ import '../../core/theme.dart';
 import '../../widgets/api_screen.dart';
 import '../../widgets/button.dart';
 import '../../widgets/card.dart';
+import '../../widgets/dialogs.dart';
 import '../../widgets/layout.dart';
 import '../../widgets/page.dart';
 import '../../widgets/pill.dart';
 import '../../widgets/rows.dart';
 import '../../widgets/states.dart';
 import '../../widgets/stats.dart';
+import '../auth/set_password_dialog.dart';
 import 'students_api.dart';
 
 class StudentDetailScreen extends StatefulWidget {
@@ -46,6 +48,19 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> with ApiScree
         success: 'Invite sent.',
         reload: true,
       );
+
+  Future<void> _setPassword() async {
+    final saved = await showSetPasswordDialog(
+      context,
+      name: textOr(_student['name']),
+      save: ({required password, required ownPassword}) => ApiService.instance.setStudentPassword(
+        widget.studentId,
+        password: password,
+        ownPassword: ownPassword,
+      ),
+    );
+    if (saved && mounted) showMessage(context, 'The new password was saved. Give it to them yourself.');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +174,11 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> with ApiScree
           ),
           if (canInvite)
             AppButton.soft(invited ? 'Send invite again' : 'Send invite', busy: busy, onPressed: _invite),
+          if (_canEdit)
+            Padding(
+              padding: EdgeInsets.only(top: canInvite ? 10 : 0),
+              child: AppButton.soft('Set a new password', onPressed: _setPassword),
+            ),
         ],
       ),
     );
