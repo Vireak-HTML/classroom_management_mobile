@@ -91,15 +91,26 @@ class FinanceController extends Controller
         $branchId = $user->role === 'branch_manager' ? $user->branch_id : ($data['branch_id'] ?? null);
         $status = $data['status'] ?? null;
 
-        return response()->json(
-            FeeInvoice::with(['student:id,name,grade_level', 'branch:id,name'])
-                ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
-                ->when($data['student_id'] ?? null, fn ($q, $id) => $q->where('student_id', $id))
-                // "Overdue" is worked out from the due date rather than stored.
-                ->when($status === 'overdue', fn ($q) => $q->whereDate('due_date', '<', SchoolTime::today())->whereColumn('paid_amount', '<', 'amount'))
-                ->when($status && $status !== 'overdue', fn ($q) => $q->where('status', $status))
-                ->orderBy('due_date')->get()
-        );
+        // Plain rows with only what the list shows. Thousands of whole invoices don't fit in the server's memory.
+        $invoices = FeeInvoice::join('users', 'users.id', '=', 'student_id')->join('branches', 'branches.id', '=', 'fee_invoices.branch_id')
+            ->when($branchId, fn ($q) => $q->where('fee_invoices.branch_id', $branchId))
+            ->when($data['student_id'] ?? null, fn ($q, $id) => $q->where('student_id', $id))
+            // "Overdue" is worked out from the due date rather than stored.
+            ->when($status === 'overdue', fn ($q) => $q->where('due_date', '<', SchoolTime::today())->whereColumn('paid_amount', '<', 'amount'))
+            ->when($status && $status !== 'overdue', fn ($q) => $q->where('fee_invoices.status', $status))
+            ->orderBy('due_date')->orderBy('fee_invoices.id')
+            ->toBase()->get(['fee_invoices.id', 'title', 'amount', 'paid_amount', 'due_date', 'fee_invoices.status', 'student_id', 'users.name AS student', 'grade_level', 'fee_invoices.branch_id', 'branches.name AS branch']);
+
+        return response()->json($invoices->map(fn ($i) => [
+            'id' => $i->id,
+            'title' => $i->title,
+            'amount' => (float) $i->amount,
+            'paid_amount' => (float) $i->paid_amount,
+            'due_date' => substr($i->due_date, 0, 10),
+            'status' => $i->status,
+            'student' => ['id' => $i->student_id, 'name' => $i->student, 'grade_level' => $i->grade_level],
+            'branch' => ['id' => $i->branch_id, 'name' => $i->branch],
+        ]));
     }
 
     private function authorizeBranch(Request $request, int $branchId): void

@@ -346,6 +346,10 @@ class PortalApiTest extends TestCase
         $payments = $this->getJson("/api/v1/finance/invoices/$id")->assertOk()->assertJsonPath('student.name', $this->student->name)
             ->assertJsonMissingPath('student.email')->assertJsonPath('payments.0.recorder.name', $this->director->name)->json('payments');
         $this->assertEquals([70, 30], array_column($payments, 'amount'));
+        $list = $this->getJson('/api/v1/finance/invoices')->assertOk()->assertJsonCount(1)->json(0);
+        $this->assertEquals(['id' => $id, 'amount' => 100, 'paid_amount' => 100, 'status' => 'paid'], array_intersect_key($list, array_flip(['id', 'amount', 'paid_amount', 'status'])));
+        $this->assertMatchesRegularExpression('/^\d{4}-\d\d-\d\d$/', $list['due_date']);
+        $this->assertSame([$this->student->name, $this->branch->name], [$list['student']['name'], $list['branch']['name']]);
         $this->deleteJson("/api/v1/finance/invoices/$id")->assertStatus(422);
 
         BranchPermission::create(['branch_id' => $this->branch->id, 'permission_key' => 'edit_fee_structure', 'allowed' => true]);
