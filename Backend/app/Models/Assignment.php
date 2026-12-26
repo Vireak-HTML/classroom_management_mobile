@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\FileLink;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -15,6 +16,7 @@ class Assignment extends Model
     ];
 
     protected $casts = [
+        'attachment_url' => FileLink::class,
         'points' => 'integer',
         'due_at' => 'datetime',
         'allow_late_submissions' => 'boolean',

@@ -12,6 +12,7 @@ use App\Models\SupportTicket;
 use App\Models\User;
 use App\Notifications\SupportRequest;
 use App\Services\Notifier;
+use App\Support\FileLink;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
@@ -159,7 +160,7 @@ class ChatAndNotificationController extends Controller
 
         $data = $request->validate([
             'body' => ['required', 'string', 'max:5000'],
-            'attachment_url' => ['nullable', 'url:http,https', 'max:255'],
+            'attachment_url' => ['nullable', ...FileLink::rules($request->user())],
         ]);
 
         $message = Message::create([

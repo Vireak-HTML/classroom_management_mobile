@@ -15,8 +15,12 @@ return [
 
     'default' => env('FILESYSTEM_DISK', 'local'),
 
-    // Disk for avatars, submissions, materials and attachments. Must serve public URLs.
+    // Disk for avatars, submissions, materials and attachments.
     'uploads' => env('UPLOADS_DISK', 'public'),
+
+    // How long a link to an uploaded file works at least; it stops after twice that time. With 0 it always
+    // works, which needs a public bucket. Only for the s3 disk.
+    'uploads_link_hours' => (int) env('UPLOADS_LINK_HOURS', 0),
 
     /*
     |--------------------------------------------------------------------------
