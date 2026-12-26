@@ -94,6 +94,48 @@ class SecurityTest extends TestCase
         $this->patchJson('/api/v1/account/profile', ['phone' => '012'])->assertOk();
     }
 
+    public function test_the_school_can_give_someone_a_new_password(): void
+    {
+        $this->student->createToken('phone');
+        $path = "/api/v1/students/{$this->student->id}/password";
+        $new = ['password' => 'river stone 42', 'current_password' => 'password'];
+        $this->as($this->manager)->postJson($path, ['password' => 'river stone 42'])->assertStatus(422)->assertJsonValidationErrors('current_password');
+        $this->postJson($path, [...$new, 'current_password' => 'wrong'])->assertStatus(422)->assertJsonValidationErrors('current_password');
+        $this->postJson($path, [...$new, 'password' => '12345678'])->assertStatus(422)->assertJsonValidationErrors('password');
+        $this->postJson($path, [...$new, 'password' => "{$this->student->student_code}abc"])->assertStatus(422); // about the student, not the manager
+        $this->assertSame(1, $this->student->tokens()->count());
+
+        $this->postJson($path, $new)->assertOk()->assertJsonPath('sign_in', $this->student->email);
+        $this->assertSame(0, $this->student->tokens()->count());
+        $this->assertDatabaseHas('app_notifications', ['user_id' => $this->student->id, 'type' => 'security']);
+        $signIn = fn (string $password) => $this->postJson('/api/v1/auth/login', ['email' => $this->student->email, 'password' => $password]);
+        $signIn('password')->assertUnauthorized();
+        $signIn('river stone 42')->assertOk();
+    }
+
+    public function test_nobody_sets_a_password_above_them_or_outside_their_branch(): void
+    {
+        $new = ['password' => 'river stone 42', 'current_password' => 'password'];
+        $set = fn (User $by, string $path) => $this->as($by)->postJson("/api/v1/$path/password", $new);
+        $colleague = User::factory()->create(['role' => 'branch_manager', 'branch_id' => $this->branch->id, 'two_factor_enabled' => true]);
+        $elsewhere = User::factory()->create(['role' => 'student', 'branch_id' => $this->otherBranch->id]);
+
+        $set($this->manager, "staff/{$colleague->id}")->assertForbidden();
+        $set($this->manager, "staff/{$this->director->id}")->assertNotFound();
+        $set($this->manager, "staff/{$this->manager->id}")->assertStatus(422);
+        $set($this->manager, "students/{$elsewhere->id}")->assertForbidden();
+        $set($this->manager, "students/{$this->teacher->id}")->assertNotFound();
+        $set($this->teacher, "students/{$this->student->id}")->assertForbidden();
+        $set($this->director, "staff/{$this->director->id}")->assertNotFound();
+        $set($this->manager, "staff/{$this->teacher->id}")->assertOk();
+        $this->allow('manage_teachers_staff', false);
+        $set($this->manager, "staff/{$this->teacher->id}")->assertForbidden();
+
+        // The Director can, and the second step still guards the manager's account.
+        $set($this->director, "staff/{$colleague->id}")->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => $colleague->email, 'password' => 'river stone 42'])->assertOk()->assertJsonPath('two_factor_required', true);
+    }
+
     public function test_slow_guessing_at_the_sign_in_is_stopped(): void
     {
         $limited = false;

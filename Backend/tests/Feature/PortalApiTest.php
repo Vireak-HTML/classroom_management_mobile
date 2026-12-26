@@ -7,6 +7,7 @@ use App\Models\AppNotification;
 use App\Models\Assignment;
 use App\Models\AttendanceRecord;
 use App\Models\Branch;
+use App\Models\BranchPermission;
 use App\Models\FeeInvoice;
 use App\Models\FeePayment;
 use App\Models\RolePermission;
@@ -324,6 +325,71 @@ class PortalApiTest extends TestCase
         $this->travel(10)->days();
         $this->postJson($url, ['paid_amount' => 5])->assertOk()->assertJsonPath('paid_at', $paidAt);
         $this->assertEquals(100, FeePayment::sum('amount'));
+    }
+
+    public function test_a_payment_can_be_entered_for_an_earlier_day(): void
+    {
+        $url = "/api/v1/finance/invoices/{$this->invoice()}/pay";
+        $this->postJson($url, ['paid_amount' => 40, 'paid_on' => '2026-11-12'])->assertStatus(422); // tomorrow
+        $this->postJson($url, ['paid_amount' => 40, 'paid_on' => '2026-10-01'])->assertOk()->assertJsonPath('paid_amount', 40);
+        $this->assertStringStartsWith('2026-10-01', FeePayment::first()->paid_at);
+        $this->assertEquals([0, 40, 0], array_column(array_slice($this->getJson('/api/v1/finance/summary')->json('monthly_collected'), 3), 'collected'));
+        $this->postJson($url, ['paid_amount' => 60, 'paid_on' => '2026-10-31'])->assertOk()->assertJsonPath('status', 'paid');
+        $this->assertStringStartsWith('2026-10-31', FeeInvoice::first()->paid_at);
+    }
+
+    public function test_an_invoice_shows_its_payments_and_only_the_director_takes_one_back(): void
+    {
+        $id = $this->invoice();
+        $this->postJson("/api/v1/finance/invoices/$id/pay", ['paid_amount' => 30])->assertOk();
+        $this->postJson("/api/v1/finance/invoices/$id/pay", ['paid_amount' => 70])->assertOk()->assertJsonPath('status', 'paid');
+        $payments = $this->getJson("/api/v1/finance/invoices/$id")->assertOk()->assertJsonPath('student.name', $this->student->name)
+            ->assertJsonMissingPath('student.email')->assertJsonPath('payments.0.recorder.name', $this->director->name)->json('payments');
+        $this->assertEquals([70, 30], array_column($payments, 'amount'));
+        $list = $this->getJson('/api/v1/finance/invoices')->assertOk()->assertJsonCount(1)->json(0);
+        $this->assertEquals(['id' => $id, 'amount' => 100, 'paid_amount' => 100, 'status' => 'paid'], array_intersect_key($list, array_flip(['id', 'amount', 'paid_amount', 'status'])));
+        $this->assertMatchesRegularExpression('/^\d{4}-\d\d-\d\d$/', $list['due_date']);
+        $this->assertSame([$this->student->name, $this->branch->name], [$list['student']['name'], $list['branch']['name']]);
+        $this->deleteJson("/api/v1/finance/invoices/$id")->assertStatus(422);
+
+        BranchPermission::create(['branch_id' => $this->branch->id, 'permission_key' => 'edit_fee_structure', 'allowed' => true]);
+        $this->as($this->manager)->deleteJson("/api/v1/finance/payments/{$payments[0]['id']}")->assertForbidden();
+        $this->as($this->director)->deleteJson("/api/v1/finance/payments/{$payments[0]['id']}")->assertOk()
+            ->assertJsonPath('status', 'partial')->assertJsonPath('paid_amount', 30)->assertJsonPath('paid_at', null);
+        $this->deleteJson("/api/v1/finance/payments/{$payments[0]['id']}")->assertNotFound();
+        $this->deleteJson("/api/v1/finance/payments/{$payments[1]['id']}")->assertOk()->assertJsonPath('status', 'unpaid')->assertJsonPath('paid_amount', 0);
+        $this->getJson('/api/v1/finance/summary')->assertJsonPath('fees_collected', 0);
+
+        $this->as($this->manager)->deleteJson("/api/v1/finance/invoices/$id")->assertOk();
+        $this->assertDatabaseCount('fee_invoices', 0);
+    }
+
+    public function test_cents_add_up_to_a_paid_invoice(): void
+    {
+        $id = $this->as($this->director)->postJson('/api/v1/finance/invoices', [
+            'branch_id' => $this->branch->id, 'student_id' => $this->student->id, 'title' => 'Books', 'amount' => 0.3, 'due_date' => '2026-12-01',
+        ])->assertCreated()->json('id');
+        $this->postJson("/api/v1/finance/invoices/$id/pay", ['paid_amount' => 0.1])->assertJsonPath('status', 'partial');
+        $this->postJson("/api/v1/finance/invoices/$id/pay", ['paid_amount' => 0.2])->assertJsonPath('status', 'paid')->assertJsonPath('paid_amount', 0.3);
+    }
+
+    public function test_expenses_are_entered_listed_and_deleted(): void
+    {
+        $expense = ['branch_id' => $this->branch->id, 'category' => 'Rent', 'description' => 'November', 'amount' => 250.5, 'incurred_on' => '2026-11-01'];
+        $this->as($this->director)->postJson('/api/v1/finance/expenses', [...$expense, 'incurred_on' => '2026-11-12'])->assertStatus(422);
+        $this->postJson('/api/v1/finance/expenses', [...$expense, 'amount' => 0])->assertStatus(422);
+        $id = $this->postJson('/api/v1/finance/expenses', $expense)->assertCreated()->assertJsonPath('branch.name', $this->branch->name)->json('id');
+        $other = $this->postJson('/api/v1/finance/expenses', [...$expense, 'branch_id' => $this->otherBranch->id, 'incurred_on' => '2026-11-05'])->assertCreated()->json('id');
+        $this->assertSame([$other, $id], array_column($this->getJson('/api/v1/finance/expenses')->assertOk()->json(), 'id'));
+        $this->getJson('/api/v1/finance/summary')->assertJsonPath('expenses', 501);
+        $this->deleteJson("/api/v1/branches/{$this->otherBranch->id}")->assertStatus(422);
+
+        $this->as($this->manager)->getJson('/api/v1/finance/expenses')->assertJsonCount(1)->assertJsonPath('0.id', $id);
+        $this->deleteJson("/api/v1/finance/expenses/$id")->assertForbidden(); // may only look by default
+        BranchPermission::create(['branch_id' => $this->branch->id, 'permission_key' => 'edit_fee_structure', 'allowed' => true]);
+        $this->deleteJson("/api/v1/finance/expenses/$other")->assertForbidden();
+        $this->deleteJson("/api/v1/finance/expenses/$id")->assertOk();
+        $this->assertDatabaseCount('expenses', 1);
     }
 
     public function test_students_and_branches_with_invoices_cannot_be_deleted(): void

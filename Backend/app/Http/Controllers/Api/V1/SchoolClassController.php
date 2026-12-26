@@ -8,6 +8,7 @@ use App\Models\CourseMaterial;
 use App\Models\SchoolClass;
 use App\Models\User;
 use App\Services\BranchPermissions;
+use App\Support\FileLink;
 use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -201,7 +202,7 @@ class SchoolClassController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'type' => ['required', 'in:reading,slides,video,handout,syllabus'],
-            'file_url' => ['required', 'url:http,https', 'max:255'],
+            'file_url' => ['required', ...FileLink::rules($request->user())],
         ]);
 
         $material = CourseMaterial::create([...$data, 'school_class_id' => $schoolClass->id]);
@@ -218,7 +219,7 @@ class SchoolClassController extends Controller
             'title' => ['sometimes', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'type' => ['sometimes', 'in:reading,slides,video,handout,syllabus'],
-            'file_url' => ['sometimes', 'url:http,https', 'max:255'],
+            'file_url' => ['sometimes', ...FileLink::rules($request->user(), $material->getRawOriginal('file_url'))],
         ]));
 
         return response()->json($material);

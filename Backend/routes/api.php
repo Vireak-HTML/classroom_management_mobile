@@ -114,6 +114,7 @@ Route::prefix('v1')->group(function () {
                 Route::match(['put', 'patch'], '/staff/{staff}', [StaffController::class, 'update']);
                 Route::delete('/staff/{staff}', [StaffController::class, 'destroy']);
                 Route::delete('/staff/{staff}/two-factor', [StaffController::class, 'resetTwoStep'])->middleware('role:school_director');
+                Route::post('/staff/{staff}/password', [StaffController::class, 'setPassword']);
                 Route::post('/staff/{staff}/invite', [StaffController::class, 'invite'])->middleware('throttle:30,1,invites');
             });
 
@@ -126,6 +127,7 @@ Route::prefix('v1')->group(function () {
                 Route::post('/students', [StudentController::class, 'store']);
                 Route::match(['put', 'patch'], '/students/{student}', [StudentController::class, 'update']);
                 Route::delete('/students/{student}', [StudentController::class, 'destroy']);
+                Route::post('/students/{student}/password', [StudentController::class, 'setPassword']);
                 Route::post('/students/{student}/invite', [StudentController::class, 'invite'])->middleware('throttle:30,1,invites');
             });
 
@@ -145,11 +147,18 @@ Route::prefix('v1')->group(function () {
             Route::middleware('permission:view_finance,view')->group(function () {
                 Route::get('/finance/summary', [FinanceController::class, 'summary']);
                 Route::get('/finance/invoices', [FinanceController::class, 'invoices']);
+                Route::get('/finance/invoices/{invoice}', [FinanceController::class, 'invoice']);
+                Route::get('/finance/expenses', [FinanceController::class, 'expenses']);
             });
             Route::middleware('permission:edit_fee_structure')->group(function () {
                 Route::post('/finance/invoices', [FinanceController::class, 'storeInvoice']);
+                Route::delete('/finance/invoices/{invoice}', [FinanceController::class, 'destroyInvoice']);
                 Route::post('/finance/invoices/{invoice}/pay', [FinanceController::class, 'recordPayment']);
+                Route::post('/finance/expenses', [FinanceController::class, 'storeExpense']);
+                Route::delete('/finance/expenses/{expense}', [FinanceController::class, 'destroyExpense']);
             });
+            // Taking back a payment hides money that was received, so only the Director can.
+            Route::delete('/finance/payments/{payment}', [FinanceController::class, 'destroyPayment'])->middleware('role:school_director');
 
             Route::middleware('permission:send_announcements')->group(function () {
                 Route::post('/announcements', [AnnouncementController::class, 'store']);

@@ -12,6 +12,8 @@ extension PageAccess on ApiService {
       ['staff', _, 'edit'] => can('manage_teachers_staff'),
       ['students', 'add'] || ['students', _, 'edit'] => can('manage_students_enrollment'),
       ['academics', 'classes', 'add'] => can('create_classes_schedules'),
+      ['finance', 'invoices', 'add'] =>
+        can('edit_fee_structure') && can('manage_students_enrollment', view: true), // to choose the student
       ['staff', ...] || ['branches', _, 'teachers'] => can('manage_teachers_staff', view: true),
       ['students', ...] || ['branches', _, 'students'] => can('manage_students_enrollment', view: true),
       ['finance', ...] || ['branches', _, 'finance'] => can('view_finance', view: true),

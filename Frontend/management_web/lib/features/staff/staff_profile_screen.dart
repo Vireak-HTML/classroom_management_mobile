@@ -14,6 +14,7 @@ import '../../widgets/pill.dart';
 import '../../widgets/rows.dart';
 import '../../widgets/stats.dart';
 import '../../widgets/table.dart';
+import '../auth/set_password_dialog.dart';
 import 'staff_api.dart';
 
 class StaffProfileScreen extends StatefulWidget {
@@ -39,6 +40,27 @@ class _StaffProfileScreenState extends State<StaffProfileScreen> with ApiScreen 
         success: 'Invite sent.',
         reload: true,
       );
+
+  /// Their own password is changed in the settings, and a manager's only by the Director.
+  bool get _canSetPassword {
+    final api = ApiService.instance;
+    return api.can('manage_teachers_staff') &&
+        _staff['id'] != api.currentUser?['id'] &&
+        (api.isDirector || _staff['role'] != 'branch_manager');
+  }
+
+  Future<void> _setPassword() async {
+    final saved = await showSetPasswordDialog(
+      context,
+      name: textOr(_staff['name']),
+      save: ({required password, required ownPassword}) => ApiService.instance.setStaffPassword(
+        widget.staffId,
+        password: password,
+        ownPassword: ownPassword,
+      ),
+    );
+    if (saved && mounted) showMessage(context, 'The new password was saved. Give it to them yourself.');
+  }
 
   Future<void> _resetTwoStep() async {
     final confirmed = await confirmAction(
@@ -114,6 +136,11 @@ class _StaffProfileScreenState extends State<StaffProfileScreen> with ApiScreen 
           if (isManager) AppInfo('Two-step verification', twoStep ? 'On' : 'Off'),
           if (isInvitePending(_staff) && api.can('manage_teachers_staff'))
             AppButton.soft('Send invite again', busy: busy, onPressed: _invite),
+          if (_canSetPassword)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: AppButton.soft('Set a new password', onPressed: _setPassword),
+            ),
           if (isManager && twoStep && api.isDirector)
             Padding(
               padding: const EdgeInsets.only(top: 10),

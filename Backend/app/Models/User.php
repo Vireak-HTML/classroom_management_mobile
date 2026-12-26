@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\FileLink;
 use App\Support\SchoolTime;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -53,6 +54,7 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
+            'avatar_url' => FileLink::class,
             'email_verified_at' => 'datetime',
             'invited_at' => 'datetime',
             'password' => 'hashed',

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\FileLink;
 use Illuminate\Database\Eloquent\Model;
 
 class Submission extends Model
@@ -12,6 +13,7 @@ class Submission extends Model
     ];
 
     protected $casts = [
+        'file_url' => FileLink::class,
         'score' => 'float',
         'submitted_at' => 'datetime',
         'graded_at' => 'datetime',

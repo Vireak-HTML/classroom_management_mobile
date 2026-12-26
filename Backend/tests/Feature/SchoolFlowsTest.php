@@ -226,7 +226,7 @@ class SchoolFlowsTest extends TestCase
             'view_branch_dashboard' => [['GET', 'director/dashboard']],
             'manage_teachers_staff' => [['GET', 'staff'], ['GET', "staff/{$this->teacher->id}"], ['GET', "$branch/teachers"], ['PATCH', "staff/{$this->teacher->id}"]],
             'manage_students_enrollment' => [['GET', 'students'], ['GET', "$branch/students"], ['PATCH', "students/{$student->id}"]],
-            'view_finance' => [['GET', 'finance/summary'], ['GET', 'finance/invoices'], ['GET', "$branch/finance"], ['POST', 'reports', ['report_type' => 'finance']]],
+            'view_finance' => [['GET', 'finance/summary'], ['GET', 'finance/invoices'], ['GET', 'finance/expenses'], ['GET', "$branch/finance"], ['POST', 'reports', ['report_type' => 'finance']]],
             'send_announcements' => [['POST', 'announcements', ['audience' => 'teachers', 'title' => 't', 'message' => 'm']]],
             'export_reports' => [['GET', 'reports/schedules']],
             'create_edit_branches' => [['PATCH', $branch]],
@@ -254,10 +254,14 @@ class SchoolFlowsTest extends TestCase
         $student = User::factory()->create(['role' => 'student', 'branch_id' => $this->branch->id]);
         $invoice = ['branch_id' => $this->branch->id, 'student_id' => $student->id, 'title' => 'Term 1', 'amount' => 50, 'due_date' => '2026-12-01'];
         $this->as($this->manager)->getJson('/api/v1/finance/summary')->assertOk();
+        $expense = ['branch_id' => $this->branch->id, 'category' => 'Rent', 'amount' => 20, 'incurred_on' => '2026-01-05'];
         $this->postJson('/api/v1/finance/invoices', $invoice)->assertForbidden();
+        $this->postJson('/api/v1/finance/expenses', $expense)->assertForbidden();
         $this->allow('edit_fee_structure');
         $this->postJson('/api/v1/finance/invoices', $invoice)->assertCreated();
         $this->postJson('/api/v1/finance/invoices', [...$invoice, 'branch_id' => $this->otherBranch->id])->assertForbidden();
+        $this->postJson('/api/v1/finance/expenses', $expense)->assertCreated();
+        $this->postJson('/api/v1/finance/expenses', [...$expense, 'branch_id' => $this->otherBranch->id])->assertForbidden();
 
         Approval::create(['branch_id' => $this->otherBranch->id, 'requested_by' => $this->director->id, 'type' => 'budget', 'title' => 'Private', 'status' => 'pending']);
         $this->getJson('/api/v1/director/dashboard')->assertJsonCount(1, 'branches');

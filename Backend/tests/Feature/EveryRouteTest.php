@@ -11,6 +11,7 @@ use App\Models\Branch;
 use App\Models\CalendarEvent;
 use App\Models\Conversation;
 use App\Models\CourseMaterial;
+use App\Models\Expense;
 use App\Models\FeeInvoice;
 use App\Models\HelpArticle;
 use App\Models\Report;
@@ -70,6 +71,7 @@ class EveryRouteTest extends TestCase
         $schedule = new ReportSchedule(['report_type' => 'attendance', 'branch_id' => $branch->id, 'frequency' => 'weekly', 'day' => 'Monday', 'time' => '08:00', 'recipient_email' => 'a@example.test', 'created_by' => $manager->id]);
         $schedule->next_run_at = now()->addWeek();
         $schedule->save();
+        $invoice = FeeInvoice::create(['branch_id' => $branch->id, 'student_id' => $student->id, 'title' => 'T', 'amount' => 10, 'paid_amount' => 4, 'status' => 'partial', 'due_date' => now()]);
 
         return ['people' => ['branch_manager' => $manager, 'teacher' => $teacher, 'student' => $student], 'ids' => [
             'branch' => $branch->id, 'staff' => $teacher->id, 'student' => $student->id, 'schoolClass' => $class->id, 'assignment' => $assignment->id, 'conversation' => $conversation->id,
@@ -78,7 +80,9 @@ class EveryRouteTest extends TestCase
             'material' => CourseMaterial::create(['school_class_id' => $class->id, 'unit_name' => 'U', 'title' => 'T', 'type' => 'reading', 'file_url' => 'https://example.test/x.pdf'])->id,
             'announcement' => Announcement::create(['created_by' => $manager->id, 'branch_id' => $branch->id, 'audience' => 'all_branches', 'title' => 'T', 'message' => 'M', 'status' => 'sent'])->id,
             'approval' => Approval::create(['branch_id' => $branch->id, 'requested_by' => $manager->id, 'type' => 'hire', 'title' => 'T', 'status' => 'needs_info'])->id,
-            'invoice' => FeeInvoice::create(['branch_id' => $branch->id, 'student_id' => $student->id, 'title' => 'T', 'amount' => 10, 'paid_amount' => 0, 'status' => 'unpaid', 'due_date' => now()])->id,
+            'invoice' => $invoice->id,
+            'payment' => $invoice->payments()->create(['amount' => 4, 'paid_at' => now()])->id,
+            'expense' => Expense::create(['branch_id' => $branch->id, 'category' => 'Rent', 'amount' => 5, 'incurred_on' => now()])->id,
             'report' => Report::create(['type' => 'attendance', 'title' => 'T', 'branch_id' => $branch->id, 'created_by' => $manager->id, 'data' => ['columns' => [], 'rows' => []]])->id,
             'term' => Term::create(['academic_year_id' => $year->id, 'name' => 'T', 'starts_at' => now(), 'ends_at' => now()->addMonth(), 'status' => 'active'])->id,
             'calendarEvent' => CalendarEvent::create(['user_id' => $student->id, 'title' => 'T', 'type' => 'other', 'event_date' => now()])->id,

@@ -20,5 +20,8 @@ extension StaffApi on ApiService {
 
   Future<void> inviteStaff(int id) => post('/v1/staff/$id/invite');
 
+  Future<void> setStaffPassword(int id, {required String password, required String ownPassword}) =>
+      post('/v1/staff/$id/password', body: {'password': password, 'current_password': ownPassword});
+
   Future<void> resetTwoStep(int staffId) => delete('/v1/staff/$staffId/two-factor');
 }

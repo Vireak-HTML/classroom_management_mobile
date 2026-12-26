@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Notifier;
 use App\Services\SchoolMetrics;
 use App\Support\Csv;
+use App\Support\FileLink;
 use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -107,7 +108,7 @@ class AssignmentController extends Controller
             'instructions' => ['nullable', 'string', 'max:20000'],
             'points' => ['sometimes', 'integer', 'between:1,9999'],
             'due_at' => ['nullable', 'date'],
-            'attachment_url' => ['nullable', 'url:http,https', 'max:255'],
+            'attachment_url' => ['nullable', ...FileLink::rules($request->user(), $assignment->getRawOriginal('attachment_url'))],
             'google_doc_url' => ['nullable', 'url:http,https', 'max:255'],
             'allow_late_submissions' => ['sometimes', 'boolean'],
             'notify_students' => ['sometimes', 'boolean'],
@@ -142,7 +143,7 @@ class AssignmentController extends Controller
             'instructions' => ['nullable', 'string', 'max:20000'],
             'points' => ['required', 'integer', 'between:1,9999'],
             'due_at' => ['nullable', 'date'],
-            'attachment_url' => ['nullable', 'url:http,https', 'max:255'],
+            'attachment_url' => ['nullable', ...FileLink::rules($request->user())],
             'google_doc_url' => ['nullable', 'url:http,https', 'max:255'],
             'allow_late_submissions' => ['boolean'],
             'notify_students' => ['boolean'],
@@ -208,7 +209,7 @@ class AssignmentController extends Controller
         }
 
         $data = $request->validate([
-            'file_url' => ['nullable', 'url:http,https', 'max:255'],
+            'file_url' => ['nullable', ...FileLink::rules($user, $assignment->submissions()->where('student_id', $user->id)->first()?->getRawOriginal('file_url'))],
             'google_doc_url' => ['nullable', 'url:http,https', 'max:255'],
             'note_to_teacher' => ['nullable', 'string', 'max:5000'],
         ]);

@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Support\FileLink;
 use Illuminate\Database\Eloquent\Model;
 
 class Message extends Model
 {
     protected $fillable = ['conversation_id', 'sender_id', 'body', 'attachment_url'];
+
+    protected $casts = ['attachment_url' => FileLink::class];
 
     public function sender()
     {

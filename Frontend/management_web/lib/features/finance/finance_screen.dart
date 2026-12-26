@@ -17,6 +17,7 @@ import '../../widgets/stats.dart';
 import '../../widgets/table.dart';
 import '../reports/export_report.dart';
 import 'finance_api.dart';
+import 'finance_tabs.dart';
 import 'monthly_fees_card.dart';
 
 class FinanceScreen extends StatefulWidget {
@@ -44,6 +45,7 @@ class _FinanceScreenState extends State<FinanceScreen> with ApiScreen {
   Widget build(BuildContext context) => AppPage(
         title: 'Finance',
         subtitle: 'Fees and expenses · ${ApiService.instance.branchLabel}',
+        tabs: const FinanceTabs('/director/finance'),
         actions: [
           if (ApiService.instance.can('export_reports'))
             AppButton(

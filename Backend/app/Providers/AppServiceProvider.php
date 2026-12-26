@@ -32,8 +32,8 @@ class AppServiceProvider extends ServiceProvider
         $this->limitRequests();
 
         // Without this, PostgreSQL answers an id like "abc" with an error.
-        foreach (['academicYear', 'announcement', 'approval', 'assignment', 'branch', 'calendarEvent', 'conversation', 'helpArticle', 'invoice', 'material',
-            'notification', 'report', 'schedule', 'schoolClass', 'staff', 'student', 'studyGroup', 'submission', 'term'] as $id) {
+        foreach (['academicYear', 'announcement', 'approval', 'assignment', 'branch', 'calendarEvent', 'conversation', 'expense', 'helpArticle', 'invoice', 'material',
+            'notification', 'payment', 'report', 'schedule', 'schoolClass', 'staff', 'student', 'studyGroup', 'submission', 'term'] as $id) {
             Route::pattern($id, '[0-9]{1,18}');
         }
 

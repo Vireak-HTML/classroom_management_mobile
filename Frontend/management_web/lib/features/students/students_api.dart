@@ -30,6 +30,9 @@ extension StudentsApi on ApiService {
 
   Future<void> inviteStudent(int id) => post('/v1/students/$id/invite');
 
+  Future<void> setStudentPassword(int id, {required String password, required String ownPassword}) =>
+      post('/v1/students/$id/password', body: {'password': password, 'current_password': ownPassword});
+
   Future<Map<String, dynamic>> getStudentsSummary({int? branchId}) async {
     return await get('/v1/students/summary', query: {'branch_id': branchId}) as Map<String, dynamic>;
   }
