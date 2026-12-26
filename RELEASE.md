@@ -2,7 +2,8 @@
 
 ## Once, before the first release
 
-- [ ] **Supabase › Storage:** create a public bucket named `uploads`, and S3 access keys.
+- [ ] **Supabase › Storage:** create a bucket named `uploads`, and S3 access keys. It can be private once links
+      expire, see [Links to uploaded files](#links-to-uploaded-files).
 - [ ] **Supabase › SQL Editor:** in a new project, run `create schema if not exists classmaster;`. The app keeps
       its tables there (`DB_SCHEMA`), apart from anything in `public`.
 - [ ] **Brevo:** create a free account, confirm the address emails are sent from, and create an API key.
@@ -23,6 +24,17 @@
 - [ ] **Two-step verification:** the Director turns it on in the portal under Settings › Security and keeps the
       backup codes. Managers have to set it up at their first sign-in, unless that is switched off there.
 - [ ] **Android signing key:** see below.
+
+### Links to uploaded files
+
+With `UPLOADS_LINK_HOURS=6` a link to an uploaded file works for 6 to 12 hours. Without it, or with 0, a link
+works for ever. Do this in order, because files can't be opened when the bucket is private too early:
+
+1. Set `UPLOADS_LINK_HOURS` to 6 on Render and wait for the deploy.
+2. Open a picture and a file in the app and in the portal. Their links now contain `X-Amz-Signature`.
+3. Supabase › Storage › `uploads` › Edit bucket: switch off "Public bucket". Open both again.
+
+To go back, make the bucket public first, and then set `UPLOADS_LINK_HOURS` to 0.
 
 ### Android signing key
 
@@ -92,6 +104,6 @@ not been built or tried on an iPhone yet.
 
 - Render's free server sleeps when nobody uses it. The first request then takes up to a minute, and
   announcements, reports and reminders that were due are sent when it wakes up.
-- Anyone who has the long random link of an uploaded file can open it.
+- Anyone who has the link of an uploaded file can open it, until the link expires.
 - The app has no push notifications. It shows news when a tab is opened, and an open chat looks for new
   messages every 10 seconds.

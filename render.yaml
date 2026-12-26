@@ -73,6 +73,9 @@ services:
       # Uploads in Supabase Storage; Render deletes local files on every deploy
       - key: UPLOADS_DISK
         value: s3
+      # Links to uploaded files work for this long up to twice as long. 0 means for ever.
+      - key: UPLOADS_LINK_HOURS
+        value: "6"
       - key: AWS_ACCESS_KEY_ID
         sync: false
       - key: AWS_SECRET_ACCESS_KEY
