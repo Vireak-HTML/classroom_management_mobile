@@ -92,7 +92,8 @@ not been built or tried on an iPhone yet.
 ## Undo a release
 
 - **API or portal:** in Render open the service › Events › the last good deploy › Rollback. Migrations so
-  far only add tables and columns, so the older version keeps working with the newer database.
+  far only add tables, columns and indexes, so the older version keeps working with the newer database. A version
+  without `UPLOADS_LINK_HOURS` can't open files in a private bucket, so make `uploads` public first.
 - **Database:** only when data is damaged. Stop the API first, because everything saved since the backup
   is lost: `pg_restore --clean --if-exists -n classmaster -d "<connection string>" before-release.dump`
 - **Locked out by two-step verification:** the Director resets a manager on the manager's Staff page. For the
