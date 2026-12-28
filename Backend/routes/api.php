@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\ClassProgressController;
 use App\Http\Controllers\Api\V1\ClassRosterController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\FinanceController;
+use App\Http\Controllers\Api\V1\PushController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\RolePermissionController;
 use App\Http\Controllers\Api\V1\SchoolClassController;
@@ -68,6 +69,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/account/avatar', [AuthController::class, 'updateAvatar'])->middleware('throttle:uploads');
         Route::delete('/account/avatar', [AuthController::class, 'removeAvatar']);
         Route::get('/account/sessions', [AuthController::class, 'sessions']);
+        Route::put('/account/push', [PushController::class, 'update']);
 
         // File uploads: returns a URL to use as file_url / attachment_url
         Route::post('/uploads', [UploadController::class, 'store'])->middleware('throttle:uploads');

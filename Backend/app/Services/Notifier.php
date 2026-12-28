@@ -8,7 +8,7 @@ use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Notification as Mail;
 use Throwable;
 
-/** In-app notifications and emails, respecting each person's notification settings. */
+/** Notifications in the apps and on people's devices, and emails. Respects each person's notification settings. */
 class Notifier
 {
     /** Notification type => the setting that turns it off. Types not listed are always sent. */
@@ -22,6 +22,8 @@ class Notifier
 
     /** Settings that stay off until the person turns them on. */
     private const OFF_BY_DEFAULT = ['overdue_fees_alert'];
+
+    public function __construct(private Push $push) {}
 
     /**
      * @param  iterable<int>  $userIds
@@ -44,6 +46,8 @@ class Notifier
                 'updated_at' => $now,
             ])->values()->all());
         }
+
+        $this->push->send($users->pluck('id'), $title, $body, ['type' => $type, ...array_filter($data, is_scalar(...))]);
 
         return $users->count();
     }

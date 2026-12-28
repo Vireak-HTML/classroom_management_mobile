@@ -12,6 +12,7 @@ use App\Models\SupportTicket;
 use App\Models\User;
 use App\Notifications\SupportRequest;
 use App\Services\Notifier;
+use App\Services\Push;
 use App\Support\FileLink;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -21,6 +22,8 @@ use Illuminate\Support\Str;
 
 class ChatAndNotificationController extends Controller
 {
+    public function __construct(private Push $push) {}
+
     private function authorizeParticipant(Request $request, Conversation $conversation): void
     {
         if (! $conversation->participants()->where('users.id', $request->user()->id)->exists()) {
@@ -81,15 +84,25 @@ class ChatAndNotificationController extends Controller
             }
         }
 
-        Message::create([
+        $message = Message::create([
             'conversation_id' => $conversation->id,
             'sender_id' => $request->user()->id,
             'body' => $data['body'],
         ]);
 
         $conversation->touch();
+        $this->pushMessage($message, $request->user());
 
         return response()->json($conversation->load(['participants:users.id,name,avatar_url,role', 'messages' => $this->newest(...)]), 201);
+    }
+
+    /** Tells everyone else in the conversation, so an open chat doesn't have to keep asking. */
+    private function pushMessage(Message $message, User $sender): void
+    {
+        $conversation = $message->conversation;
+        $others = $conversation->participants()->whereKeyNot($sender->id)->pluck('users.id');
+        $title = $conversation->school_class_id ? "{$sender->name} · {$conversation->subject}" : $sender->name;
+        $this->push->send($others, $title, $message->body, ['type' => 'message', 'conversation_id' => $conversation->id]);
     }
 
     /** Only the last message, which is what the inbox shows of a conversation. */
@@ -171,6 +184,7 @@ class ChatAndNotificationController extends Controller
         ]);
 
         $conversation->touch();
+        $this->pushMessage($message, $request->user());
 
         return response()->json($message->load('sender:id,name,avatar_url,role'), 201);
     }

@@ -119,8 +119,8 @@ return [
     | Classes In The Cache
     |--------------------------------------------------------------------------
     |
-    | The app only keeps numbers and yes or no in the cache. Refusing everything
-    | else means a changed cache file can't be used to run code.
+    | The app only keeps numbers, text and yes or no in the cache. Refusing
+    | everything else means a changed cache file can't be used to run code.
     |
     */
 
