@@ -9,6 +9,18 @@ import '../shared/announcement_screen.dart';
 import '../student/class_details_student_screen.dart';
 import '../student/submit_work_screen.dart';
 
+/// The screen that shows what a notification is about, or null when there is nothing more to see.
+Widget? screenAbout(Json data) {
+  final announcement = asInt(data['announcement_id']);
+  final assignment = asInt(data['assignment_id']);
+  final schoolClass = asInt(data['school_class_id']);
+  if (announcement != null) return AnnouncementScreen(id: announcement);
+  if (Api.instance.isTeacher) return null;
+  if (assignment != null) return SubmitWorkScreen(id: assignment, className: '');
+  if (schoolClass != null) return ClassDetailsStudentScreen(id: schoolClass);
+  return null;
+}
+
 enum _Kind { all, assignments, attendance, news }
 
 class NotificationsScreen extends StatefulWidget {
@@ -42,14 +54,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> with Loads {
       setState(() => n['read_at'] = DateTime.now().toIso8601String());
       unawaited(Api.instance.post('/notifications/${n['id']}/read').then((_) {}, onError: (_) {}));
     }
-    final data = asMap(n['data']);
-    final announcement = asInt(data['announcement_id']);
-    final assignment = asInt(data['assignment_id']);
-    final schoolClass = asInt(data['school_class_id']);
-    if (announcement != null) return open<void>(AnnouncementScreen(id: announcement));
-    if (Api.instance.isTeacher) return;
-    if (assignment != null) return open<void>(SubmitWorkScreen(id: assignment, className: ''));
-    if (schoolClass != null) return open<void>(ClassDetailsStudentScreen(id: schoolClass));
+    final screen = screenAbout(asMap(n['data']));
+    if (screen != null) await open<void>(screen);
+  }
+
+  @override
+  bool onNews(Json about) {
+    if (about['type'] == 'message') return false;
+    reload(quiet: true);
+    return ModalRoute.of(context)?.isCurrent ?? false;
   }
 
   Future<void> _readAll() async {

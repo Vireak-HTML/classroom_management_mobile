@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -10,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_app/main.dart';
 import 'package:mobile_app/services/api.dart';
 import 'package:mobile_app/services/files.dart';
+import 'package:mobile_app/services/push.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 /// Answers requests from a map such as `{'GET /classes': [...]}`. An int answers with that
@@ -69,12 +71,50 @@ class FakeFiles extends Files {
   }
 }
 
+/// A phone that can get notifications when [works].
+class FakePhone extends Phone {
+  FakePhone({this.works = false, this.tappedAtStart});
+
+  final bool works;
+  final Json? tappedAtStart;
+  int asked = 0;
+  final _addresses = StreamController<String>.broadcast();
+  final _arrived = StreamController<PushMessage>.broadcast();
+  final _tapped = StreamController<Json>.broadcast();
+
+  void arrive(String title, String body, Json data) => _arrived.add((title: title, body: body, data: data));
+
+  void tap(Json data) => _tapped.add(data);
+
+  @override
+  Future<bool> start() async => works;
+
+  @override
+  Future<void> askPermission() async => asked++;
+
+  @override
+  Stream<String> get addresses => _addresses.stream;
+
+  @override
+  Future<void> register() async => _addresses.add('this-phone');
+
+  @override
+  Stream<PushMessage> get arrived => _arrived.stream;
+
+  @override
+  Stream<Json> get tapped => _tapped.stream;
+
+  @override
+  Future<Json?> startedBy() async => tappedAtStart;
+}
+
 /// Starts the app as [user], or signed out. The screen is a small phone unless [size] is given.
 Future<FakeApi> startApp(
   WidgetTester tester, {
   Json? user,
   Map<String, Object?> answers = const {},
   Size size = const Size(360, 740),
+  FakePhone? phone,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -83,6 +123,7 @@ Future<FakeApi> startApp(
   PackageInfo.setMockInitialValues(appName: 'ClassMaster', packageName: 'test', version: '1.2.3', buildNumber: '1', buildSignature: '');
   FlutterSecureStorage.setMockInitialValues(user == null ? {} : {'classmaster.token': 'saved'});
   Files.instance = FakeFiles();
+  Phone.instance = phone ?? FakePhone();
 
   final fake = FakeApi({
     'GET /auth/me': user,

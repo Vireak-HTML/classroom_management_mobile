@@ -23,6 +23,7 @@
       `Frontend/mobile_app/lib/screens/settings/terms_privacy_screen.dart`.
 - [ ] **Two-step verification:** the Director turns it on in the portal under Settings › Security and keeps the
       backup codes. Managers have to set it up at their first sign-in, unless that is switched off there.
+- [ ] **Notifications on phones:** see [Notifications](#notifications). The portal's need no set-up.
 - [ ] **Android signing key:** see below.
 
 ### Links to uploaded files
@@ -35,6 +36,29 @@ works for ever. Do this in order, because files can't be opened when the bucket 
 3. Supabase › Storage › `uploads` › Edit bucket: switch off "Public bucket". Open both again.
 
 To go back, make the bucket public first, and then set `UPLOADS_LINK_HOURS` to 0.
+
+### Notifications
+
+A phone or browser leaves its address with the server once, when someone signs in. When there is something new
+for that person, the server sends it to that address. Nobody has to keep asking. The address goes with the
+session, so after signing out nothing arrives any more.
+
+**Portal:** nothing to set up. Each person clicks the bell and then "Turn on", once per browser. The key that
+signs these notifications is made from `APP_KEY`.
+
+**Mobile app:** Android only takes notifications from Google's Firebase, which is free for this.
+
+1. On https://console.firebase.google.com open the project ClassMaster (`classmaster-6cd238`).
+2. On a computer that doesn't have the file yet: Project settings › General › Your apps, and download
+   `google-services.json` of the Android app into `Frontend/mobile_app/android/app/`. Git ignores it.
+3. Project settings › Service accounts › Generate new private key. This file is a password: whoever has it can
+   send notifications to every phone. Don't put it in the project folder or in a message.
+4. Turn the file into one line, and paste that on Render as `FIREBASE_CREDENTIALS` of the API:
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\key.json")) | Set-Clipboard` in PowerShell.
+   Then delete the file.
+5. Build the app again and install it. After signing in it asks to send notifications.
+
+Without these steps the app works as before: an open chat looks for new messages every 10 seconds.
 
 ### Android signing key
 
@@ -72,12 +96,14 @@ The app ID is `com.yourschool.classmaster`. It can't be changed once the app is 
    - [ ] A new teacher signs in on a phone with the password you chose, opens a class and submits attendance
    - [ ] Signing in as that teacher on a second device signs out the first one
    - [ ] A student uploads a file for an assignment, and the teacher can open it
+   - [ ] With the app closed on the student's phone, a message from the teacher appears as a notification
 
 ### Android app
 
 1. In `Frontend/mobile_app/pubspec.yaml` raise the version. The number after `+` must always go up.
 2. In `Frontend/mobile_app/.env` set `API_BASE_URL=https://classroom-management-mobile.onrender.com`. A signed
-   build stops when it isn't an `https://` address.
+   build stops when it isn't an `https://` address. Check that `android/app/google-services.json` is there, or the
+   app gets no notifications.
 3. `flutter build appbundle --release`, then upload `build/app/outputs/bundle/release/app-release.aab`.
    Start with internal testing.
 
@@ -106,5 +132,8 @@ not been built or tried on an iPhone yet.
 - Render's free server sleeps when nobody uses it. The first request then takes up to a minute, and
   announcements, reports and reminders that were due are sent when it wakes up.
 - Anyone who has the link of an uploaded file can open it, until the link expires.
-- The app has no push notifications. It shows news when a tab is opened, and an open chat looks for new
-  messages every 10 seconds.
+- A notification can come late or not at all when a phone saves its battery or has no connection. The app and the
+  portal therefore also look for news when someone opens them.
+- People sign in again every 7 days. A phone keeps getting notifications for a day after that, and then not until
+  the person has signed in.
+- On an iPhone the app gets no notifications yet. That needs the Apple developer account.

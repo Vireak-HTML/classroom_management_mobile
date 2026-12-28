@@ -7,6 +7,9 @@ import 'dialogs.dart';
 import 'states.dart';
 import 'tabs.dart';
 
+/// The open screens that load data, for news that arrives in the meantime.
+final openScreens = <Loads>{};
+
 /// Runs one action at a time and shows its error.
 mixin Busy<W extends StatefulWidget> on State<W> {
   bool busy = false;
@@ -59,15 +62,21 @@ mixin Loads<W extends StatefulWidget> on State<W> {
   /// The tab this screen is the first page of.
   AppTab? get tab => null;
 
+  /// Takes in news that has just arrived. True when the person now sees it on this screen, so
+  /// there is no need for a message about it.
+  bool onNews(Json about) => false;
+
   @override
   void initState() {
     super.initState();
+    openScreens.add(this);
     if (tab != null) tabVisits.addListener(_onTabVisit);
     reload();
   }
 
   @override
   void dispose() {
+    openScreens.remove(this);
     tabVisits.removeListener(_onTabVisit);
     super.dispose();
   }

@@ -6,6 +6,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// The Firebase project that brings notifications to the phone. It isn't in Git: see RELEASE.md.
+// Without it the app works too, and looks for new messages itself.
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
 fun properties(file: File) = Properties().apply { if (file.exists()) file.inputStream().use { load(it) } }
 
 // The key that signs store releases. It isn't in Git: see RELEASE.md.
