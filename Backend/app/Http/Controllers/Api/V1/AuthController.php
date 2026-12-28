@@ -96,16 +96,23 @@ class AuthController extends Controller
     /** Signs in with Firebase's proof of who someone is, after a Google sign-in or an email and password. */
     public function loginWithFirebase(Request $request): JsonResponse
     {
-        $request->validate(['device_id' => ['nullable', 'string', 'max:64']]);
+        $request->validate([
+            'device_id' => ['nullable', 'string', 'max:64'],
+            'new_student' => ['nullable', 'boolean'], // only the student's pages may make an account
+        ]);
         $person = $this->firebase->person($request->bearerToken());
         abort_if(! $person, 401, 'Sign in again.');
 
         // Only ever by uid: an email address alone doesn't prove whose account it is.
         $user = User::where('firebase_uid', $person['uid'])->first();
         if (! $user) {
-            return $person['verified']
-                ? $this->startSession($request, $this->newStudent($person), 201)
-                : response()->json(['message' => 'Confirm your email address first. Open the link in the email we sent you.', 'email_unverified' => true], 403);
+            if (! $person['verified']) {
+                return response()->json(['message' => 'Confirm your email address first. Open the link in the email we sent you.', 'email_unverified' => true], 403);
+            }
+            // Otherwise a teacher who picks the wrong Google account would become a student.
+            abort_unless($request->boolean('new_student'), 404, 'There is no account with this email address. Ask your school to add you, or use another address.');
+
+            return $this->startSession($request, $this->newStudent($person), 201);
         }
         abort_if($person['signed_in_at'] < now()->subSeconds(self::FIREBASE_SIGN_IN_SECONDS)->timestamp, 401, 'Sign in again.');
 

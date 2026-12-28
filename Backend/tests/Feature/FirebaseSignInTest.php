@@ -89,7 +89,7 @@ class FirebaseSignInTest extends TestCase
         $this->firebase->shouldReceive('verifyIdToken')->with('a-token', true)->once()->andReturn($this->proof($claims));
         $this->app['auth']->forgetGuards();
 
-        return $this->postJson('/api/v1/auth/firebase', $body, ['Authorization' => 'Bearer a-token']);
+        return $this->postJson('/api/v1/auth/firebase', ['new_student' => true, ...$body], ['Authorization' => 'Bearer a-token']);
     }
 
     private function record(string $uid, bool $verified): UserRecord
@@ -154,6 +154,16 @@ class FirebaseSignInTest extends TestCase
         $this->signIn()->assertOk()->assertJsonPath('user.id', $user->id);
         $this->assertDatabaseCount('users', 2);
         $this->assertSame([], $this->imports); // Firebase already knows them
+    }
+
+    public function test_only_the_pages_for_students_make_an_account(): void
+    {
+        $this->signIn(body: ['new_student' => false])->assertNotFound();
+        $this->signIn(['email_verified' => false], ['new_student' => null])->assertForbidden();
+        $this->assertDatabaseCount('users', 0);
+
+        $teacher = $this->linked(['role' => 'teacher']);
+        $this->signIn(['sub' => $teacher->firebase_uid, 'email' => $teacher->email], ['new_student' => false])->assertOk()->assertJsonPath('user.role', 'teacher');
     }
 
     public function test_two_first_requests_at_the_same_moment_make_one_account(): void

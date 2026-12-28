@@ -63,6 +63,14 @@ if (!signing.isEmpty && gradle.startParameter.taskNames.any { it.contains("Relea
     require(address.startsWith("https://")) { "Set API_BASE_URL in .env to the https:// address of the API before a release. It is '$address'." }
 }
 
+// Without this Android only says that the person cancelled.
+if (properties(rootProject.file("../.env")).getProperty("FIREBASE_SIGN_IN", "").trim() == "true") {
+    val firebase = file("google-services.json")
+    require(firebase.exists() && Regex("\"client_type\"\\s*:\\s*3").containsMatchIn(firebase.readText())) {
+        "FIREBASE_SIGN_IN is on in .env, but google-services.json doesn't know Google sign-in. Turn on Google in the Firebase console and download the file again."
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

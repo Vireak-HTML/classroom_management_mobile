@@ -78,9 +78,21 @@ While `FIREBASE_SIGN_IN` is `false`, nothing changes for anyone. To turn it on, 
    and `FIREBASE_SIGN_IN=true`. First try one person, who should then sign in with their usual password:
    `php artisan school:connect-firebase their@email`. Then everyone: `php artisan school:connect-firebase`.
    Until someone is copied, they sign in as before.
+6. Only now the mobile app. If it goes first, people can't sign in with their email address:
+   1. Firebase console, Project settings › General › Your apps › the Android app: add the SHA-1 of the key that
+      signs the app. `./gradlew signingReport` in `Frontend/mobile_app/android` shows it. An app from the Play
+      Store is signed again by Google, so add the SHA-1 from the Play Console as well.
+   2. Download `google-services.json` again into `Frontend/mobile_app/android/app/`. The old one doesn't know Google
+      sign-in, and the build then stops with a message.
+   3. Set `FIREBASE_SIGN_IN=true` in `Frontend/mobile_app/.env`, build the app and install it.
+   4. Try "Continue with Google" on a phone. When you choose an account and nothing happens, the SHA-1 is wrong or
+      missing: Android then says that the person cancelled.
 
 Good to know:
 
+- Once people have that app, leave `FIREBASE_SIGN_IN` on Render at `true`. With `false`, nobody can sign in with an
+  email address in the app any more, only with a student number.
+- On an iPhone the app signs in as before, without Google.
 - Once an account is connected, only Firebase knows its password. Setting `FIREBASE_SIGN_IN` back to `false`
   stops Google sign-ins and new connections, but connected accounts keep using Firebase for their password.
 - Students without an email keep signing in with their student number.

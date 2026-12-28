@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/api.dart';
 import '../../services/data.dart';
 import '../../services/files.dart';
+import '../../services/firebase_sign_in.dart';
 import '../../widgets/ui.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -109,7 +110,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> with Busy {
                   AppField(
                     controller: _password,
                     label: 'Your password',
-                    help: 'Needed to change your email.',
+                    help: 'Needed to change your email.'
+                        '${FirebaseSignIn.instance.isOn ? ' If you only use Google, get a password under Change Password first.' : ''}',
                     check: need('Enter your password.'),
                     password: true,
                     autofill: AutofillHints.password,
