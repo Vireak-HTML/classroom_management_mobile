@@ -15,6 +15,7 @@ import '../../widgets/rows.dart';
 import '../../widgets/stats.dart';
 import '../../widgets/table.dart';
 import '../auth/set_password_dialog.dart';
+import 'delete_staff_dialog.dart';
 import 'staff_api.dart';
 
 class StaffProfileScreen extends StatefulWidget {
@@ -78,6 +79,35 @@ class _StaffProfileScreenState extends State<StaffProfileScreen> with ApiScreen 
     );
   }
 
+  Future<void> _delete() async {
+    final api = ApiService.instance;
+    final name = textOr(_staff['name']);
+    final branchId = asInt(_staff['branch_id']);
+    var colleagues = <Map<String, dynamic>>[];
+    if (_teaching.isNotEmpty) {
+      final loaded = await submit(() async {
+        final staff = await api.getStaff(branchId: branchId);
+        colleagues = [
+          for (final s in staff)
+            if (s['role'] == 'teacher' && asInt(s['branch_id']) == branchId && asInt(s['id']) != widget.staffId) s,
+        ];
+      });
+      if (!loaded || !mounted) return;
+    }
+    final confirmed = await showDeleteStaffDialog(
+      context,
+      name: name,
+      classes: _teaching.length,
+      colleagues: colleagues,
+    );
+    if (confirmed == null) return;
+    final deleted = await submit(
+      () => api.deleteStaff(widget.staffId, newTeacherId: confirmed.newTeacherId),
+      success: 'The account of $name was deleted.',
+    );
+    if (deleted && mounted) context.leaveForm('/director/staff');
+  }
+
   /// Every class counts the same, whatever its size.
   static num? _average(List<Map<String, dynamic>> classes, String key) {
     final values = classes.map((c) => asNum(c[key])).nonNulls.toList();
@@ -95,6 +125,8 @@ class _StaffProfileScreenState extends State<StaffProfileScreen> with ApiScreen 
       actions: [
         if (email.isNotEmpty)
           AppButton.soft('Email', icon: Icons.mail_outline_rounded, onPressed: () => submit(() async => openEmail(email))),
+        if (_staff.isNotEmpty && ApiService.instance.isDirector)
+          AppButton.soft('Delete account', icon: Icons.delete_outline_rounded, busy: busy, onPressed: _delete),
         if (_staff.isNotEmpty && ApiService.instance.can('manage_teachers_staff'))
           AppButton(
             'Edit profile',

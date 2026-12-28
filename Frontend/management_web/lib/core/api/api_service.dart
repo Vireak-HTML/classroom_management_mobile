@@ -203,7 +203,7 @@ class ApiService {
 
   Future<dynamic> patch(String path, {Map<String, dynamic>? body}) => _send('PATCH', path, body: body);
 
-  Future<dynamic> delete(String path) => _send('DELETE', path);
+  Future<dynamic> delete(String path, {Map<String, dynamic>? query}) => _send('DELETE', path, query: query);
 
   /// A file. It needs the bearer token, so it cannot be a plain link.
   Future<Uint8List> getBytes(String path) async {
