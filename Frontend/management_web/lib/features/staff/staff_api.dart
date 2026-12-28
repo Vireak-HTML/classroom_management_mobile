@@ -18,6 +18,10 @@ extension StaffApi on ApiService {
     return await patch('/v1/staff/$id', body: body) as Map<String, dynamic>;
   }
 
+  /// Whoever has classes needs a [newTeacherId] to take them over.
+  Future<void> deleteStaff(int id, {int? newTeacherId}) =>
+      delete('/v1/staff/$id', query: {'new_teacher_id': newTeacherId});
+
   Future<void> inviteStaff(int id) => post('/v1/staff/$id/invite');
 
   Future<void> setStaffPassword(int id, {required String password, required String ownPassword}) =>
