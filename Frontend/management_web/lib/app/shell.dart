@@ -9,6 +9,7 @@ import '../core/api/api_service.dart';
 import '../core/browser/browser.dart';
 import '../core/theme.dart';
 import '../features/approvals/approvals_api.dart';
+import '../features/notifications/news.dart';
 import 'menu.dart';
 import 'top_bar.dart';
 
@@ -32,6 +33,9 @@ class _AppShellState extends State<AppShell> {
   final _skipLink = FocusNode(debugLabel: 'skip link');
   bool _tabUsed = false;
 
+  /// Only of use without notifications in the browser; with them the server says when there is news.
+  late final _lifecycle = AppLifecycleListener(onShow: News.instance.returned);
+
   /// What the person chose, or null to decide by the width of the window.
   late bool? _menuOpen = switch (readPreference(_preference)) {
     'open' => true,
@@ -42,18 +46,27 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+    _lifecycle;
+    onPush(_onNews);
     // The page asks for its own data first.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _countApprovals();
+      if (!mounted) return;
+      if (!const ['/director/approvals', '/director/dashboard'].contains(widget.uri.path)) _countApprovals();
+      News.instance.start();
     });
   }
 
+  void _onNews() {
+    if (!mounted) return;
+    News.instance.refresh();
+    _countApprovals();
+  }
+
   /// The menu shows how many approvals wait. The dashboard and the approvals page bring that
-  /// number themselves. Without an answer the menu shows no number.
+  /// number themselves when they open. Without an answer the number stays as it is.
   Future<void> _countApprovals() async {
-    const approvals = '/director/approvals';
     final api = ApiService.instance;
-    if (const [approvals, '/director/dashboard'].contains(widget.uri.path) || !api.canOpen(approvals)) return;
+    if (!api.canOpen('/director/approvals')) return;
     try {
       await api.getApprovals(status: 'pending');
     } catch (_) {}
@@ -73,6 +86,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _content.dispose();
     _skipLink.dispose();
     super.dispose();

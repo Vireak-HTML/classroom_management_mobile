@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
 import '../../services/data.dart';
+import '../../services/push.dart';
 import '../../widgets/ui.dart';
 import 'inbox_screen.dart';
 
@@ -32,7 +33,7 @@ class _ChatScreenState extends State<ChatScreen> with Loads, Busy {
   void initState() {
     super.initState();
     _startChecking();
-    _lifecycle = AppLifecycleListener(onHide: () => _timer?.cancel(), onShow: _startChecking);
+    _lifecycle = AppLifecycleListener(onHide: () => _timer?.cancel(), onShow: _onShow);
   }
 
   @override
@@ -43,12 +44,30 @@ class _ChatScreenState extends State<ChatScreen> with Loads, Busy {
     super.dispose();
   }
 
-  /// Messages aren't pushed to the phone, so an open chat looks for new ones.
+  /// Only for when messages can't come by themselves: then an open chat looks for new ones.
   void _startChecking() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (loaded && _conversation != null && !busy) reload(quiet: true);
+      if (!phoneNews.active) _check();
     });
+  }
+
+  void _check() {
+    if (loaded && _conversation != null && !busy) reload(quiet: true);
+  }
+
+  /// In the background the phone shows new messages, but doesn't tell the app.
+  void _onShow() {
+    _check();
+    _startChecking();
+  }
+
+  @override
+  bool onNews(Json about) {
+    final id = asInt(about['conversation_id']);
+    if (id == null || id != asInt(_conversation?['id'])) return false;
+    _check();
+    return ModalRoute.of(context)?.isCurrent ?? false;
   }
 
   @override

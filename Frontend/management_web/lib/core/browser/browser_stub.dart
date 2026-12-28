@@ -19,3 +19,9 @@ final _preferences = <String, String>{};
 String? readPreference(String name) => _preferences[name];
 
 void writePreference(String name, String value) => _preferences[name] = value;
+
+String? pushPermission() => null;
+
+Future<Map<String, dynamic>?> subscribeToPush(String key) async => null;
+
+void onPush(void Function() callback) {}

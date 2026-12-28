@@ -68,8 +68,8 @@ void main() {
 
   testWidgets('a page opened from its address has the list above it', (tester) async {
     await openPortal(tester, role: 'school_director', route: '/director/staff/4', routes: sampleRoutes, body: (requests) async {
-      // The page comes first, then the number in the menu. The list below waits until someone goes there.
-      expect(requests.map((r) => r.url.path), ['/api/v1/staff/4', '/api/v1/approvals']);
+      // The page comes first, then the numbers in the menu and on the bell. The list below waits until someone goes there.
+      expect(requests.map((r) => r.url.path), ['/api/v1/staff/4', '/api/v1/approvals', '/api/v1/notifications']);
       await _tap(tester, find.text('Staff').last);
       expect(find.text('Dara Sok'), findsOneWidget);
     });

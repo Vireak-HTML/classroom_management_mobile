@@ -2,10 +2,12 @@
 
 namespace App\Providers;
 
-use App\Models\SchoolSetting;
 use App\Models\User;
 use App\Notifications\PasswordLink;
+use App\Services\BrowserPush;
+use App\Support\PortalSession;
 use Closure;
+use GuzzleHttp\Client;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -15,11 +17,19 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
+use Psr\Http\Client\ClientInterface;
 use Symfony\Component\Mailer\Bridge\Brevo\Transport\BrevoTransportFactory;
 use Symfony\Component\Mailer\Transport\Dsn;
 
 class AppServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        // A push service answers right away, and has no reason to send us anywhere else.
+        $this->app->when(BrowserPush::class)->needs(ClientInterface::class)
+            ->give(fn () => new Client(['timeout' => 10, 'allow_redirects' => false, 'http_errors' => false]));
+    }
+
     public function boot(): void
     {
         // The API has no reset page of its own; the emailed link opens the web portal.
@@ -38,7 +48,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         Sanctum::authenticateAccessTokensUsing(
-            fn (PersonalAccessToken $token, bool $isValid) => $isValid && ! $this->idleTooLong($token)
+            fn (PersonalAccessToken $token, bool $isValid) => $isValid && ! PortalSession::idleTooLong($token)
         );
     }
 
@@ -70,16 +80,5 @@ class AppServiceProvider extends ServiceProvider
     private function address(Request $request): string
     {
         return (config('services.behind_cloudflare') ? $request->header('CF-Connecting-IP') : null) ?? (string) $request->ip();
-    }
-
-    /** "Sign out automatically" on the Security settings page. It covers the portal, not the mobile app. */
-    private function idleTooLong(PersonalAccessToken $token): bool
-    {
-        if (! $token->tokenable?->usesPortal()) {
-            return false;
-        }
-        $minutes = SchoolSetting::autoSignOutMinutes();
-
-        return $minutes > 0 && ($token->last_used_at ?? $token->created_at)->lt(now()->subMinutes($minutes));
     }
 }

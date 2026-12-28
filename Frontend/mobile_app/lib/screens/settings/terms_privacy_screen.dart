@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../widgets/ui.dart';
 
-const _updated = 'Last updated December 23, 2026';
+const _updated = 'Last updated December 28, 2026';
 
 const _terms = [
   (
@@ -39,7 +39,8 @@ const _privacy = [
   (
     'How it is kept',
     'Data is stored on the servers your school uses for ClassMaster and is sent over an encrypted connection. An uploaded '
-        'file opens for anyone who has its link, so be careful where you share links.',
+        'file opens for anyone who has its link, so be careful where you share links. Notifications reach your phone '
+        'through Google, with the name of the sender and the start of the message.',
   ),
   (
     'Your choices',

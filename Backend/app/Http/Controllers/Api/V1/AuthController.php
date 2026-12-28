@@ -7,6 +7,7 @@ use App\Models\SchoolSetting;
 use App\Models\User;
 use App\Notifications\SignInEmailChanged;
 use App\Services\BranchPermissions;
+use App\Services\BrowserPush;
 use App\Services\Notifier;
 use App\Services\OneDevice;
 use App\Services\PasswordCheck;
@@ -41,6 +42,7 @@ class AuthController extends Controller
             'auto_sign_out_minutes' => SchoolSetting::autoSignOutMinutes(),
             'two_factor_mandatory' => $twoStepRequired,
             'two_factor_setup_required' => $twoStepRequired && ! $user->two_factor_enabled,
+            'browser_push_key' => BrowserPush::publicKey(),
         ];
     }
 

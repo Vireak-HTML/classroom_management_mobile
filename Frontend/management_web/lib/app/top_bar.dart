@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api/api_service.dart';
 import '../core/theme.dart';
+import '../features/notifications/news.dart';
 import '../features/notifications/notifications_panel.dart';
 import '../features/search/search_field.dart';
 import '../widgets/dialogs.dart';
@@ -54,10 +55,22 @@ class TopBar extends StatelessWidget {
                 ),
               ),
             ),
-          IconButton(
-            tooltip: 'Notifications',
-            icon: const Icon(Icons.notifications_none_rounded),
-            onPressed: () => showNotifications(context),
+          ListenableBuilder(
+            listenable: News.instance,
+            builder: (context, _) {
+              final unread = News.instance.unread;
+              return IconButton(
+                tooltip: unread == 0 ? 'Notifications' : 'Notifications, $unread not read yet',
+                icon: Badge.count(
+                  count: unread,
+                  maxCount: 99,
+                  isLabelVisible: unread > 0,
+                  backgroundColor: AppColors.danger,
+                  child: const Icon(Icons.notifications_none_rounded),
+                ),
+                onPressed: () => showNotifications(context),
+              );
+            },
           ),
           _AccountMenu(withName: !compact),
         ],

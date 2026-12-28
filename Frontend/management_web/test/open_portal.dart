@@ -11,8 +11,9 @@ import 'package:management_web/core/api/api_service.dart';
 /// Opens the portal at [route] and runs [body], which gets the requests that were sent.
 ///
 /// With a [role] someone is signed in; without one, the portal starts the way a link in an email
-/// or a page refresh does. [routes] maps "METHOD /path" to the JSON the fake API answers with, to
-/// an int for an error status, or to a whole response; anything else is a 500.
+/// or a page refresh does. [profile] adds to what the server says about them. [routes] maps "METHOD /path" to the JSON the fake API answers with, to
+/// an int for an error status, or to a whole response; anything else is a 500. Every page counts
+/// the notifications, so without an answer in [routes] there are none.
 Future<void> openPortal(
   WidgetTester tester, {
   String? role,
@@ -20,6 +21,7 @@ Future<void> openPortal(
   required Map<String, Object?> routes,
   Map<String, String> permissions = const {},
   int autoSignOutMinutes = 0,
+  Map<String, Object?> profile = const {},
   Size size = const Size(1440, 1200),
   required Future<void> Function(List<http.Request> requests) body,
 }) async {
@@ -37,6 +39,7 @@ Future<void> openPortal(
     'branch_id': 1,
     'permissions': permissions,
     'auto_sign_out_minutes': autoSignOutMinutes,
+    ...profile,
   };
   final requests = <http.Request>[];
   final client = MockClient((request) async {
@@ -46,6 +49,7 @@ Future<void> openPortal(
     return switch (routes[key]) {
       final http.Response response => response,
       final int status => http.Response('{"message":"Unauthenticated."}', status),
+      null when key == 'GET /notifications' => http.Response('[]', 200),
       null when !routes.containsKey(key) => http.Response('{"message":"Server Error"}', 500),
       final answer => http.Response(jsonEncode(answer), 200),
     };

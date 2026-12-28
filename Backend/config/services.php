@@ -17,6 +17,11 @@ return [
     // Set by Render itself. Its visitors come through Cloudflare, which tells their address.
     'behind_cloudflare' => (bool) env('RENDER', false),
 
+    // The key of the service account that sends notifications to the mobile app: the JSON file, or that in base64.
+    'firebase' => [
+        'credentials' => env('FIREBASE_CREDENTIALS'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],
