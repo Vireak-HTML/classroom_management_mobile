@@ -8,16 +8,19 @@ use App\Models\User;
 use App\Notifications\SignInEmailChanged;
 use App\Services\BranchPermissions;
 use App\Services\BrowserPush;
+use App\Services\FirebaseAccounts;
 use App\Services\Notifier;
 use App\Services\OneDevice;
 use App\Services\PasswordCheck;
 use App\Services\TwoStep;
 use App\Support\NewPassword;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -25,7 +28,10 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    public function __construct(private BranchPermissions $permissions, private TwoStep $twoStep, private OneDevice $oneDevice) {}
+    /** An old Firebase sign-in must not bring back a device that was signed out here. */
+    private const FIREBASE_SIGN_IN_SECONDS = 300;
+
+    public function __construct(private BranchPermissions $permissions, private TwoStep $twoStep, private OneDevice $oneDevice, private FirebaseAccounts $firebase) {}
 
     /** The signed-in person, plus what the portal needs to know about a Director or manager. */
     private function profile(User $user): array
@@ -79,12 +85,60 @@ class AuthController extends Controller
         $field = str_contains($credentials['email'], '@') ? 'email' : 'student_code';
         $user = User::where($field, $field === 'email' ? $credentials['email'] : mb_strtoupper($credentials['email']))->first();
 
-        // Without an account this takes just as long, so the time doesn't show who has one.
-        $valid = $user ? Hash::check($credentials['password'], $user->password) : ! Hash::make($credentials['password']);
+        $valid = $user ? $this->firebase->passwordMatches($user, $credentials['password']) : $this->firebase->pretendToCheck($credentials['email'], $credentials['password']);
         if (! $valid) {
             return response()->json(['message' => 'Invalid email or password.'], 401);
         }
 
+        return $this->continueSignIn($request, $user);
+    }
+
+    /** Signs in with Firebase's proof of who someone is, after a Google sign-in or an email and password. */
+    public function loginWithFirebase(Request $request): JsonResponse
+    {
+        $request->validate(['device_id' => ['nullable', 'string', 'max:64']]);
+        $person = $this->firebase->person($request->bearerToken());
+        abort_if(! $person, 401, 'Sign in again.');
+
+        // Only ever by uid: an email address alone doesn't prove whose account it is.
+        $user = User::where('firebase_uid', $person['uid'])->first();
+        if (! $user) {
+            return $person['verified']
+                ? $this->startSession($request, $this->newStudent($person), 201)
+                : response()->json(['message' => 'Confirm your email address first. Open the link in the email we sent you.', 'email_unverified' => true], 403);
+        }
+        abort_if($person['signed_in_at'] < now()->subSeconds(self::FIREBASE_SIGN_IN_SECONDS)->timestamp, 401, 'Sign in again.');
+
+        // They confirmed another address at Firebase, and sign in with that one now.
+        if ($person['verified'] && $person['email'] !== $user->email && ! User::where('email', $person['email'])->exists()) {
+            $user->forceFill(['email' => $person['email']])->saveQuietly();
+        }
+
+        return $this->continueSignIn($request, $user);
+    }
+
+    /** Someone the school doesn't know yet, who can only be a student. */
+    private function newStudent(array $person): User
+    {
+        try {
+            return DB::transaction(fn () => User::forceCreate([
+                'firebase_uid' => $person['uid'],
+                'name' => $person['name'],
+                'email' => $person['email'],
+                'password' => Str::random(40), // never used: Firebase checks theirs
+                'student_code' => User::newStudentCode(),
+                'role' => 'student',
+            ]))->refresh();
+        } catch (UniqueConstraintViolationException) {
+            // The same person a moment earlier, or an account that has this address but isn't connected to Firebase.
+            return User::where('firebase_uid', $person['uid'])->first()
+                ?? abort(409, 'This email already has an account. Sign in with your password, or ask your school for help.');
+        }
+    }
+
+    /** After the password, or whatever else showed who this is. */
+    private function continueSignIn(Request $request, User $user): JsonResponse
+    {
         if ($user->needsTwoStepCode()) {
             return response()->json(['two_factor_required' => true, 'challenge' => $this->twoStep->challenge($user)]);
         }
@@ -92,7 +146,7 @@ class AuthController extends Controller
         return $this->startSession($request, $user);
     }
 
-    /** Finishes a sign-in that login() answered with a challenge. */
+    /** Finishes a sign-in that was answered with a challenge. */
     public function loginWithCode(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -143,7 +197,14 @@ class AuthController extends Controller
     {
         $request->validate(['email' => ['required', 'email']]);
         // After the answer, because an error or a wait here would show which addresses have an account
-        defer(fn () => rescue(fn () => Password::sendResetLink($request->only('email'))));
+        defer(fn () => rescue(function () use ($request) {
+            $user = User::where('email', $request->input('email'))->first();
+            if ($user?->firebase_uid) {
+                RateLimiter::attempt("reset-email:{$user->id}", 3, fn () => $this->firebase->emailPasswordReset($user), 3600);
+            } else {
+                Password::sendResetLink($request->only('email'));
+            }
+        }));
 
         return response()->json(['message' => 'If that email exists, a reset link has been sent.']);
     }
@@ -159,7 +220,8 @@ class AuthController extends Controller
         // The same page finishes an invite and a forgotten password.
         $broker = Password::broker($request->boolean('invite') ? 'invites' : 'users');
         $status = $broker->reset($credentials, function (User $user, string $password) {
-            $user->forceFill(['password' => $password, 'email_verified_at' => $user->email_verified_at ?? now()])->save();
+            $this->firebase->setPassword($user, $password);
+            $user->forceFill(['email_verified_at' => $user->email_verified_at ?? now()])->save();
             $user->tokens()->delete();
         });
 
@@ -237,7 +299,7 @@ class AuthController extends Controller
             return response()->json(['message' => 'Current password is incorrect.'], 422);
         }
 
-        $user->update(['password' => $data['password']]);
+        $this->firebase->setPassword($user, $data['password']);
 
         // Revoke other active tokens after a password change for security
         $currentTokenId = data_get($user->currentAccessToken(), 'id');

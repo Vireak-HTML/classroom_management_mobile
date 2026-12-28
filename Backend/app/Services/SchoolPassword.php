@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 /** Lets the school choose a new password for someone who forgot theirs, for example while no emails can be sent. */
 class SchoolPassword
 {
-    public function __construct(private PasswordCheck $check, private Notifier $notifier) {}
+    public function __construct(private PasswordCheck $check, private Notifier $notifier, private FirebaseAccounts $firebase) {}
 
     public function respond(Request $request, User $person): JsonResponse
     {
@@ -28,7 +28,7 @@ class SchoolPassword
         }
 
         DB::transaction(function () use ($person, $data, $user) {
-            $person->update(['password' => $data['password']]);
+            $this->firebase->setPassword($person, $data['password']);
             $person->tokens()->delete();
             // They see who did it, in case nobody asked for this.
             $this->notifier->send([$person->id], 'security', 'Your password was changed by the school',

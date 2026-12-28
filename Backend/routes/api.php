@@ -46,6 +46,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
         Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
     });
+    // Firebase's ID token in the Authorization header becomes one of our sessions
+    Route::post('/auth/firebase', [AuthController::class, 'loginWithFirebase'])->middleware('throttle:firebase');
     Route::post('/auth/two-factor', [AuthController::class, 'loginWithCode'])->middleware('throttle:two-step');
 
     // All that a manager can use before setting up the two-step verification their school requires
