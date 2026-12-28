@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AcademicYear;
+use App\Models\Announcement;
 use App\Models\AppNotification;
 use App\Models\Approval;
 use App\Models\Assignment;
@@ -319,6 +320,49 @@ class SchoolFlowsTest extends TestCase
         $this->as($this->director)->deleteJson("/api/v1/staff/{$this->teacher->id}")->assertStatus(422); // would delete their classes
         $this->deleteJson("/api/v1/staff/{$this->director->id}")->assertNotFound();
         $this->deleteJson("/api/v1/staff/{$stranger->id}")->assertOk();
+    }
+
+    public function test_deleting_a_teacher_hands_over_their_classes_and_keeps_the_school_records(): void
+    {
+        $class = $this->makeClass();
+        $student = User::factory()->create(['role' => 'student', 'branch_id' => $this->branch->id]);
+        $class->students()->attach($student->id);
+        $assignment = Assignment::create(['school_class_id' => $class->id, 'created_by' => $this->teacher->id, 'title' => 'Essay', 'points' => 10, 'status' => 'published']);
+        $grade = Submission::create(['assignment_id' => $assignment->id, 'student_id' => $student->id, 'status' => 'graded', 'score' => 9]);
+        $mark = AttendanceRecord::create(['school_class_id' => $class->id, 'student_id' => $student->id, 'marked_by' => $this->teacher->id, 'attendance_date' => '2026-11-10', 'status' => 'present']);
+        $colleague = User::factory()->create(['role' => 'teacher', 'branch_id' => $this->branch->id]);
+        $stranger = User::factory()->create(['role' => 'teacher', 'branch_id' => $this->otherBranch->id]);
+        $token = $this->teacher->createToken('phone')->plainTextToken;
+        $url = "/api/v1/staff/{$this->teacher->id}";
+
+        $this->as($this->director)->deleteJson($url)->assertStatus(422);
+        foreach ([$this->teacher, $this->manager, $stranger, $student] as $wrong) {
+            $this->deleteJson("$url?new_teacher_id={$wrong->id}")->assertStatus(422)->assertJsonValidationErrors(['new_teacher_id' => 'Choose another teacher']);
+        }
+        $this->assertModelExists($this->teacher);
+        $this->assertSame($this->teacher->id, $class->refresh()->teacher_id);
+
+        $this->deleteJson("$url?new_teacher_id={$colleague->id}")->assertOk();
+        $this->assertModelMissing($this->teacher);
+        $this->assertSame($colleague->id, $class->refresh()->teacher_id);
+        foreach ([$assignment, $grade, $mark] as $kept) {
+            $this->assertModelExists($kept);
+        }
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson('/api/v1/auth/me')->assertUnauthorized();
+    }
+
+    public function test_deleting_a_manager_keeps_their_requests_and_announcements(): void
+    {
+        $leave = Approval::create(['branch_id' => $this->branch->id, 'requested_by' => $this->manager->id, 'staff_id' => $this->teacher->id, 'type' => 'leave', 'title' => 'Leave', 'status' => 'approved', 'needed_from' => '2026-11-11']);
+        $announcement = Announcement::create(['created_by' => $this->manager->id, 'branch_id' => $this->branch->id, 'audience' => 'students', 'title' => 'Exams', 'message' => 'Monday', 'status' => 'sent']);
+
+        $this->as($this->manager)->deleteJson("/api/v1/staff/{$this->manager->id}")->assertStatus(422);
+        $this->as($this->director)->deleteJson("/api/v1/staff/{$this->manager->id}")->assertOk();
+        $this->assertModelMissing($this->manager);
+        $this->assertModelExists($announcement);
+        $this->assertSame($this->director->id, $leave->refresh()->requested_by);
+        $this->getJson("/api/v1/staff/{$this->teacher->id}")->assertOk()->assertJsonPath('on_leave', true);
     }
 
     public function test_materials_can_be_edited_and_deleted_by_the_class_teacher_only(): void

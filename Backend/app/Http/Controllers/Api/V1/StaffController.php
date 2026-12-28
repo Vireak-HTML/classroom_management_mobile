@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Announcement;
 use App\Models\Approval;
+use App\Models\Assignment;
+use App\Models\AttendanceRecord;
 use App\Models\User;
 use App\Services\BranchPermissions;
 use App\Services\Invites;
@@ -147,15 +150,36 @@ class StaffController extends Controller
         return response()->json(['message' => 'Two-step verification was reset.']);
     }
 
+    /**
+     * For someone who no longer works here. A colleague takes over their classes, and what they recorded
+     * for the school goes to whoever deletes the account. Otherwise the database would delete it all with
+     * the account, including the grades and attendance of students.
+     */
     public function destroy(Request $request, User $staff): JsonResponse
     {
         $this->authorizeStaffAccess($request, $staff);
         $user = $request->user();
         abort_if($staff->is($user), 422, 'You cannot remove your own account.');
         abort_if($user->role === 'branch_manager' && $staff->role === 'branch_manager', 403, 'Only a School Director can remove a Branch Manager.');
-        // Removing a teacher would also delete their classes, with all grades and attendance.
-        abort_if($staff->teachingClasses()->exists(), 422, 'Move this person’s classes to another teacher first.');
-        $staff->delete();
+        $newTeacherId = $request->validate([
+            'new_teacher_id' => ['nullable', 'integer', Rule::notIn([$staff->id]), Rule::exists('users', 'id')->where('role', 'teacher')->where('branch_id', $staff->branch_id)],
+        ], [
+            'new_teacher_id.*' => 'Choose another teacher of the same branch.',
+        ])['new_teacher_id'] ?? null;
+
+        DB::transaction(function () use ($staff, $user, $newTeacherId) {
+            User::whereKey($staff->id)->lockForUpdate()->first(); // nothing new is recorded under their name meanwhile
+            if ($newTeacherId) {
+                $staff->teachingClasses()->update(['teacher_id' => $newTeacherId]);
+            }
+            abort_if($staff->teachingClasses()->exists(), 422, 'Choose who takes over this person’s classes.');
+
+            foreach ([Assignment::class => 'created_by', AttendanceRecord::class => 'marked_by', Announcement::class => 'created_by', Approval::class => 'requested_by'] as $model => $column) {
+                $model::where($column, $staff->id)->toBase()->update([$column => $user->id]);
+            }
+            $staff->tokens()->delete();
+            $staff->delete();
+        });
 
         return response()->json(['message' => 'Staff member removed.']);
     }
