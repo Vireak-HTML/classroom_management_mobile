@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/api/api_service.dart';
 import '../../core/format.dart';
 import '../../core/json.dart';
 import '../../core/theme.dart';
 import '../../widgets/api_screen.dart';
 import '../../widgets/rows.dart';
-import 'notifications_api.dart';
+import 'browser_note.dart';
+import 'news.dart';
 
 /// Opens the panel below the bell. Esc or a click next to it closes it.
 Future<void> showNotifications(BuildContext context) => showDialog<void>(
@@ -34,27 +34,22 @@ class NotificationsPanel extends StatefulWidget {
 }
 
 class _NotificationsPanelState extends State<NotificationsPanel> with ApiScreen {
-  List<Map<String, dynamic>> _items = [];
+  final _news = News.instance;
 
   @override
   Future<VoidCallback> fetch() async {
-    final items = await ApiService.instance.getNotifications();
-    return () => _items = items;
+    await _news.load();
+    return () {};
   }
-
-  static bool _isUnread(Map<String, dynamic> item) => item['read_at'] == null;
-
-  Future<void> _markRead(Iterable<Map<String, dynamic>> items) => submit(() async {
-        for (final item in items.where(_isUnread).toList()) {
-          await ApiService.instance.markNotificationRead(asInt(item['id'])!);
-          if (mounted) setState(() => item['read_at'] = DateTime.now().toIso8601String());
-        }
-      });
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400, maxHeight: 520),
-        child: Column(
+        // News that arrives while the panel is open shows up in it.
+        child: ListenableBuilder(listenable: _news, builder: (_, _) => _panel()),
+      );
+
+  Widget _panel() => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -70,8 +65,8 @@ class _NotificationsPanelState extends State<NotificationsPanel> with ApiScreen 
                       child: const Text('Notifications', style: AppText.heading),
                     ),
                   ),
-                  if (_items.any(_isUnread))
-                    TextButton(onPressed: busy ? null : () => _markRead(_items), child: const Text('Mark all as read')),
+                  if (_news.unread > 0)
+                    TextButton(onPressed: busy ? null : () => submit(_news.markAllRead), child: const Text('Mark all as read')),
                   IconButton(
                     tooltip: 'Close',
                     icon: const Icon(Icons.close_rounded, size: 20),
@@ -81,6 +76,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> with ApiScreen 
               ),
             ),
             const Divider(),
+            const BrowserNote(padding: EdgeInsets.fromLTRB(20, 14, 20, 2)),
             Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(12),
@@ -88,17 +84,17 @@ class _NotificationsPanelState extends State<NotificationsPanel> with ApiScreen 
                   () => AppList(
                     empty: 'No notifications yet.',
                     children: [
-                      for (final item in _items)
+                      for (final item in _news.items)
                         AppListRow(
                           title: textOr(item['title']),
                           subtitle: '${textOr(item['body'], '')} · ${formatRelativeTime(item['created_at'] as String?)}',
-                          trailing: _isUnread(item)
+                          trailing: News.isUnread(item)
                               ? Semantics(
                                   label: 'Not read yet',
                                   child: const CircleAvatar(radius: 4, backgroundColor: AppColors.primary),
                                 )
                               : null,
-                          onTap: _isUnread(item) ? () => _markRead([item]) : null,
+                          onTap: News.isUnread(item) ? () => submit(() => _news.markRead(item)) : null,
                         ),
                     ],
                   ),
@@ -106,6 +102,5 @@ class _NotificationsPanelState extends State<NotificationsPanel> with ApiScreen 
               ),
             ),
           ],
-        ),
       );
 }

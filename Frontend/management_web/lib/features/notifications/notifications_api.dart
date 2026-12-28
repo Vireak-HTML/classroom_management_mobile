@@ -9,4 +9,13 @@ extension NotificationsApi on ApiService {
   Future<void> markNotificationRead(int id) async {
     await post('/v1/notifications/$id/read');
   }
+
+  Future<void> markAllNotificationsRead() async {
+    await post('/v1/notifications/read-all');
+  }
+
+  /// Tells the server where to send news for this browser, until this session ends.
+  Future<void> registerBrowser(Map<String, dynamic> subscription) async {
+    await put('/v1/account/push', body: {'subscription': subscription});
+  }
 }

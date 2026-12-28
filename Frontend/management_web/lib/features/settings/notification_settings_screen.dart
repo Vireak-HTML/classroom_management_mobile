@@ -6,6 +6,7 @@ import '../../widgets/api_screen.dart';
 import '../../widgets/button.dart';
 import '../../widgets/card.dart';
 import '../../widgets/fields.dart';
+import '../notifications/browser_note.dart';
 import 'settings_api.dart';
 import 'settings_page.dart';
 
@@ -55,6 +56,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const BrowserNote(padding: EdgeInsets.only(bottom: 14), sayWhenOn: true),
                 for (final o in _options) ...[
                   AppCheckRow(
                     label: o.label,
