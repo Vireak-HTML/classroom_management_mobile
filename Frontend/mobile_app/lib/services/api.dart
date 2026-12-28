@@ -17,6 +17,11 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+/// Someone new has to open the link in their email before they get an account.
+class EmailNotConfirmed extends ApiException {
+  const EmailNotConfirmed(String message) : super(403, message);
+}
+
 /// The connection to the ClassMaster API and the signed-in person. The router listens to it,
 /// so signing in or out moves to the right screens by itself.
 class Api extends ChangeNotifier {
@@ -75,8 +80,8 @@ class Api extends ChangeNotifier {
     return values.isEmpty ? uri : uri.replace(queryParameters: values);
   }
 
-  Future<http.Response> _run(http.BaseRequest request) async {
-    final token = _token;
+  Future<http.Response> _run(http.BaseRequest request, {String? proof}) async {
+    final token = proof ?? _token;
     request.headers['Accept'] = 'application/json';
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     final client = newClient();
@@ -120,16 +125,18 @@ class Api extends ChangeNotifier {
     };
   }
 
-  Future<dynamic> send(String method, String path, {Object? body, Map<String, Object?>? query}) async {
+  /// [proof] is Firebase's word for who someone is, in place of a session.
+  Future<dynamic> send(String method, String path, {Object? body, Map<String, Object?>? query, String? proof}) async {
     // Only requests that change nothing are sent again. Signing in is one of them when it fails.
-    for (var triesLeft = method == 'GET' || path == '/auth/login' ? 7 : 0;; triesLeft--) {
+    final safe = method == 'GET' || const ['/auth/login', '/auth/firebase'].contains(path);
+    for (var triesLeft = safe ? 7 : 0;; triesLeft--) {
       final request = http.Request(method, _uri(path, query));
       if (body != null) {
         request.headers['Content-Type'] = 'application/json';
         request.body = jsonEncode(body);
       }
       try {
-        final response = await _run(request);
+        final response = await _run(request, proof: proof);
         return response.body.isEmpty ? null : jsonDecode(response.body);
       } on ApiException catch (e) {
         if (triesLeft == 0 || !const [502, 503, 504].contains(e.statusCode)) rethrow;
@@ -190,6 +197,17 @@ class Api extends ChangeNotifier {
 
   Future<void> signIn(String email, String password) async =>
       _start(await post('/auth/login', {'email': email, 'password': password, 'device_name': _deviceName}) as Json);
+
+  /// Signs in someone that Firebase knows. Only with [newStudent] this also makes an account.
+  Future<void> signInWithProof(String proof, {required bool newStudent}) async {
+    final dynamic session;
+    try {
+      session = await send('POST', '/auth/firebase', proof: proof, body: {'new_student': newStudent, 'device_name': _deviceName});
+    } on ApiException catch (e) {
+      throw e.statusCode == 403 ? EmailNotConfirmed(e.message) : e;
+    }
+    await _start(session as Json);
+  }
 
   Future<void> signUp({required String name, required String email, required String password}) async =>
       _start(await post('/auth/register', {

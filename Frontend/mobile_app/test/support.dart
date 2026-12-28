@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_app/main.dart';
 import 'package:mobile_app/services/api.dart';
 import 'package:mobile_app/services/files.dart';
+import 'package:mobile_app/services/firebase_sign_in.dart';
 import 'package:mobile_app/services/push.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -23,6 +24,9 @@ class FakeApi {
 
   /// "POST /classes/1/attendance" with its body, in order.
   final calls = <(String, dynamic)>[];
+
+  /// The last Authorization header of each call.
+  final authorization = <String, String?>{};
   bool offline = false;
 
   /// Whether every request that was made had an answer here.
@@ -38,6 +42,7 @@ class FakeApi {
         final key = '${request.method} $path';
         final body = request.headers['Content-Type']?.startsWith('application/json') ?? false ? jsonDecode(request.body) : null;
         calls.add((key, body ?? request.url.queryParameters));
+        authorization[key] = request.headers['Authorization'];
         if (!answers.containsKey(key)) {
           unknown.add(key);
           return http.Response('{"message":"No answer for $key"}', 404);
@@ -108,6 +113,48 @@ class FakePhone extends Phone {
   Future<Json?> startedBy() async => tappedAtStart;
 }
 
+/// A Firebase where only [password] is right, and that knows one Google account.
+class FakeFirebase extends FirebaseSignIn {
+  FakeFirebase({this.isOn = true, this.google = 'google-proof', this.isConfirmed = false});
+
+  @override
+  final bool isOn;
+
+  /// Null closes Google's window.
+  String? google;
+  bool isConfirmed;
+  static const password = 'river-lamp-81';
+
+  /// What was asked, in order.
+  final calls = <String>[];
+
+  @override
+  Future<String> withPassword(String email, String password) async {
+    calls.add('password $email');
+    if (password != FakeFirebase.password) throw ApiException(400, FirebaseSignIn.explain('invalid-credential'));
+    return 'password-proof';
+  }
+
+  @override
+  Future<String?> withGoogle() async {
+    calls.add('google');
+    return google;
+  }
+
+  @override
+  Future<void> signUp({required String name, required String email, required String password}) async =>
+      calls.add('sign up $name $email');
+
+  @override
+  Future<void> sendConfirmation() async => calls.add('send again');
+
+  @override
+  Future<String?> confirmed() async => isConfirmed ? 'confirmed-proof' : null;
+
+  @override
+  Future<void> forget() async => calls.add('forget');
+}
+
 /// Starts the app as [user], or signed out. The screen is a small phone unless [size] is given.
 Future<FakeApi> startApp(
   WidgetTester tester, {
@@ -115,6 +162,7 @@ Future<FakeApi> startApp(
   Map<String, Object?> answers = const {},
   Size size = const Size(360, 740),
   FakePhone? phone,
+  FakeFirebase? firebase,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -124,6 +172,7 @@ Future<FakeApi> startApp(
   FlutterSecureStorage.setMockInitialValues(user == null ? {} : {'classmaster.token': 'saved'});
   Files.instance = FakeFiles();
   Phone.instance = phone ?? FakePhone();
+  FirebaseSignIn.instance = firebase ?? FakeFirebase(isOn: false);
 
   final fake = FakeApi({
     'GET /auth/me': user,

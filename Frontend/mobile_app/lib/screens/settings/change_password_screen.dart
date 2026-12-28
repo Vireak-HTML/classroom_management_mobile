@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
+import '../../services/data.dart';
+import '../../services/firebase_sign_in.dart';
 import '../../widgets/ui.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
@@ -37,6 +39,13 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> with Busy {
     popWith(context, 'Password changed.');
   }
 
+  /// Also the way to a first password for someone who only used Google.
+  Future<void> _sendLink(String email) async {
+    if (await run(() => Api.instance.post('/auth/forgot-password', {'email': email})) && mounted) {
+      showMessage(context, 'We sent a link to $email. Choose a new password there.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => FormPage(
         title: 'Change Password',
@@ -53,6 +62,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> with Busy {
             autofill: AutofillHints.password,
           ),
           NewPasswordFields(password: _new, repeat: _repeat, isNew: 'new '),
+          if (ownEmail(Api.instance.user) case final email when email.isNotEmpty && FirebaseSignIn.instance.isOn)
+            LinkButton('No password yet, or forgot it?', onPressed: busy ? null : () => _sendLink(email)),
         ],
       );
 }

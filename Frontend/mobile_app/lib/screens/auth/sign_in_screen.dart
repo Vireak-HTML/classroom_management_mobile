@@ -3,8 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/api.dart';
+import '../../services/firebase_sign_in.dart';
 import '../../widgets/ui.dart';
+import '../settings/terms_privacy_screen.dart';
 import 'auth_page.dart';
+import 'firebase_flow.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({required this.teacher, super.key});
@@ -19,6 +22,10 @@ class SignInScreen extends StatefulWidget {
 class _SignInScreenState extends State<SignInScreen> with Busy {
   final _name = TextEditingController();
   final _password = TextEditingController();
+  final _firebase = FirebaseSignIn.instance;
+
+  /// Whether someone new still has to confirm their address.
+  bool _confirm = false;
 
   @override
   void dispose() {
@@ -28,13 +35,36 @@ class _SignInScreenState extends State<SignInScreen> with Busy {
   }
 
   Future<void> _signIn() async {
+    final name = _name.text.trim();
     // The router opens the right tabs as soon as this succeeds.
-    if (await send(() => Api.instance.signIn(_name.text.trim(), _password.text))) TextInput.finishAutofillContext();
+    final ok = await send(() async {
+      // Firebase doesn't know student numbers.
+      if (!_firebase.isOn || !name.contains('@')) return Api.instance.signIn(name, _password.text);
+      await _enter(await _firebase.withPassword(name, _password.text));
+    });
+    if (ok && !_confirm) TextInput.finishAutofillContext();
+  }
+
+  Future<void> _google() => send(() async => _enter(await _firebase.withGoogle()));
+
+  Future<void> _enter(String? proof) async {
+    try {
+      await enterWith(proof, teacher: widget.teacher);
+    } on EmailNotConfirmed {
+      if (mounted) setState(() => _confirm = true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final teacher = widget.teacher;
+    if (_confirm) {
+      return ConfirmEmailPage(
+        email: _name.text.trim(),
+        teacher: teacher,
+        onLeave: () => setState(() => _confirm = false),
+      );
+    }
     return AuthPage(
       role: teacher ? 'Teacher' : 'Student',
       title: 'Welcome back',
@@ -43,6 +73,15 @@ class _SignInScreenState extends State<SignInScreen> with Busy {
       bottom: [
         // Why the last session ended, until there is something newer to say.
         FormActions(action: 'Sign in', busy: busy, problem: problem, notice: Api.instance.notice),
+        if (_firebase.isOn) ...[
+          if (!teacher) // someone new gets an account this way
+            AuthLink(
+              text: 'By continuing with Google you agree to the',
+              link: 'Terms and Privacy Policy',
+              onPressed: () => push(context, const TermsPrivacyScreen()),
+            ),
+          GoogleButton(onPressed: busy ? null : _google),
+        ],
         if (teacher)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: Space.s),
