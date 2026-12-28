@@ -60,6 +60,34 @@ signs these notifications is made from `APP_KEY`.
 
 Without these steps the app works as before: an open chat looks for new messages every 10 seconds.
 
+### Signing in through Firebase
+
+This adds "Sign in with Google", and emails for confirming an address or a forgotten password. These need no
+domain of our own. Firebase checks who someone is, and the API then starts its usual session. One device per
+account, two-step verification and the automatic sign-out work as before.
+
+While `FIREBASE_SIGN_IN` is `false`, nothing changes for anyone. To turn it on, in this order:
+
+1. In the Firebase console, Authentication › Sign-in method: turn on Email/Password and Google.
+2. Authentication › Settings: add the portal's domain to the authorized domains, ask for passwords of at least
+   8 characters, and check that email enumeration protection is on.
+3. Back up the database.
+4. Set `FIREBASE_SIGN_IN` to `true` on Render and wait for the deploy. From now on, new accounts are also made
+   at Firebase.
+5. Copy the accounts from before, on a computer whose `Backend/.env` has the live database, `FIREBASE_CREDENTIALS`
+   and `FIREBASE_SIGN_IN=true`. First try one person, who should then sign in with their usual password:
+   `php artisan school:connect-firebase their@email`. Then everyone: `php artisan school:connect-firebase`.
+   Until someone is copied, they sign in as before.
+
+Good to know:
+
+- Once an account is connected, only Firebase knows its password. Setting `FIREBASE_SIGN_IN` back to `false`
+  stops Google sign-ins and new connections, but connected accounts keep using Firebase for their password.
+- Students without an email keep signing in with their student number.
+- Someone who uses Google before confirming their address loses their old password: Firebase can't know who chose
+  it. They continue with Google, or choose a new one with "Forgot password".
+- Someone new needs a confirmed address, and always starts as a student without a class.
+
 ### Android signing key
 
 Every update must be signed with the same key. Keep the file and its password in two safe places.

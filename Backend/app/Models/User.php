@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\FirebaseAccounts;
 use App\Support\FileLink;
 use App\Support\SchoolTime;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -49,6 +50,7 @@ class User extends Authenticatable
         'remember_token',
         'two_factor_secret',
         'two_factor_recovery_codes',
+        'firebase_uid',
     ];
 
     protected function casts(): array
@@ -66,6 +68,13 @@ class User extends Authenticatable
             'text_scale' => 'decimal:2',
             'notification_preferences' => 'array',
         ];
+    }
+
+    /** Firebase knows everyone with an email address, so it has to hear about new people, new addresses and people who leave. */
+    protected static function booted(): void
+    {
+        static::saving(fn (User $user) => app(FirebaseAccounts::class)->follow($user));
+        static::deleting(fn (User $user) => app(FirebaseAccounts::class)->remove($user));
     }
 
     /** The rules for an email address that someone signs in with. */

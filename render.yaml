@@ -73,6 +73,9 @@ services:
       # Notifications for the mobile app: the service account key of the Firebase project, in base64
       - key: FIREBASE_CREDENTIALS
         sync: false
+      # Signing in through Firebase. RELEASE.md says what to do before turning it on.
+      - key: FIREBASE_SIGN_IN
+        value: "false"
 
       # Uploads in Supabase Storage; Render deletes local files on every deploy
       - key: UPLOADS_DISK
