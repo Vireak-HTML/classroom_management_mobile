@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\FeeInvoice;
+use App\Models\StudyGroup;
 use App\Models\Term;
 use App\Models\User;
 use App\Services\Invites;
@@ -13,6 +14,7 @@ use App\Support\NewPassword;
 use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class StudentController extends Controller
 {
@@ -148,12 +150,24 @@ class StudentController extends Controller
         return response()->json($student->load('branch'));
     }
 
+    /** The database deletes their grades, attendance, submitted work and messages with the account. */
     public function destroy(Request $request, User $student): JsonResponse
     {
         $this->authorizeStudentAccess($request, $student);
-        // Removing the student would also delete their invoices and payments, and change the school's income.
-        abort_if(FeeInvoice::where('student_id', $student->id)->exists(), 422, 'This student has invoices, so they cannot be removed.');
-        $student->delete();
+
+        DB::transaction(function () use ($student) {
+            User::whereKey($student->id)->lockForUpdate()->first(); // no invoice is added meanwhile
+            // Removing the student would also delete their invoices and payments, and change the school's income.
+            abort_if(FeeInvoice::where('student_id', $student->id)->exists(), 422, 'This student has invoices, so they cannot be removed.');
+
+            // A study group they started goes on with the others.
+            foreach (StudyGroup::where('created_by', $student->id)->get() as $group) {
+                $next = $group->members()->whereKeyNot($student->id)->first();
+                $next && $group->update(['created_by' => $next->id]);
+            }
+            $student->tokens()->delete();
+            $student->delete();
+        });
 
         return response()->json(['message' => 'Student removed.']);
     }

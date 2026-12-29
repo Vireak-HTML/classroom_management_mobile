@@ -62,6 +62,23 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> with ApiScree
     if (saved && mounted) showMessage(context, 'The new password was saved. Give it to them yourself.');
   }
 
+  Future<void> _delete() async {
+    final name = textOr(_student['name']);
+    final confirmed = await confirmAction(
+      context,
+      title: 'Delete this student?',
+      message: '$name can no longer sign in. Their grades, attendance, submitted work and messages are deleted too. '
+          'This cannot be undone.',
+      action: 'Delete student',
+    );
+    if (!confirmed) return;
+    final deleted = await submit(
+      () => ApiService.instance.deleteStudent(widget.studentId),
+      success: 'The account of $name was deleted.',
+    );
+    if (deleted && mounted) context.leaveForm('/director/students');
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = _student;
@@ -73,6 +90,8 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> with ApiScree
               ' · ID ${textOr(s['student_code'])}',
       parents: const [(label: 'Students', path: '/director/students')],
       actions: [
+        if (s.isNotEmpty && ApiService.instance.isDirector)
+          AppButton.soft('Delete student', icon: Icons.delete_outline_rounded, busy: busy, onPressed: _delete),
         if (s.isNotEmpty && _canEdit) AppButton('Edit student', icon: Icons.edit_outlined, onPressed: _edit),
       ],
       child: content(() {
