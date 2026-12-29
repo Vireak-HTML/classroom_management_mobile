@@ -9,6 +9,7 @@ use App\Models\Assignment;
 use App\Models\AttendanceRecord;
 use App\Models\User;
 use App\Services\BranchPermissions;
+use App\Services\FirebaseAccounts;
 use App\Services\Invites;
 use App\Services\SchoolMetrics;
 use App\Services\SchoolPassword;
@@ -50,7 +51,7 @@ class StaffController extends Controller
      * Adding someone needs the "Hire new teachers" permission, or an approved hire request,
      * which can be used once.
      */
-    public function store(Request $request, BranchPermissions $permissions): JsonResponse
+    public function store(Request $request, BranchPermissions $permissions, FirebaseAccounts $firebase, Invites $invites): JsonResponse
     {
         $user = $request->user();
         $data = $request->validate([
@@ -78,11 +79,12 @@ class StaffController extends Controller
             return response()->json(['message' => 'Send a hire request first. You can add the person once the School Director approves it.'], 403);
         }
 
-        $staff = DB::transaction(function () use ($data, $approval) {
+        $staff = DB::transaction(function () use ($data, $approval, $firebase) {
             abort_if($approval && ! $approval->use(), 422, 'This request was already used.');
 
-            return User::create($data);
+            return $firebase->addForSchool($data);
         });
+        $invites->welcome($staff);
 
         return response()->json($staff->load('branch'), 201);
     }

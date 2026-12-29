@@ -7,6 +7,7 @@ use App\Models\FeeInvoice;
 use App\Models\StudyGroup;
 use App\Models\Term;
 use App\Models\User;
+use App\Services\FirebaseAccounts;
 use App\Services\Invites;
 use App\Services\SchoolMetrics;
 use App\Services\SchoolPassword;
@@ -65,7 +66,7 @@ class StudentController extends Controller
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, FirebaseAccounts $firebase, Invites $invites): JsonResponse
     {
         $user = $request->user();
         $data = $request->validate([
@@ -86,7 +87,7 @@ class StudentController extends Controller
         $studentCode = User::newStudentCode();
         $email = $data['email'] ?? strtolower($studentCode).User::PLACEHOLDER_DOMAIN;
 
-        $student = User::create([
+        $student = $firebase->addForSchool([
             'name' => trim($data['first_name'].' '.$data['last_name']),
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'],
@@ -99,6 +100,7 @@ class StudentController extends Controller
             'guardian_email' => $data['guardian_email'] ?? null,
             'guardian_phone' => $data['guardian_phone'] ?? null,
         ]);
+        $invites->welcome($student);
 
         return response()->json($student->load('branch'), 201);
     }
@@ -115,7 +117,7 @@ class StudentController extends Controller
         ]);
     }
 
-    public function update(Request $request, User $student): JsonResponse
+    public function update(Request $request, User $student, Invites $invites): JsonResponse
     {
         $this->authorizeStudentAccess($request, $student);
         $user = $request->user();
@@ -146,6 +148,9 @@ class StudentController extends Controller
         }
 
         $student->update($data);
+        if ($student->wasChanged('email')) {
+            $invites->welcome($student);
+        }
 
         return response()->json($student->load('branch'));
     }

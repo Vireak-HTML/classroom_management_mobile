@@ -27,6 +27,11 @@ Map<String, dynamic> asMap(dynamic value) => value is Map ? value.cast<String, d
 String relationName(dynamic relation, [String fallback = '—']) =>
     relation is Map ? textOr(relation['name'], fallback) : fallback;
 
+/// What to say after adding someone, when the server emailed them a link to confirm their address.
+String confirmationNote(Map<String, dynamic> person) => person['invited_at'] == null
+    ? ''
+    : ' We also emailed a link to confirm the address. After that, “Continue with Google” works too.';
+
 /// Someone who was emailed an invite but has not used their account yet.
 bool isInvitePending(Map<String, dynamic> person) =>
     person['invited_at'] != null && person['email_verified_at'] == null;

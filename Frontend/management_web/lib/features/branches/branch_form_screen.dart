@@ -12,6 +12,7 @@ import '../../widgets/layout.dart';
 import '../../widgets/page.dart';
 import '../../widgets/pill.dart';
 import '../../widgets/rows.dart';
+import '../auth/google_sign_in.dart';
 import '../settings/settings_api.dart';
 import 'branches_api.dart';
 
@@ -73,7 +74,7 @@ class _BranchFormScreenState extends State<BranchFormScreen> with ApiScreen {
       email.isEmpty
           ? '${_name.text.trim()} was added.'
           : asBool(created['invite_sent'])
-              ? '${_name.text.trim()} was added. We emailed $email a link to choose a password and sign in as its manager.'
+              ? '${_name.text.trim()} was added. ${GoogleSignIn.instance.isOn ? 'We emailed its manager, $email, a link to confirm the address. After that they sign in with Google, or choose a password with “Forgot password?”.' : 'We emailed $email a link to choose a password and sign in as its manager.'}'
               : '${_name.text.trim()} was added, and $email is its manager.',
     );
     context.leaveForm('/director/branches/${created['id']}');
@@ -156,7 +157,7 @@ class _BranchFormScreenState extends State<BranchFormScreen> with ApiScreen {
                     ),
                     AppListRow(
                       title: 'Manager is invited',
-                      subtitle: 'By email, with a link to choose a password',
+                      subtitle: 'By email, with a link to get started',
                       trailing: AppPill('Step 2'),
                     ),
                     AppListRow(

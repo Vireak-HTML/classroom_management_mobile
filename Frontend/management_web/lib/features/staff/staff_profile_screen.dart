@@ -166,8 +166,8 @@ class _StaffProfileScreenState extends State<StaffProfileScreen> with ApiScreen 
           AppInfo('Role', humanizeRole(_staff['role'] as String?)),
           AppInfo('Started', dateText(_staff['start_date'])),
           if (isManager) AppInfo('Two-step verification', twoStep ? 'On' : 'Off'),
-          if (isInvitePending(_staff) && api.can('manage_teachers_staff'))
-            AppButton.soft('Send invite again', busy: busy, onPressed: _invite),
+          if (_staff['email_verified_at'] == null && _staff['role'] != 'staff' && api.can('manage_teachers_staff'))
+            AppButton.soft(isInvitePending(_staff) ? 'Send invite again' : 'Send invite', busy: busy, onPressed: _invite),
           if (_canSetPassword)
             Padding(
               padding: const EdgeInsets.only(top: 10),

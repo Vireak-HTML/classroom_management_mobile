@@ -89,6 +89,50 @@ class FirebaseAccounts
         $this->firebase()->sendPasswordResetLink($user->email);
     }
 
+    /** Whether they opened the link in the email, or Google vouched for the address. */
+    public function isConfirmed(User $user): bool
+    {
+        return $this->firebase()->getUser($user->firebase_uid)->emailVerified;
+    }
+
+    /** Firebase sends the link itself. Once the address is confirmed, Google works next to the password. */
+    public function emailConfirmation(User $user): void
+    {
+        $this->firebase()->sendEmailVerificationLink($user->email);
+    }
+
+    /**
+     * Makes an account for someone the school adds. If they confirmed this address at Firebase before, for example
+     * by trying Google too early, they keep that sign-in, and the school's password works there too.
+     * Not for people who sign up themselves: they could choose a password for somebody else's address.
+     */
+    public function addForSchool(array $data): User
+    {
+        return tap((new User($data))->forceFill(['firebase_uid' => $this->claim($data['email'], $data['password'])]))->save();
+    }
+
+    /** The uid of whoever confirmed this address at Firebase, while no account here has it. */
+    private function claim(string $email, string $password): ?string
+    {
+        if (! $this->isOn() || str_ends_with($email, User::PLACEHOLDER_DOMAIN)) {
+            return null;
+        }
+
+        return $this->change(function (Auth $firebase) use ($email, $password): ?string {
+            try {
+                $person = $firebase->getUserByEmail($email);
+            } catch (UserNotFound) {
+                return null;
+            }
+            if (! $person->emailVerified || User::where('firebase_uid', $person->uid)->exists()) {
+                return null; // add() makes room, or refuses
+            }
+            $firebase->updateUser($person->uid, ['password' => $password]);
+
+            return $person->uid;
+        });
+    }
+
     /** Called before every save of a person, so that no way to add someone or change an email can be forgotten. */
     public function follow(User $user): void
     {
@@ -196,10 +240,10 @@ class FirebaseAccounts
     }
 
     /** Runs before we save anything, so a problem at Firebase leaves both sides as they were. */
-    private function change(Closure $change): void
+    private function change(Closure $change): mixed
     {
         try {
-            $change($this->firebase());
+            return $change($this->firebase());
         } catch (ValidationException $e) {
             throw $e;
         } catch (Throwable $e) {
