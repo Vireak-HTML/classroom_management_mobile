@@ -121,6 +121,9 @@ services:
     envVars:
       - key: API_BASE_URL
         value: https://classroom-management-mobile.onrender.com/api
+      # Google sign-in, see RELEASE.md. Public. Leave it out to have none.
+      - key: FIREBASE_WEB_CONFIG
+        sync: false
     headers:
       - path: /*
         name: X-Frame-Options

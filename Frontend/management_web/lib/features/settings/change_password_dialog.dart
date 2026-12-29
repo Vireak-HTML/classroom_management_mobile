@@ -4,6 +4,8 @@ import '../../core/api/api_service.dart';
 import '../../widgets/dialogs.dart';
 import '../../widgets/fields.dart';
 import '../../widgets/form.dart';
+import '../auth/google_sign_in.dart';
+import '../auth/no_password_link.dart';
 import '../auth/reset_password_screen.dart';
 import 'settings_api.dart';
 
@@ -60,6 +62,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> with FormS
             autofillHints: const [AutofillHints.password],
           ),
           ...newPasswordFields(_new, _confirm),
+          if (GoogleSignIn.instance.isOn) const NoPasswordLink(),
         ],
       );
 }

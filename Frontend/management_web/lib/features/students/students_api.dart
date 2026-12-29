@@ -28,6 +28,8 @@ extension StudentsApi on ApiService {
     return await patch('/v1/students/$id', body: body) as Map<String, dynamic>;
   }
 
+  Future<void> deleteStudent(int id) => delete('/v1/students/$id');
+
   Future<void> inviteStudent(int id) => post('/v1/students/$id/invite');
 
   Future<void> setStudentPassword(int id, {required String password, required String ownPassword}) =>

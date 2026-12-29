@@ -8,6 +8,8 @@ import '../../widgets/fields.dart';
 import '../../widgets/form.dart';
 import '../../widgets/tap.dart';
 import 'auth_page.dart';
+import 'google_button.dart';
+import 'google_sign_in.dart';
 
 class SignInScreen extends StatefulWidget {
   /// Why the person is here, such as a session that ended.
@@ -31,6 +33,12 @@ class _SignInScreenState extends State<SignInScreen> with FormSending {
   String? _challenge;
 
   @override
+  void initState() {
+    super.initState();
+    if (GoogleSignIn.instance.isOn) GoogleSignIn.instance.prepare();
+  }
+
+  @override
   void dispose() {
     _email.dispose();
     _password.dispose();
@@ -40,11 +48,33 @@ class _SignInScreenState extends State<SignInScreen> with FormSending {
 
   Future<void> _signIn() async {
     final accepted = await send(() async {
-      _challenge = await ApiService.instance.login(email: _email.text.trim(), password: _password.text);
+      try {
+        _challenge = await ApiService.instance.login(email: _email.text.trim(), password: _password.text);
+      } on ApiException catch (e) {
+        if (e.statusCode != 401 || !GoogleSignIn.instance.isOn) rethrow;
+        // The first Google sign-in can remove an old password.
+        throw ApiException(401, '${e.message} If you have used Google before, continue with Google or choose a new password.');
+      }
     });
     if (!accepted || !mounted) return;
     TextInput.finishAutofillContext(); // lets the browser offer to save the password
     if (_challenge == null) _open();
+  }
+
+  Future<void> _continueWithGoogle() async {
+    final google = GoogleSignIn.instance;
+    final accepted = await send(() async {
+      final proof = await google.ask();
+      if (proof == null) return; // they closed Google's window
+      try {
+        _challenge = await ApiService.instance.loginWithProof(proof);
+      } on Object catch (e) {
+        await google.forget(unknown: e is ApiException && e.statusCode == 404);
+        rethrow;
+      }
+      await google.forget();
+    });
+    if (accepted && mounted && ApiService.instance.isAuthenticated) _open();
   }
 
   Future<void> _verify() async {
@@ -132,6 +162,10 @@ class _SignInScreenState extends State<SignInScreen> with FormSending {
             ),
           ],
         ),
+        if (GoogleSignIn.instance.isOn) ...[
+          const SizedBox(height: 12),
+          GoogleButton(onPressed: busy ? null : _continueWithGoogle),
+        ],
         const SizedBox(height: 8),
         Center(child: AppLink('Forgot password?', onPressed: () => context.go('/forgot-password'))),
       ],

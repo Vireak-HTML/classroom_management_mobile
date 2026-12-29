@@ -88,6 +88,17 @@ While `FIREBASE_SIGN_IN` is `false`, nothing changes for anyone. To turn it on, 
    4. Try "Continue with Google" on a phone. When you choose an account and nothing happens, the SHA-1 is wrong or
       missing: Android then says that the person cancelled.
 
+The portal's "Continue with Google" is separate, and can be turned on at any time after step 5:
+
+1. Firebase console, Authentication › Settings › Authorized domains: add `classmaster-management-web.onrender.com`.
+2. Project settings › General › Your apps › ClassMaster portal: copy the values of `firebaseConfig`. On Render, set
+   them as `FIREBASE_WEB_CONFIG` of the portal, as JSON on one line. They are public, not a password:
+   `{"apiKey":"...","authDomain":"...","projectId":"...","messagingSenderId":"...","appId":"..."}`
+3. Deploy the portal again, because it reads this while it is built. Then try the button.
+
+To turn it off, remove `FIREBASE_WEB_CONFIG` and deploy again. Someone who has used Google by then and has no
+password chooses one with "Forgot password".
+
 Good to know:
 
 - Once people have that app, leave `FIREBASE_SIGN_IN` on Render at `true`. With `false`, nobody can sign in with an

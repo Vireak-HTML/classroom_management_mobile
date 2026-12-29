@@ -149,14 +149,15 @@ class ApiService {
   /// portal, so it looks the same as having no connection.
   static const _wakingUp = Duration(seconds: 4);
 
-  Future<http.Response> _request(String method, String path, {Map<String, dynamic>? query, Object? body}) async {
+  Future<http.Response> _request(String method, String path, {Map<String, dynamic>? query, Object? body, String? proof}) async {
     // Only requests that change nothing are sent again. Signing in is one of them when it fails.
-    var triesLeft = method == 'GET' || path == '/v1/auth/login' ? 7 : 0;
+    var triesLeft = method == 'GET' || path == '/v1/auth/login' || proof != null ? 7 : 0;
     activeRequests.value++;
     try {
       while (true) {
         final request = http.Request(method, _uri(path, query))..headers.addAll(_headers);
         if (body != null) request.body = jsonEncode(body);
+        if (proof != null) request.headers['Authorization'] = 'Bearer $proof';
         final client = http.Client();
         try {
           final response = await http.Response.fromStream(await client.send(request).timeout(_timeout));
@@ -174,9 +175,9 @@ class ApiService {
     }
   }
 
-  Future<dynamic> _send(String method, String path, {Map<String, dynamic>? query, Object? body}) async {
+  Future<dynamic> _send(String method, String path, {Map<String, dynamic>? query, Object? body, String? proof}) async {
     final token = _token;
-    final response = await _request(method, path, query: query, body: body);
+    final response = await _request(method, path, query: query, body: body, proof: proof);
     // The session ended on the server: a sign-in on another device, or idle for too long.
     if (response.statusCode == 401 && token != null && token == _token && !path.startsWith('/v1/auth/log')) {
       endSession();
@@ -220,11 +221,19 @@ class ApiService {
     required String email,
     required String password,
   }) async {
-    final data = await post('/v1/auth/login', body: {
+    return _continueSignIn(await post('/v1/auth/login', body: {
       'email': email,
       'password': password,
       'device_id': _deviceId,
-    }) as Map<String, dynamic>;
+    }));
+  }
+
+  /// The same with Firebase's [proof] of who someone is, after a Google sign-in.
+  Future<String?> loginWithProof(String proof) async =>
+      _continueSignIn(await _send('POST', '/v1/auth/firebase', proof: proof, body: {'device_id': _deviceId}));
+
+  Future<String?> _continueSignIn(dynamic answer) async {
+    final data = answer as Map<String, dynamic>;
     if (data['two_factor_required'] == true) return data['challenge'] as String;
     await _startSession(data);
     return null;

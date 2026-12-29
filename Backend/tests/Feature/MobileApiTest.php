@@ -327,6 +327,23 @@ class MobileApiTest extends TestCase
         $this->as(User::factory()->create(['role' => 'student']))->postJson("/api/v1/study-groups/$id/join")->assertForbidden();
     }
 
+    public function test_a_study_group_goes_on_when_the_student_who_started_it_is_deleted(): void
+    {
+        $url = "/api/v1/classes/{$this->class->id}/study-groups";
+        $shared = $this->as($this->student)->postJson($url, ['name' => 'Lab Partners'])->assertCreated()->json('id');
+        $alone = $this->postJson($url, ['name' => 'Just me'])->assertCreated()->json('id');
+        $this->as($this->classmate)->postJson("/api/v1/study-groups/$shared/join")->assertOk();
+        $this->student->createToken('Phone');
+
+        $this->as(User::factory()->create(['role' => 'school_director']))->deleteJson("/api/v1/students/{$this->student->id}")->assertOk();
+
+        $this->assertModelMissing($this->student);
+        $this->assertDatabaseHas('study_groups', ['id' => $shared, 'created_by' => $this->classmate->id]);
+        $this->assertDatabaseMissing('study_groups', ['id' => $alone]);
+        $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $this->student->id]);
+        $this->as($this->classmate)->getJson($url)->assertJsonCount(1)->assertJsonPath('0.members_count', 1);
+    }
+
     public function test_messaging_contacts_class_groups_and_unread_counts(): void
     {
         $contacts = $this->as($this->teacher)->getJson('/api/v1/contacts')->assertOk()->assertJsonCount(2, 'people')->assertJsonCount(1, 'classes');
