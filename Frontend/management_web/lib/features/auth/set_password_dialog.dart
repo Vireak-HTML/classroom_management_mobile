@@ -5,6 +5,8 @@ import '../../widgets/dialogs.dart';
 import '../../widgets/fields.dart';
 import '../../widgets/form.dart';
 import 'first_password_field.dart';
+import 'google_sign_in.dart';
+import 'no_password_link.dart';
 
 typedef SavePassword = Future<void> Function({required String password, required String ownPassword});
 
@@ -59,6 +61,7 @@ class _SetPasswordDialogState extends State<_SetPasswordDialog> with FormSending
             password: true,
             autofillHints: const [AutofillHints.password],
           ),
+          if (GoogleSignIn.instance.isOn) const NoPasswordLink(),
         ],
       );
 }

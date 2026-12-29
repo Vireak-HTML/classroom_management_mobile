@@ -10,6 +10,8 @@ import '../../widgets/form.dart';
 import '../../widgets/tap.dart';
 import 'auth_api.dart';
 import 'auth_page.dart';
+import 'google_sign_in.dart';
+import 'no_password_link.dart';
 
 /// Turns on two-step verification: password, then the authenticator app, then the backup codes.
 /// Managers land here after signing in when their school requires it.
@@ -125,6 +127,7 @@ class _TwoStepSetupScreenState extends State<TwoStepSetupScreen> with FormSendin
               autofocus: true,
               autofillHints: const [AutofillHints.password],
             ),
+            if (GoogleSignIn.instance.isOn) const NoPasswordLink(),
           ],
         ),
         leave,
