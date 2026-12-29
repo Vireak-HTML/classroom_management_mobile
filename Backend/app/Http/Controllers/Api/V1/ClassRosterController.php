@@ -127,20 +127,30 @@ class ClassRosterController extends Controller
         ]);
 
         $result = $this->enrollByEmail($schoolClass, $data['emails']);
-        foreach ($result['not_registered'] as $email) {
-            rescue(fn () => Mail::raw(
-                "You have been invited to join {$schoolClass->name} on ClassMaster.\n\n"
-                ."Create a student account in the ClassMaster app with this email address, then join with the code {$schoolClass->class_code}.",
-                fn ($mail) => $mail->to($email)->subject("Join {$schoolClass->name} on ClassMaster"),
-            ));
-        }
+        [$invited, $notEmailed] = $result['not_registered']->partition(fn (string $email) => $this->emailJoinCode($schoolClass, $email));
 
         return response()->json([
             'message' => 'Invites processed.',
             'enrolled' => $result['enrolled'],
-            'invited' => $result['not_registered'],
+            'invited' => $invited->values(),
+            'not_emailed' => $notEmailed->values(),
             'skipped' => $result['skipped'],
         ]);
+    }
+
+    /** Returns whether it was sent. A mail problem is logged and must not undo the invites that did work. */
+    private function emailJoinCode(SchoolClass $schoolClass, string $email): bool
+    {
+        return rescue(function () use ($schoolClass, $email) {
+            Mail::raw(
+                "You have been invited to join {$schoolClass->name} on ClassMaster.\n\n"
+                ."Create a student account in the ClassMaster app with this email address, then join with the code {$schoolClass->class_code}.",
+                fn ($mail) => $mail->to($email)->subject("Join {$schoolClass->name} on ClassMaster"),
+            );
+
+            // Without a mail service, Laravel only writes the email to the server's log.
+            return config('mail.default') !== 'log';
+        }, false);
     }
 
     /** CSV with an "email" column (or emails in the first column). Nobody is emailed. */
