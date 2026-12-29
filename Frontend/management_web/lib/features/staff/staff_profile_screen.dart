@@ -38,7 +38,7 @@ class _StaffProfileScreenState extends State<StaffProfileScreen> with ApiScreen 
 
   void _invite() => submit(
         () => ApiService.instance.inviteStaff(widget.staffId),
-        success: 'Invite sent.',
+        success: 'Invite sent. $spamHint',
         reload: true,
       );
 

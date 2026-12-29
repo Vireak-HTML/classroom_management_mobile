@@ -32,6 +32,7 @@ void main() {
         await tester.tap(find.text('Add student').last);
         await tester.pumpAndSettle();
         expect(find.textContaining('with ana@example.test and the password you chose. We also emailed a link'), findsOneWidget);
+        expect(find.textContaining('spam folder'), findsOneWidget);
       },
     );
   });
@@ -58,6 +59,7 @@ void main() {
           await tester.tap(find.text(button));
           await tester.pumpAndSettle();
           expect(requests.where((r) => r.method == 'POST' && r.url.path.endsWith('/staff/5/invite')), hasLength(1));
+          expect(find.textContaining('spam folder'), findsOneWidget);
         },
       );
     });
