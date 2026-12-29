@@ -45,7 +45,7 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> with ApiScree
 
   void _invite() => submit(
         () => ApiService.instance.inviteStudent(widget.studentId),
-        success: 'Invite sent.',
+        success: 'Invite sent. $spamHint',
         reload: true,
       );
 

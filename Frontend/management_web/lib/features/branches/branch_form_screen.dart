@@ -74,7 +74,7 @@ class _BranchFormScreenState extends State<BranchFormScreen> with ApiScreen {
       email.isEmpty
           ? '${_name.text.trim()} was added.'
           : asBool(created['invite_sent'])
-              ? '${_name.text.trim()} was added. ${GoogleSignIn.instance.isOn ? 'We emailed its manager, $email, a link to confirm the address. After that they sign in with Google, or choose a password with “Forgot password?”.' : 'We emailed $email a link to choose a password and sign in as its manager.'}'
+              ? '${_name.text.trim()} was added. ${GoogleSignIn.instance.isOn ? 'We emailed its manager, $email, a link to confirm the address. After that they sign in with Google, or choose a password with “Forgot password?”.' : 'We emailed $email a link to choose a password and sign in as its manager.'} $spamHint'
               : '${_name.text.trim()} was added, and $email is its manager.',
     );
     context.leaveForm('/director/branches/${created['id']}');

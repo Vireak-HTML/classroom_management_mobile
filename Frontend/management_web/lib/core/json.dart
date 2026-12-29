@@ -27,10 +27,13 @@ Map<String, dynamic> asMap(dynamic value) => value is Map ? value.cast<String, d
 String relationName(dynamic relation, [String fallback = '—']) =>
     relation is Map ? textOr(relation['name'], fallback) : fallback;
 
+/// The emails come from an address that mail services don't know, so they often take them for spam.
+const spamHint = 'If it doesn’t arrive, they should look in their spam folder.';
+
 /// What to say after adding someone, when the server emailed them a link to confirm their address.
 String confirmationNote(Map<String, dynamic> person) => person['invited_at'] == null
     ? ''
-    : ' We also emailed a link to confirm the address. After that, “Continue with Google” works too.';
+    : ' We also emailed a link to confirm the address. After that, “Continue with Google” works too. $spamHint';
 
 /// Someone who was emailed an invite but has not used their account yet.
 bool isInvitePending(Map<String, dynamic> person) =>
