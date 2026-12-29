@@ -44,11 +44,14 @@ class _AddStudentsTeacherScreenState extends State<AddStudentsTeacherScreen> wit
       () async => result = asMap(await Api.instance.post('$_path/invites', {'emails': _split(_emails.text)})),
     );
     if (!ok || !mounted) return;
-    _emails.clear();
     final invited = _count(result, 'invited');
+    final notEmailed = [for (final e in result['not_emailed'] as List? ?? const []) '$e'].join(', ');
+    _emails.text = notEmailed; // ready to try again
     await _showResult([
       ..._lines(result),
       if (invited > 0) '${plural(invited, 'invite email')} sent to people without an account.',
+      if (notEmailed.isNotEmpty)
+        'The invite email could not be sent to $notEmailed. Ask them to create a student account and enter the join code.',
     ]);
   }
 

@@ -174,6 +174,28 @@ void main() {
     expect(find.text('1 invite email sent to people without an account.'), findsOneWidget);
   });
 
+  testWidgets('says which invite emails were not sent', (tester) async {
+    await startApp(tester, user: teacher, answers: {
+      ..._answers(),
+      'POST /classes': biology,
+      'POST /classes/7/invites': {
+        'enrolled': <Object>[],
+        'invited': <Object>[],
+        'not_emailed': ['new@school.edu'],
+        'skipped': <Object>[],
+      },
+    });
+    await tapOn(tester, find.byTooltip('New class'));
+    await tester.enterText(field('Class name'), 'AP Biology');
+    await tapText(tester, 'Create class');
+    await tester.enterText(field('Student emails'), 'new@school.edu');
+    await tapText(tester, 'Send invite');
+    expect(find.textContaining('could not be sent to new@school.edu.'), findsOneWidget);
+    expect(find.textContaining('sent to people without an account'), findsNothing);
+    await tapText(tester, 'OK');
+    expect(find.text('new@school.edu'), findsOneWidget); // still in the field
+  });
+
   testWidgets('asks for an end time when a class has a start time', (tester) async {
     final api = await startApp(tester, user: teacher, answers: {..._answers(), 'POST /classes': biology});
     await tapOn(tester, find.byTooltip('New class'));

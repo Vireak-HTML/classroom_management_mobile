@@ -220,6 +220,7 @@ class MobileApiTest extends TestCase
         ])->assertOk()
             ->assertJsonPath('enrolled.0.id', $known->id)
             ->assertJsonPath('invited', ['new@school.edu'])
+            ->assertJsonPath('not_emailed', [])
             ->assertJsonPath('skipped', [mb_strtolower($this->teacher->email)]);
         $this->assertSame(1, AppNotification::where('user_id', $known->id)->count());
 
@@ -229,6 +230,19 @@ class MobileApiTest extends TestCase
             ->assertJsonPath('enrolled.0.id', $other->id)
             ->assertJsonPath('not_registered', ['ghost@school.edu']);
         $this->assertSame(4, $this->class->students()->count());
+    }
+
+    public function test_an_invite_that_was_not_emailed_is_reported(): void
+    {
+        $known = User::factory()->create(['role' => 'student', 'email' => 'known@school.edu']);
+        foreach (['brevo', 'log'] as $mailer) { // without its key, and without any mail service
+            config(['mail.default' => $mailer, 'services.brevo.key' => null]);
+            $this->as($this->teacher)->postJson("/api/v1/classes/{$this->class->id}/invites", ['emails' => ['known@school.edu', 'new@school.edu']])
+                ->assertOk()
+                ->assertJsonPath('enrolled.0.id', $known->id)
+                ->assertJsonPath('invited', [])
+                ->assertJsonPath('not_emailed', ['new@school.edu']);
+        }
     }
 
     public function test_overview_for_teacher_and_student(): void
