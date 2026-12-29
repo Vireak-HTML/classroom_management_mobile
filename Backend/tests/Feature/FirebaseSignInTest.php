@@ -292,6 +292,9 @@ class FirebaseSignInTest extends TestCase
         $branch = Branch::create(['name' => 'N', 'city' => 'C', 'address' => 'S']);
         $this->imports([], []);
         $this->actingAs($director, 'sanctum');
+        $this->firebase->shouldReceive('getUserByEmail')->andThrow(new UserNotFound('new'));
+        $this->firebase->shouldReceive('getUser')->andReturn($this->record('x', false));
+        $this->firebase->shouldReceive('sendEmailVerificationLink');
         $this->postJson('/api/v1/staff', ['name' => 'Ms. Lim', 'email' => 'lim@example.test', 'password' => 'river-lamp-81', 'branch_id' => $branch->id, 'role' => 'teacher'])->assertCreated();
         $student = ['first_name' => 'Bopha', 'last_name' => 'Keo', 'grade_level' => '7', 'branch_id' => $branch->id, 'password' => 'river-lamp-81'];
         $noEmail = $this->postJson('/api/v1/students', $student)->assertCreated()->json('id');
@@ -318,6 +321,90 @@ class FirebaseSignInTest extends TestCase
         $this->actingAs($director, 'sanctum')->postJson('/api/v1/staff', ['name' => 'Ms. Lim', 'email' => 'lim@example.test', 'password' => 'river-lamp-81', 'branch_id' => $branch->id, 'role' => 'teacher'])
             ->assertStatus(503);
         $this->assertDatabaseMissing('users', ['email' => 'lim@example.test']);
+    }
+
+    public function test_someone_the_school_adds_gets_an_email_to_confirm_their_address(): void
+    {
+        Notification::fake();
+        $this->imports([], [], []);
+        $branch = Branch::create(['name' => 'N', 'city' => 'C', 'address' => 'S']);
+        $person = ['password' => 'river-lamp-81', 'branch_id' => $branch->id];
+        $this->firebase->shouldReceive('getUserByEmail')->times(4)->andThrow(new UserNotFound('new'));
+        $this->firebase->shouldReceive('getUser')->andReturn($this->record('x', false));
+        $this->actingAs($this->linked(['role' => 'school_director']), 'sanctum');
+
+        $this->firebase->shouldReceive('sendEmailVerificationLink')->with('lim@example.test')->once();
+        $id = $this->postJson('/api/v1/staff', [...$person, 'name' => 'Ms. Lim', 'email' => 'lim@example.test', 'role' => 'teacher'])
+            ->assertCreated()->assertJsonPath('email_verified_at', null)->json('id');
+        $this->assertNotNull(User::find($id)->invited_at);
+        $this->postJson("/api/v1/staff/$id/invite")->assertStatus(429); // just sent
+        $this->travel(2)->minutes();
+        $this->firebase->shouldReceive('sendEmailVerificationLink')->with('lim@example.test')->once();
+        $this->postJson("/api/v1/staff/$id/invite")->assertOk();
+
+        $this->firebase->shouldReceive('sendEmailVerificationLink')->with('dara@example.test')->once();
+        $student = [...$person, 'first_name' => 'Dara', 'last_name' => 'Sok', 'grade_level' => 'Grade 7'];
+        $this->postJson('/api/v1/students', [...$student, 'email' => 'dara@example.test'])->assertCreated();
+        // Nobody to write to, and someone who can't sign in anywhere yet.
+        $this->postJson('/api/v1/students', $student)->assertCreated()->assertJsonMissingPath('invited_at');
+        $this->postJson('/api/v1/staff', [...$person, 'name' => 'Mr. Chea', 'email' => 'chea@example.test', 'role' => 'staff'])->assertCreated()->assertJsonMissingPath('invited_at');
+
+        // A manager gets no password from the school.
+        $this->imports([]);
+        $this->firebase->shouldReceive('sendEmailVerificationLink')->with('nary@example.test')->once();
+        $this->postJson('/api/v1/branches', ['name' => 'North', 'city' => 'Phnom Penh', 'address' => 'Street 1', 'student_capacity' => 100, 'manager_email' => 'nary@example.test'])
+            ->assertCreated()->assertJsonPath('invite_sent', true);
+        Notification::assertNothingSent();
+    }
+
+    public function test_a_student_gets_that_email_too_when_the_school_adds_the_address_later(): void
+    {
+        $this->imports([]);
+        $student = User::factory()->create(['role' => 'student', 'student_code' => '10422', 'email' => '10422'.User::PLACEHOLDER_DOMAIN, 'email_verified_at' => null]);
+        $this->firebase->shouldReceive('getUser')->andReturn($this->record('x', false));
+        $this->firebase->shouldReceive('sendEmailVerificationLink')->with('dara@example.test')->once();
+        $this->actingAs($this->linked(['role' => 'school_director']), 'sanctum');
+        $this->patchJson("/api/v1/students/{$student->id}", ['email' => 'dara@example.test'])->assertOk();
+        $this->patchJson("/api/v1/students/{$student->id}", ['grade_level' => 'Grade 8'])->assertOk(); // no second email
+    }
+
+    public function test_a_problem_with_that_email_does_not_stop_the_school(): void
+    {
+        $this->imports([]);
+        $this->firebase->shouldReceive('getUserByEmail')->andThrow(new UserNotFound('new'));
+        $this->firebase->shouldReceive('getUser')->andReturn($this->record('x', false));
+        $this->firebase->shouldReceive('sendEmailVerificationLink')->twice()->andThrow(new RuntimeException('quota'));
+        $this->actingAs($this->linked(['role' => 'school_director']), 'sanctum');
+        $id = $this->postJson('/api/v1/staff', ['name' => 'Ms. Lim', 'email' => 'lim@example.test', 'password' => 'river-lamp-81', 'branch_id' => Branch::create(['name' => 'N', 'city' => 'C', 'address' => 'S'])->id, 'role' => 'teacher'])
+            ->assertCreated()->assertJsonMissingPath('invited_at')->json('id');
+        $this->postJson("/api/v1/staff/$id/invite")->assertStatus(502);
+    }
+
+    public function test_the_school_can_add_someone_who_tried_google_before(): void
+    {
+        $director = $this->linked(['role' => 'school_director']);
+        $teacher = ['name' => 'Ms. Lim', 'password' => 'river-lamp-81', 'branch_id' => Branch::create(['name' => 'N', 'city' => 'C', 'address' => 'S'])->id, 'role' => 'teacher'];
+        $this->firebase->shouldReceive('getUserByEmail')->with('lim@example.test')->once()->andReturn($this->record('google-person', true));
+        $this->firebase->shouldReceive('updateUser')->with('google-person', ['password' => 'river-lamp-81'])->once()->andReturn($this->record('google-person', true));
+        $this->firebase->shouldReceive('getUser')->with('google-person')->andReturn($this->record('google-person', true));
+        $this->firebase->shouldNotReceive('sendEmailVerificationLink'); // Google vouched for the address already
+        $this->actingAs($director, 'sanctum')->postJson('/api/v1/staff', [...$teacher, 'email' => 'lim@example.test'])->assertCreated();
+        $this->assertSame([], $this->imports);
+        $this->signIn(['email' => 'lim@example.test'], ['new_student' => false])->assertOk()->assertJsonPath('user.role', 'teacher');
+
+        // But not with the sign-in of someone who has an account here.
+        $this->firebase->shouldReceive('getUserByEmail')->with('other@example.test')->twice()->andReturn($this->record('google-person', true));
+        $this->imports(['error' => [['message' => 'email exists']]]);
+        $this->actingAs($director, 'sanctum')->postJson('/api/v1/staff', [...$teacher, 'email' => 'other@example.test'])->assertUnprocessable()->assertJsonValidationErrors('email');
+    }
+
+    public function test_nobody_can_choose_a_password_for_a_confirmed_address_by_signing_up(): void
+    {
+        $this->imports(['error' => [['message' => 'email exists']]]);
+        $this->firebase->shouldReceive('getUserByEmail')->with('lim@example.test')->once()->andReturn($this->record('google-person', true));
+        $this->firebase->shouldNotReceive('updateUser');
+        $this->postJson('/api/v1/auth/register', ['name' => 'X', 'email' => 'lim@example.test', 'password' => 'river-lamp-81', 'password_confirmation' => 'river-lamp-81'])
+            ->assertUnprocessable()->assertJsonValidationErrors('email');
     }
 
     public function test_an_unconfirmed_sign_up_cannot_keep_an_address_and_a_confirmed_one_can(): void

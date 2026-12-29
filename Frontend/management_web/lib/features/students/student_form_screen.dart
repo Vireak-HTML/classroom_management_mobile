@@ -106,7 +106,8 @@ class _StudentFormScreenState extends State<StudentFormScreen> with ApiScreen {
       }
       final created = await api.createStudent({...body, 'password': _password.text});
       final signInName = optionalText(_email.text) ?? 'student number ${created['student_code']}';
-      message = '$name can now sign in to the mobile app with $signInName and the password you chose.';
+      message = '$name can now sign in to the mobile app with $signInName and the password you chose.'
+          '${confirmationNote(created)}';
     });
     if (!saved || !mounted) return;
     showMessage(context, message);

@@ -99,7 +99,7 @@ class _StaffFormScreenState extends State<StaffFormScreen> with ApiScreen {
         await api.updateStaff(widget.staffId!, body);
         return;
       }
-      await api.createStaff({
+      final created = await api.createStaff({
         ...body,
         'email': email,
         'password': _password.text,
@@ -110,6 +110,7 @@ class _StaffFormScreenState extends State<StaffFormScreen> with ApiScreen {
         'branch_manager' => '$name can now sign in to this portal with $email and the password you chose.',
         _ => '$name was added. People with the Staff role can’t sign in to the portal or the mobile app yet.',
       };
+      message += confirmationNote(created);
     });
     if (!saved || !mounted) return;
     showMessage(context, message);

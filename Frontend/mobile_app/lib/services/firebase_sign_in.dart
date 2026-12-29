@@ -24,6 +24,9 @@ class FirebaseSignIn {
   /// Google's part may only be prepared once.
   bool _googleReady = false;
 
+  /// The uid that a Google sign-in just made at Firebase, until [forget] has dealt with it.
+  String? _newcomer;
+
   static Future<FirebaseAuth> _connect() async {
     await Firebase.initializeApp();
     return FirebaseAuth.instance;
@@ -45,7 +48,8 @@ class FirebaseSignIn {
           if (!_googleReady) await _google.initialize();
           _googleReady = true;
           final account = await _google.authenticate();
-          await auth.signInWithCredential(GoogleAuthProvider.credential(idToken: account.authentication.idToken));
+          final answer = await auth.signInWithCredential(GoogleAuthProvider.credential(idToken: account.authentication.idToken));
+          if (answer.additionalUserInfo?.isNewUser ?? false) _newcomer = answer.user?.uid;
         } on GoogleSignInException catch (e) {
           if (e.code == GoogleSignInExceptionCode.canceled) {
             debugPrint('Google: ${e.description}'); // Android also says this when the app isn't registered at Google
@@ -73,10 +77,22 @@ class FirebaseSignIn {
       });
 
   /// From here on the session with the server counts. It also lets the person choose another Google account.
-  Future<void> forget() async {
+  /// When someone [unknown] to the school was new to Firebase too, they are deleted there: the school couldn't
+  /// add their address any more.
+  Future<void> forget({bool unknown = false}) async {
+    await _try(() => _ask((auth) async {
+          final person = auth.currentUser;
+          if (unknown && person != null && person.uid == _newcomer) await person.delete();
+          _newcomer = null; // not when deleting failed, so that their next try can still do it
+        }));
+    await _try(() => _ask((auth) => auth.signOut()));
+    if (_googleReady) await _try(_google.signOut);
+  }
+
+  /// Tidying up never stops a sign-in.
+  Future<void> _try(Future<void> Function() step) async {
     try {
-      await _ask((auth) => auth.signOut());
-      if (_googleReady) await _google.signOut();
+      await step();
     } on Object catch (e) {
       debugPrint('Firebase: $e');
     }

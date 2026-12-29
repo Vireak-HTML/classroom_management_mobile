@@ -14,7 +14,9 @@ Future<void> enterWith(String? proof, {required bool teacher}) async {
   } on EmailNotConfirmed {
     rethrow; // Firebase has to remember them until they have
   } on Object {
-    await FirebaseSignIn.instance.forget();
+    // The school adds its teachers, also to Firebase. So one who is new there is unknown here, even when the
+    // server didn't answer. A student may have got an account all the same.
+    await FirebaseSignIn.instance.forget(unknown: teacher);
     rethrow;
   }
   await FirebaseSignIn.instance.forget();

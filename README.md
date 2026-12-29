@@ -15,9 +15,11 @@ the defaults for permissions, grade levels, the grading scale and security.
 ## How people get in
 
 1. The School Director adds Branch Managers, teachers and students in the portal, and managers add teachers
-   and students of their own branch. Whoever adds someone chooses their first password and gives it to them;
-   no email is sent. A student without an email signs in with their student number.
-2. A Branch Manager entered while adding a branch gets an email with a link to choose a password instead.
+   and students of their own branch. Whoever adds someone chooses their first password and gives it to them.
+   Firebase also emails them a link to confirm their address, after which "Continue with Google" works next to
+   the password. A student without an email signs in with their student number.
+2. A Branch Manager entered while adding a branch only gets that email. They then use Google, or choose a password
+   with "Forgot password?". Without Firebase, the email has a link to choose a password.
 3. Students can also make their own account in the mobile app. They join a class with its code, or a
    teacher adds or invites them.
 

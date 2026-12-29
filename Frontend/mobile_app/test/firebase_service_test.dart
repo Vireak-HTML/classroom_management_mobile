@@ -79,6 +79,66 @@ void main() {
     auth.refusal = 'internal-error';
     await signIn.forget();
   });
+
+  group('someone the school does not know', () {
+    test('is deleted at Firebase when Google just made them there', () async {
+      auth.isNew = true;
+      await signIn.withGoogle();
+      await signIn.forget(unknown: true);
+      expect(auth.calls, ['google id-token', 'delete']);
+      expect(auth.currentUser, isNull);
+      expect(google.calls.last, 'sign out');
+    });
+
+    test('stays when Firebase knew them already', () async {
+      await signIn.withGoogle();
+      await signIn.forget(unknown: true);
+      await signIn.withPassword('dara@example.test', 'river-lamp-81');
+      await signIn.forget(unknown: true);
+      expect(auth.calls, isNot(contains('delete')));
+      expect(auth.currentUser, isNull);
+    });
+
+    test('is still signed out when deleting fails, and deleted after the next try', () async {
+      auth
+        ..isNew = true
+        ..cannotDelete = true;
+      await signIn.withGoogle();
+      await signIn.forget(unknown: true);
+      expect(auth.currentUser, isNull);
+      expect(google.calls.last, 'sign out');
+
+      auth
+        ..isNew = false // Firebase has them by now
+        ..cannotDelete = false;
+      await signIn.withGoogle();
+      await signIn.forget(unknown: true);
+      expect(auth.calls.last, 'delete');
+    });
+
+    test('is never mixed up with someone else, or with a student who got an account', () async {
+      auth
+        ..isNew = true
+        ..cannotDelete = true;
+      await signIn.withGoogle();
+      await signIn.forget(unknown: true);
+      auth
+        ..isNew = false
+        ..cannotDelete = false
+        ..uid = 'someone else';
+      await signIn.withPassword('sophea@example.test', 'river-lamp-81');
+      await signIn.forget(unknown: true);
+      expect(auth.calls, isNot(contains('delete')));
+
+      auth.isNew = true;
+      await signIn.withGoogle();
+      await signIn.forget(); // the server made their account
+      auth.isNew = false;
+      await signIn.withGoogle();
+      await signIn.forget(unknown: true);
+      expect(auth.calls, isNot(contains('delete')));
+    });
+  });
 }
 
 /// Like Firebase, it only notices an opened link after a reload, and keeps its proof until a new one is asked for.
@@ -88,6 +148,9 @@ class _Auth implements FirebaseAuth {
   /// Firebase's code for why it says no.
   String? refusal;
   bool linkOpened = false;
+  bool isNew = false;
+  bool cannotDelete = false;
+  String uid = 'dara';
   bool _knowsLink = false;
   int _proof = 1;
 
@@ -98,7 +161,7 @@ class _Auth implements FirebaseAuth {
     if (refusal != null) throw FirebaseAuthException(code: refusal!);
     calls.add(call);
     currentUser = _User(this, emailVerified: _knowsLink);
-    return _Credential();
+    return _Credential(currentUser!, isNew: isNew);
   }
 
   @override
@@ -132,6 +195,16 @@ class _User implements User {
   final bool emailVerified;
 
   @override
+  late final String uid = _auth.uid;
+
+  @override
+  Future<void> delete() async {
+    if (_auth.cannotDelete) throw FirebaseAuthException(code: 'network-request-failed');
+    _auth.calls.add('delete');
+    _auth.currentUser = null;
+  }
+
+  @override
   Future<void> updateDisplayName(String? displayName) async => _auth.calls.add('name $displayName');
 
   @override
@@ -151,6 +224,14 @@ class _User implements User {
 }
 
 class _Credential implements UserCredential {
+  _Credential(this.user, {required bool isNew}) : additionalUserInfo = AdditionalUserInfo(isNewUser: isNew);
+
+  @override
+  final User user;
+
+  @override
+  final AdditionalUserInfo additionalUserInfo;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

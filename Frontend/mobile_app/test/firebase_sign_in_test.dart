@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,7 +68,18 @@ void main() {
     await tapText(tester, 'Continue with Google');
     expect(api.bodyOf(call), containsPair('new_student', false));
     expect(find.text('There is no account with this email address.'), findsOneWidget);
-    expect(firebase.calls.last, 'forget'); // so they can choose another account
+    expect(firebase.calls.last, 'forget unknown'); // so they can choose another account, and the school can add this one
+  });
+
+  testWidgets('after a failed try only the teacher page takes a newcomer out of Firebase', (tester) async {
+    for (final (role, call) in [('teacher', 'forget unknown'), ('student', 'forget')]) {
+      final firebase = FakeFirebase();
+      await startApp(tester, answers: answers(500), firebase: firebase);
+      await open(tester, role);
+      await tapText(tester, 'Continue with Google');
+      expect(firebase.calls, ['google', call], reason: role); // the student's account may have been made
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('an email goes to Firebase and a student number to the server', (tester) async {
@@ -141,7 +153,7 @@ void main() {
     await open(tester, 'teacher');
     await tapText(tester, 'Continue with Google');
     expect(find.textContaining('web portal'), findsOneWidget);
-    expect(firebase.calls.last, 'forget');
+    expect(firebase.calls.last, startsWith('forget'));
     expect(await const FlutterSecureStorage().read(key: 'classmaster.token'), isNull);
   });
 

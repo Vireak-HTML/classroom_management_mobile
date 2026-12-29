@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\BranchPermission;
 use App\Models\RolePermission;
 use App\Models\User;
+use App\Services\FirebaseAccounts;
 use App\Services\Invites;
 use App\Services\SchoolMetrics;
 use Illuminate\Http\JsonResponse;
@@ -38,7 +39,7 @@ class BranchController extends Controller
         return response()->json($branches);
     }
 
-    public function store(Request $request, Invites $invites): JsonResponse
+    public function store(Request $request, Invites $invites, FirebaseAccounts $firebase): JsonResponse
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -55,13 +56,13 @@ class BranchController extends Controller
         $managerName = $data['manager_name'] ?? null;
         unset($data['manager_name']);
 
-        [$branch, $manager] = DB::transaction(function () use ($data, $managerName) {
+        [$branch, $manager] = DB::transaction(function () use ($data, $managerName, $firebase) {
             $branch = Branch::create($data);
             if (($data['permission_preset'] ?? null) === 'Limited Access') {
                 $this->limitAccess($branch);
             }
 
-            return [$branch, empty($data['manager_email']) ? null : $this->assignManager($branch, $data['manager_email'], $managerName)];
+            return [$branch, empty($data['manager_email']) ? null : $this->assignManager($branch, $data['manager_email'], $managerName, $firebase)];
         });
         $sent = $manager && ! $manager->email_verified_at && $invites->send($manager);
 
@@ -73,7 +74,7 @@ class BranchController extends Controller
     }
 
     /** Creates the Branch Manager's account, or moves over a manager who has no branch. */
-    private function assignManager(Branch $branch, string $email, ?string $name): User
+    private function assignManager(Branch $branch, string $email, ?string $name, FirebaseAccounts $firebase): User
     {
         $email = mb_strtolower($email);
         $user = User::where('email', $email)->first();
@@ -86,7 +87,7 @@ class BranchController extends Controller
             return $user;
         }
 
-        return User::create([
+        return $firebase->addForSchool([
             'name' => $name ?: Str::headline(str_replace('.', ' ', Str::before($email, '@'))),
             'email' => $email,
             'password' => Str::random(40), // replaced through the invite email

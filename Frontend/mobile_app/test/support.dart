@@ -152,7 +152,7 @@ class FakeFirebase extends FirebaseSignIn {
   Future<String?> confirmed() async => isConfirmed ? 'confirmed-proof' : null;
 
   @override
-  Future<void> forget() async => calls.add('forget');
+  Future<void> forget({bool unknown = false}) async => calls.add(unknown ? 'forget unknown' : 'forget');
 }
 
 /// Starts the app as [user], or signed out. The screen is a small phone unless [size] is given.
