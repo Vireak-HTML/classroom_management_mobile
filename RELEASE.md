@@ -142,7 +142,8 @@ The app ID is `com.yourschool.classmaster`. It can't be changed once the app is 
    database tables when it starts (`RUN_MIGRATIONS`).
 4. Check, in this order:
    - [ ] https://classroom-management-mobile.onrender.com/api/health answers `"status": "ok"`
-   - [ ] The Director signs in on the portal and the dashboard shows data
+   - [ ] The Director signs in on the portal and the dashboard shows data. "Could not reach the server" while the
+         address above answers means that the API doesn't know the portal: check `FRONTEND_URL` on Render
    - [ ] Someone you add with your own address gets an email, its link confirms the address, and Google then works
    - [ ] A new teacher signs in on a phone with the password you chose, opens a class and submits attendance
    - [ ] Signing in as that teacher on a second device signs out the first one
