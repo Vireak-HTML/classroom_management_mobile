@@ -16,6 +16,24 @@ class HealthTest extends TestCase
         $this->get('/')->assertRedirect(config('app.frontend_url'));
     }
 
+    /** Without this answer a browser blocks the portal, which then says that it can't reach the server. */
+    public function test_a_browser_lets_the_portal_in_without_a_second_setting(): void
+    {
+        $before = $_SERVER;
+        $_SERVER['FRONTEND_URL'] = 'https://portal.example/';
+        $_SERVER['CORS_ALLOWED_ORIGINS'] = 'http://localhost:3000';
+        config(['cors' => require config_path('cors.php')]);
+        $_SERVER = $before;
+
+        $this->withHeader('Origin', 'https://portal.example')->getJson('/api/health')
+            ->assertOk()->assertHeader('Access-Control-Allow-Origin', 'https://portal.example');
+        $this->withHeaders(['Origin' => 'https://portal.example', 'Access-Control-Request-Method' => 'POST'])
+            ->options('/api/v1/auth/login')
+            ->assertNoContent()->assertHeader('Access-Control-Allow-Origin', 'https://portal.example');
+        $this->withHeader('Origin', 'https://elsewhere.example')->getJson('/api/health')
+            ->assertHeaderMissing('Access-Control-Allow-Origin');
+    }
+
     public function test_unknown_and_protected_addresses_answer_in_json(): void
     {
         $this->getJson('/api/v1/nothing-here')->assertNotFound()->assertJsonStructure(['message']);
