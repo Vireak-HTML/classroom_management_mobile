@@ -16,6 +16,8 @@ use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class StudentController extends Controller
 {
@@ -155,7 +157,7 @@ class StudentController extends Controller
         return response()->json($student->load('branch'));
     }
 
-    /** The database deletes their grades, attendance, submitted work and messages with the account. */
+    /** The database deletes their grades, attendance, submitted work and messages with the account. Their files go too. */
     public function destroy(Request $request, User $student): JsonResponse
     {
         $this->authorizeStudentAccess($request, $student);
@@ -172,9 +174,23 @@ class StudentController extends Controller
             }
             $student->tokens()->delete();
             $student->delete();
+            $this->deleteFiles($student); // last, because it can't be undone
         });
 
         return response()->json(['message' => 'Student removed.']);
+    }
+
+    /** Their photo and everything they uploaded. If that fails, the student stays and can be deleted again. */
+    private function deleteFiles(User $student): void
+    {
+        $storage = Storage::disk(config('filesystems.uploads'))->getDriver(); // unlike the disk, it says what went wrong
+        try {
+            $storage->deleteDirectory("uploads/{$student->id}");
+            $storage->deleteDirectory("avatars/{$student->id}");
+        } catch (Throwable $e) {
+            report($e);
+            abort(503, 'The files of this student can’t be deleted right now, so the student was not removed. Try again in a moment.');
+        }
     }
 
     public function setPassword(Request $request, User $student, SchoolPassword $password): JsonResponse

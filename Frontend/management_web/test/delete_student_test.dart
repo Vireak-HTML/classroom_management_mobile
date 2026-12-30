@@ -33,6 +33,7 @@ void main() {
     await openPortal(tester, role: 'school_director', route: '/director/students/7', routes: routes, body: (requests) async {
       await _tap(tester, find.text(_button));
       expect(find.textContaining('Dara Sok can no longer sign in'), findsOneWidget);
+      expect(find.textContaining('messages and files are deleted too'), findsOneWidget);
       await _tap(tester, find.text('Cancel'));
       expect(_deletes(requests), isEmpty);
 
