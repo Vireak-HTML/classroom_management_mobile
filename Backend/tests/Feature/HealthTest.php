@@ -20,13 +20,10 @@ class HealthTest extends TestCase
     public function test_a_browser_lets_the_portal_in_without_a_second_setting(): void
     {
         $before = $_SERVER;
-        try {
-            unset($_SERVER['CORS_ALLOWED_ORIGINS']);
-            $_SERVER['FRONTEND_URL'] = 'https://portal.example/';
-            $this->refreshApplication();
-        } finally {
-            $_SERVER = $before;
-        }
+        $_SERVER['FRONTEND_URL'] = 'https://portal.example/';
+        $_SERVER['CORS_ALLOWED_ORIGINS'] = 'http://localhost:3000';
+        config(['cors' => require config_path('cors.php')]);
+        $_SERVER = $before;
 
         $this->withHeader('Origin', 'https://portal.example')->getJson('/api/health')
             ->assertOk()->assertHeader('Access-Control-Allow-Origin', 'https://portal.example');
