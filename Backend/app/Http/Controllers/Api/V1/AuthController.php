@@ -340,6 +340,10 @@ class AuthController extends Controller
 
         $hadEmail = ! $user->hasPlaceholderEmail();
         $user->update($data);
+        if ($newEmail && $user->role === 'branch_manager') {
+            // The page of their branch shows how to reach them
+            $user->branch()->whereRaw('LOWER(manager_email) = ?', [mb_strtolower($oldEmail)])->update(['manager_email' => $user->email]);
+        }
         if ($newEmail && $hadEmail) {
             $notifier->email(Notification::route('mail', $oldEmail), new SignInEmailChanged);
         }

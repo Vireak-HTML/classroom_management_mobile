@@ -47,6 +47,15 @@ class ApiService {
 
   bool get isAuthenticated => _token != null && _token!.isNotEmpty;
 
+  /// Goes up when the signed-in person changes their name or photo, so the top bar shows it.
+  final ValueNotifier<int> profileChanges = ValueNotifier<int>(0);
+
+  /// Keeps what the API said about the signed-in person after they changed something about themselves.
+  void updateUser(dynamic data) {
+    currentUser = {...?currentUser, ...data as Map<String, dynamic>};
+    profileChanges.value++;
+  }
+
   bool get isDirector => (currentUser?['role'] as String?) == 'school_director';
 
   String get userName {
@@ -54,6 +63,9 @@ class ApiService {
     if (name != null && name.isNotEmpty) return name;
     return roleLabel;
   }
+
+  /// The address of their photo, or null when they have none.
+  String? get userPhoto => currentUser?['avatar_url'] as String?;
 
   String get roleLabel {
     return switch (currentUser?['role'] as String?) {
@@ -149,14 +161,16 @@ class ApiService {
   /// portal, so it looks the same as having no connection.
   static const _wakingUp = Duration(seconds: 4);
 
-  Future<http.Response> _request(String method, String path, {Map<String, dynamic>? query, Object? body, String? proof}) async {
+  Future<http.Response> _request(String method, String path, {Map<String, dynamic>? query, Object? body, String? proof, http.MultipartFile? file}) async {
     // Only requests that change nothing are sent again. Signing in is one of them when it fails.
     var triesLeft = method == 'GET' || path == '/v1/auth/login' || proof != null ? 7 : 0;
     activeRequests.value++;
     try {
       while (true) {
-        final request = http.Request(method, _uri(path, query))..headers.addAll(_headers);
-        if (body != null) request.body = jsonEncode(body);
+        final uri = _uri(path, query);
+        final request = file == null ? http.Request(method, uri) : (http.MultipartRequest(method, uri)..files.add(file));
+        request.headers.addAll(_headers); // a file replaces the content type with its own
+        if (request is http.Request && body != null) request.body = jsonEncode(body);
         if (proof != null) request.headers['Authorization'] = 'Bearer $proof';
         final client = http.Client();
         try {
@@ -175,9 +189,9 @@ class ApiService {
     }
   }
 
-  Future<dynamic> _send(String method, String path, {Map<String, dynamic>? query, Object? body, String? proof}) async {
+  Future<dynamic> _send(String method, String path, {Map<String, dynamic>? query, Object? body, String? proof, http.MultipartFile? file}) async {
     final token = _token;
-    final response = await _request(method, path, query: query, body: body, proof: proof);
+    final response = await _request(method, path, query: query, body: body, proof: proof, file: file);
     // The session ended on the server: a sign-in on another device, or idle for too long.
     if (response.statusCode == 401 && token != null && token == _token && !path.startsWith('/v1/auth/log')) {
       endSession();
@@ -205,6 +219,9 @@ class ApiService {
   Future<dynamic> patch(String path, {Map<String, dynamic>? body}) => _send('PATCH', path, body: body);
 
   Future<dynamic> delete(String path, {Map<String, dynamic>? query}) => _send('DELETE', path, query: query);
+
+  Future<dynamic> sendFile(String path, {required String field, required String name, required Uint8List bytes}) =>
+      _send('POST', path, file: http.MultipartFile.fromBytes(field, bytes, filename: name));
 
   /// A file. It needs the bearer token, so it cannot be a plain link.
   Future<Uint8List> getBytes(String path) async {

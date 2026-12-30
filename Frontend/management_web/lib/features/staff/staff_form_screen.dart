@@ -119,12 +119,11 @@ class _StaffFormScreenState extends State<StaffFormScreen> with ApiScreen {
 
   @override
   Widget build(BuildContext context) {
-    // Only the Director can make someone a Branch Manager.
-    final roles = [
-      'teacher',
-      if (ApiService.instance.isDirector || _role == 'branch_manager') 'branch_manager',
-      'staff',
-    ];
+    // Managers add teachers and staff to their own branch. Only the Director chooses a branch, or makes
+    // someone a Branch Manager.
+    final isDirector = ApiService.instance.isDirector;
+    final roleLocked = !isDirector && _role == 'branch_manager'; // a manager who edits their own record
+    final roles = ['teacher', if (isDirector || roleLocked) 'branch_manager', 'staff'];
     return AppPage(
       title: _editing ? 'Edit staff' : 'Add staff',
       parents: [
@@ -157,14 +156,14 @@ class _StaffFormScreenState extends State<StaffFormScreen> with ApiScreen {
                     value: _branchId,
                     required: true,
                     items: branchOptions(_branches),
-                    onChanged: (v) => setState(() => _branchId = v),
+                    onChanged: isDirector ? (v) => setState(() => _branchId = v) : null,
                   ),
                   AppDropdown<String>(
                     label: 'Role',
                     value: _role,
                     required: true,
                     items: [for (final r in roles) (value: r, label: humanizeRole(r))],
-                    onChanged: (v) => setState(() => _role = v),
+                    onChanged: roleLocked ? null : (v) => setState(() => _role = v),
                   ),
                 ],
               ),

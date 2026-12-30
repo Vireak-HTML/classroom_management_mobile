@@ -13,11 +13,13 @@ use App\Models\BranchPermission;
 use App\Models\FeeInvoice;
 use App\Models\Report;
 use App\Models\ReportSchedule;
+use App\Models\RolePermission;
 use App\Models\SchoolClass;
 use App\Models\Submission;
 use App\Models\User;
 use App\Notifications\AccountInvite;
 use App\Notifications\PortalEmail;
+use App\Services\BranchPermissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
@@ -250,6 +252,51 @@ class SchoolFlowsTest extends TestCase
         }
     }
 
+    public function test_a_manager_adds_teachers_and_staff_to_their_own_branch_only(): void
+    {
+        $person = fn (string $role, ?Branch $branch = null) => ['name' => 'New Person', 'email' => uniqid().'@example.test', 'branch_id' => ($branch ?? $this->branch)->id, 'role' => $role, 'password' => 'first-password'];
+        $this->as($this->manager)->getJson('/api/v1/auth/me')->assertJsonPath('permissions.hire_new_teachers', 'edit');
+        $this->postJson('/api/v1/staff', $person('teacher'))->assertCreated()->assertJsonPath('branch_id', $this->branch->id);
+        $this->postJson('/api/v1/staff', $person('staff'))->assertCreated();
+        foreach ([$person('branch_manager'), $person('teacher', $this->otherBranch)] as $refused) {
+            $this->postJson('/api/v1/staff', $refused)->assertForbidden();
+            $this->assertDatabaseMissing('users', ['email' => $refused['email']]);
+        }
+        $this->postJson('/api/v1/staff', $person('school_director'))->assertJsonValidationErrorFor('role');
+
+        $this->allow('hire_new_teachers', false);
+        $this->postJson('/api/v1/staff', $person('teacher'))->assertForbidden();
+    }
+
+    public function test_the_branch_shows_the_new_email_of_its_manager(): void
+    {
+        $this->branch->update(['manager_email' => ucfirst($this->manager->email)]);
+        $this->otherBranch->update(['manager_email' => 'someone@example.test']);
+        $this->as($this->manager)->patchJson('/api/v1/account/profile', ['email' => 'new@example.test', 'current_password' => 'password'])->assertOk();
+        $this->assertSame(['new@example.test', 'someone@example.test'], [$this->branch->fresh()->manager_email, $this->otherBranch->fresh()->manager_email]);
+
+        $this->branch->update(['manager_email' => 'office@example.test']); // not theirs, so it stays
+        $this->patchJson('/api/v1/account/profile', ['email' => 'newer@example.test', 'current_password' => 'password'])->assertOk();
+        $this->assertSame('office@example.test', $this->branch->fresh()->manager_email);
+    }
+
+    public function test_managers_without_their_staff_do_not_start_to_hire(): void
+    {
+        $migration = require database_path('migrations/2026_12_30_000001_let_branch_managers_add_staff.php');
+        $hire = fn (Branch $branch) => app(BranchPermissions::class)->effective($branch->id)->firstWhere('permission_key', 'hire_new_teachers')['allowed'];
+        $role = fn (string $key, bool $allowed) => RolePermission::where('permission_key', $key)->update(['branch_manager_allowed' => $allowed, 'branch_manager_scope' => $allowed ? 'own_branch' : 'none']);
+
+        $role('hire_new_teachers', false);
+        $this->allow('manage_teachers_staff', false);
+        $migration->up();
+        $this->assertSame([false, true], [$hire($this->branch), $hire($this->otherBranch)]);
+
+        $role('hire_new_teachers', false);
+        $role('manage_teachers_staff', false);
+        $migration->up();
+        $this->assertFalse($hire($this->otherBranch));
+    }
+
     public function test_view_only_finance_and_school_wide_dashboard(): void
     {
         $student = User::factory()->create(['role' => 'student', 'branch_id' => $this->branch->id]);
@@ -275,6 +322,7 @@ class SchoolFlowsTest extends TestCase
 
     public function test_a_hire_request_goes_back_and_forth_and_allows_one_new_teacher(): void
     {
+        $this->allow('hire_new_teachers', false); // otherwise they need no request
         $teacher = ['name' => 'New Teacher', 'email' => 'new@example.test', 'branch_id' => $this->branch->id, 'role' => 'teacher', 'password' => 'first-password'];
         $this->as($this->manager)->postJson('/api/v1/staff', $teacher)->assertForbidden();
         $id = $this->postJson('/api/v1/approvals', ['branch_id' => $this->branch->id, 'type' => 'hire', 'title' => 'Physics teacher'])->assertCreated()->json('id');

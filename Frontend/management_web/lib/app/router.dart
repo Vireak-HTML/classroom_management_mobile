@@ -28,6 +28,7 @@ import '../features/finance/invoice_form_screen.dart';
 import '../features/finance/invoice_screen.dart';
 import '../features/finance/invoices_screen.dart';
 import '../features/permissions/permissions_screen.dart';
+import '../features/profile/profile_screen.dart';
 import '../features/reports/report_screen.dart';
 import '../features/reports/reports_screen.dart';
 import '../features/search/search_screen.dart';
@@ -110,6 +111,7 @@ GoRouter buildRouter({String? initialRoute}) => GoRouter(
               _page(_id, (s) => AnnouncementDetailScreen(announcementId: _idOf(s))),
             ]),
             _page('/director/roles-permissions', (_) => const PermissionsScreen()),
+            _page('/director/profile', (_) => const ProfileScreen()),
             _page('/director/settings', (_) => const SchoolProfileScreen()),
             _page('/director/settings/grading', (_) => const GradingScreen()),
             _page('/director/settings/academic-year', (_) => const AcademicYearScreen()),

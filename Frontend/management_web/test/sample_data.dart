@@ -302,6 +302,8 @@ final sampleRoutes = <String, Object?>{
   'GET /auth/me': {
     'id': 1,
     'name': 'Test User',
+    'email': 'sokunthea.chanthavong@kampongchhnang.school.test',
+    'avatar_url': 'https://files.test/me.jpg',
     'role': 'school_director',
     'notification_preferences': <String, Object?>{},
   },
@@ -349,6 +351,7 @@ const samplePages = [
   '/director/announcements',
   '/director/announcements/6',
   '/director/roles-permissions',
+  '/director/profile',
   '/director/settings',
   '/director/settings/grading',
   '/director/settings/academic-year',
