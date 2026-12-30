@@ -67,8 +67,8 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> with ApiScree
     final confirmed = await confirmAction(
       context,
       title: 'Delete this student?',
-      message: '$name can no longer sign in. Their grades, attendance, submitted work and messages are deleted too. '
-          'This cannot be undone.',
+      message: '$name can no longer sign in. Their grades, attendance, submitted work, messages and files '
+          'are deleted too. This cannot be undone.',
       action: 'Delete student',
     );
     if (!confirmed) return;

@@ -17,6 +17,7 @@ use App\Models\Term;
 use App\Models\User;
 use App\Support\SchoolTime;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PortalApiTest extends TestCase
@@ -405,6 +406,33 @@ class PortalApiTest extends TestCase
         $this->deleteJson("/api/v1/students/{$this->teacher->id}")->assertNotFound();
         $this->deleteJson("/api/v1/students/{$new->id}")->assertOk();
         $this->assertModelMissing($new);
+    }
+
+    public function test_the_files_of_a_deleted_student_are_deleted_too(): void
+    {
+        $id = $this->student->id;
+        $url = "/api/v1/students/$id";
+        $disk = Storage::disk('public');
+        $theirs = ["uploads/$id/abc/essay.pdf", "uploads/$id/def/chat.png", "avatars/$id/me.png"];
+        $others = ["avatars/{$id}0/me.png", "uploads/{$this->teacher->id}/abc/exam.pdf", "uploads/{$id}0/abc/essay.pdf"];
+        foreach ([...$theirs, ...$others] as $file) {
+            $disk->put($file, 'x');
+        }
+        $this->student->createToken('Phone');
+
+        // Nobody answers at this address. The student stays, or nobody would know that the files are still there.
+        config(['filesystems.uploads' => 's3', 'filesystems.disks.s3' => [
+            'driver' => 's3', 'key' => 'key', 'secret' => 'secret', 'region' => 'ap-southeast-1', 'bucket' => 'uploads', 'endpoint' => 'http://127.0.0.1:1', 'use_path_style_endpoint' => true, 'retries' => 0,
+        ]]);
+        $this->as($this->director)->deleteJson($url)->assertStatus(503);
+        $this->assertModelExists($this->student);
+        $this->assertDatabaseHas('submissions', ['student_id' => $id]);
+        $this->assertDatabaseHas('personal_access_tokens', ['tokenable_id' => $id]);
+
+        config(['filesystems.uploads' => 'public']);
+        $this->deleteJson($url)->assertOk();
+        $this->assertModelMissing($this->student);
+        $this->assertEqualsCanonicalizing($others, $disk->allFiles());
     }
 
     public function test_saving_one_school_setting_keeps_the_others(): void
