@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:web/web.dart' as web;
@@ -20,6 +22,46 @@ void saveFile(String fileName, Uint8List bytes, {String mimeType = 'text/csv'}) 
 /// Opens the user's email app with a new message.
 void openEmail(String address) {
   web.window.location.href = Uri(scheme: 'mailto', path: address).toString();
+}
+
+/// Lets someone choose a picture. It comes back as a JPEG of at most 1024 pixels wide and high, so a photo from
+/// a camera fits what the API accepts, and doesn't tell where it was taken. Null when they choose nothing.
+Future<Uint8List?> pickPhoto() async {
+  final chosen = Completer<web.File?>();
+  final input = web.HTMLInputElement()
+    ..type = 'file'
+    ..accept = 'image/*'
+    ..hidden = true.toJS;
+  void done(web.Event _) => chosen.isCompleted ? null : chosen.complete(input.files?.item(0));
+  input
+    ..addEventListener('change', done.toJS)
+    ..addEventListener('cancel', done.toJS);
+  web.document.body!.append(input); // Safari only answers for a field that is on the page
+  input.click();
+  final file = await chosen.future;
+  input.remove();
+  if (file == null) return null;
+
+  final url = web.URL.createObjectURL(file);
+  try {
+    final picture = web.HTMLImageElement()..src = url;
+    await picture.decode().toDart;
+    final scale = min(1.0, 1024 / max(picture.naturalWidth, picture.naturalHeight));
+    final canvas = web.HTMLCanvasElement()
+      ..width = max(1, (picture.naturalWidth * scale).round())
+      ..height = max(1, (picture.naturalHeight * scale).round());
+    (canvas.getContext('2d')! as web.CanvasRenderingContext2D)
+      ..fillStyle = '#fff'.toJS // a JPEG has no transparent parts
+      ..fillRect(0, 0, canvas.width, canvas.height)
+      ..drawImage(picture, 0, 0, canvas.width, canvas.height);
+    final jpeg = Completer<web.Blob?>();
+    canvas.toBlob(((web.Blob? blob) => jpeg.complete(blob)).toJS, 'image/jpeg', 0.85.toJS);
+    return (await (await jpeg.future)!.arrayBuffer().toDart).toDart.asUint8List();
+  } catch (_) {
+    throw UnsupportedError('This file can’t be opened as a picture. Choose a JPG, PNG or WebP file.');
+  } finally {
+    web.URL.revokeObjectURL(url);
+  }
 }
 
 const _tokenKey = 'classmaster.token';

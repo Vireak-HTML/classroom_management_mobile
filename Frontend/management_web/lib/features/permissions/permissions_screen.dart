@@ -98,7 +98,7 @@ class _PermissionsScreenState extends State<PermissionsScreen> with ApiScreen {
                 ),
                 _roleCard(
                   'Branch Manager',
-                  'Runs one branch. Sees only that branch, and sends hiring, leave and budget requests to the Director.',
+                  'Runs one branch. Sees only that branch, adds its teachers and staff, and sends requests such as leave and budget to the Director.',
                   [
                     const AppPill('Own branch only', tone: Tone.warning),
                     if (canEdit) AppPill(plural(_managers, 'user'), tone: Tone.success),

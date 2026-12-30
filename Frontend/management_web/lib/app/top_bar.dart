@@ -72,7 +72,10 @@ class TopBar extends StatelessWidget {
               );
             },
           ),
-          _AccountMenu(withName: !compact),
+          ListenableBuilder(
+            listenable: ApiService.instance.profileChanges,
+            builder: (_, _) => _AccountMenu(withName: !compact),
+          ),
         ],
       ),
     );
@@ -112,12 +115,22 @@ class _AccountMenu extends StatelessWidget {
       onSelected: (action) => action(),
       itemBuilder: (_) => [
         PopupMenuItem(
-          enabled: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          value: () => context.go('/director/profile'),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            spacing: 12,
             children: [
-              Text(api.userName, style: AppText.strong),
-              Text('${api.roleLabel}, ${api.branchLabel}', style: AppText.muted),
+              Initials(api.userName, photo: api.userPhoto, size: 40),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(api.userName, style: AppText.strong),
+                    Text('${api.roleLabel}, ${api.branchLabel}', style: AppText.muted),
+                    Text('View your profile', style: AppText.label.copyWith(color: AppColors.primary)),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -133,7 +146,7 @@ class _AccountMenu extends StatelessWidget {
         child: Row(
           spacing: 8,
           children: [
-            Initials(api.userName, size: 34),
+            Initials(api.userName, photo: api.userPhoto, size: 34),
             if (withName)
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 160),

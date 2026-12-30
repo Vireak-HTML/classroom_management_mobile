@@ -4,25 +4,43 @@ import '../core/format.dart';
 import '../core/theme.dart';
 import 'tap.dart';
 
-/// The initials of a person in a circle.
+/// The initials of a person in a circle, or their [photo] once it has loaded.
 class Initials extends StatelessWidget {
   final String name;
+  final String? photo;
   final double size;
 
-  const Initials(this.name, {super.key, this.size = 32});
+  const Initials(this.name, {super.key, this.photo, this.size = 32});
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-        child: CircleAvatar(
-          radius: size / 2,
-          backgroundColor: AppColors.primarySoft,
-          child: Text(
-            initialsFromName(name),
-            textScaler: TextScaler.noScaling,
-            style: AppText.label.copyWith(fontSize: size * 0.38, color: AppColors.primary),
-          ),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final letters = CircleAvatar(
+      radius: size / 2,
+      backgroundColor: AppColors.primarySoft,
+      child: Text(
+        initialsFromName(name),
+        textScaler: TextScaler.noScaling,
+        style: AppText.label.copyWith(fontSize: size * 0.38, color: AppColors.primary),
+      ),
+    );
+    final photo = this.photo;
+    return ExcludeSemantics(
+      child: photo == null
+          ? letters
+          : ClipOval(
+              child: Image.network(
+                photo,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                // The file storage may not let a page read its files, but a browser can still show them.
+                webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+                frameBuilder: (_, image, frame, _) => frame == null ? letters : image,
+                errorBuilder: (_, _, _) => letters,
+              ),
+            ),
+    );
+  }
 }
 
 class PersonName extends StatelessWidget {

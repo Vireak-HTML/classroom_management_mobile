@@ -150,10 +150,12 @@ class _StudentFormScreenState extends State<StudentFormScreen> with ApiScreen {
                       value: _branchId,
                       required: true,
                       items: branchOptions(_branches),
-                      onChanged: (v) => setState(() {
-                        _branchId = v;
-                        if (!_gradeLevels.contains(_grade)) _grade = null;
-                      }),
+                      onChanged: ApiService.instance.isDirector
+                          ? (v) => setState(() {
+                                _branchId = v;
+                                if (!_gradeLevels.contains(_grade)) _grade = null;
+                              })
+                          : null,
                     ),
                   ],
                 ),

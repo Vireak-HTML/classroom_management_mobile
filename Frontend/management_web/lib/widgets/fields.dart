@@ -272,6 +272,8 @@ class AppDropdown<V> extends StatelessWidget {
   final String label;
   final V? value;
   final List<({V value, String label})> items;
+
+  /// Null shows the value without a way to change it.
   final ValueChanged<V>? onChanged;
   final String hint;
   final bool required;
@@ -301,7 +303,14 @@ class AppDropdown<V> extends StatelessWidget {
         style: AppText.body.copyWith(fontFamily: 'Roboto'),
         items: [
           for (final i in items)
-            DropdownMenuItem<V>(value: i.value, child: Text(i.label, overflow: TextOverflow.ellipsis)),
+            DropdownMenuItem<V>(
+              value: i.value,
+              child: Text(
+                i.label,
+                overflow: TextOverflow.ellipsis,
+                style: onChanged == null ? const TextStyle(color: AppColors.muted) : null,
+              ),
+            ),
         ],
         validator: (v) => required && v == null ? '$label is required.' : null,
         onChanged: onChanged == null ? null : (v) => onChanged(v as V),

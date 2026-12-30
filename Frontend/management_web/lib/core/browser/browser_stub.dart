@@ -8,6 +8,11 @@ void openEmail(String address) {
   throw UnsupportedError('Email links are only available in the browser.');
 }
 
+/// What someone chooses in a test.
+Uint8List? photoToPick;
+
+Future<Uint8List?> pickPhoto() async => photoToPick;
+
 String? _token;
 
 String? readToken() => _token;
